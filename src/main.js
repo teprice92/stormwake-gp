@@ -1,9 +1,11 @@
 import { loadContent } from './engine/content.js';
 import { Game, QUALITY } from './engine/game.js';
+import { applyUpdate, registerWorker } from './engine/pwa.js';
 
 const app = document.querySelector('#app'), boot = document.querySelector('#boot');
 
 async function run() {
+  if (await applyUpdate()) return;   // a new release is ready and the page is reloading into it
   // Canvas banners use the display face, so give it a moment to arrive.
   const font = document.fonts?.load?.('italic 800 60px "Barlow Condensed"').catch(() => {});
   const [content] = await Promise.all([loadContent(), Promise.race([font, new Promise((r) => setTimeout(r, 1500))])]);
@@ -28,6 +30,7 @@ async function run() {
   } else if (q.has('editor')) game.toEditor();
 }
 
+registerWorker();
 run().catch((e) => {
   console.error(e);
   boot.textContent = /webgl/i.test(e.message)

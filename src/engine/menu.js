@@ -61,6 +61,27 @@ export class Menu {
   _gfx(cls) { const g = this.game; this.gfx = btn(cls, `GRAPHICS: ${g.qualityLabel}`, () => g.cycleQuality()); return this.gfx; }
   qualityChanged() { if (this.gfx?.isConnected) this.gfx.textContent = `GRAPHICS: ${this.game.qualityLabel}`; }
 
+  /** Null where the browser has no fullscreen, so there is never a dead button. */
+  _full(cls) { this.fs = this.game.fullscreen.supported ? btn(cls, '', () => this.game.toggleFullscreen()) : null; this.fullscreenChanged(); return this.fs; }
+  fullscreenChanged(refused = false) {
+    if (!this.fs) return;
+    const { on } = this.game.fullscreen;
+    this.fs.textContent = refused ? 'PRESS F ON THE KEYBOARD' : on ? 'EXIT FULLSCREEN (F)' : 'FULLSCREEN (F)';
+  }
+
+  /** Install button or iOS hint. It can come and go while the title is up, so it stays last in its row. */
+  _install() { this.inst = btn('chip install', '', () => this.game.install.act()); return this.inst; }
+  installChanged() {
+    if (this.name !== 'title') return;
+    const { mode } = this.game.install, row = this.extras.filter((b) => b !== this.inst);
+    this.inst.hidden = !mode;
+    this.inst.textContent = mode === 'ios' ? 'To install: Share, then Add to Home Screen  ✕' : 'INSTALL APP';
+    this.inst.classList.toggle('note', mode === 'ios');
+    if (mode === 'ios') this.inst.setAttribute('aria-label', 'To install, tap Share, then Add to Home Screen. Activate to dismiss.'); else this.inst.removeAttribute('aria-label');
+    this.rows[this.rows.length - 1] = mode ? [...row, this.inst] : row;
+    this._select(this.r, this.c);
+  }
+
   title() {
     const g = this.game, logo = el('img', 'logo'); logo.alt = 'Stormwake GP';
     // Logo ships as base64 text (assets/logo.b64.txt) so it survives text-only tooling.
@@ -71,13 +92,15 @@ export class Menu {
     const bs = opts.map(([a, b], i) => { const x = btn('choice', '', () => g.choosePlayers(i + 1)); x.append(el('b', '', a), el('span', '', b)); return x; });
     list.append(...bs);
     const keys = el('div', 'keys');
-    [['P1', 'W A S D', 'SHIFT to boost'], ['P2', 'ARROW KEYS', 'ENTER to boost'], ['PAD', 'RT / LT + STICK', 'X or RB to boost']].forEach(([p, m, b], i) => {
-      const k = el('div'); k.style.setProperty('--p', ['#ff7a2b', '#2fd4ff', '#c9d6ea'][i]); k.append(el('b', '', p), el('span', '', m), el('span', '', b)); keys.append(k);
+    [['P1', 'W A S D', 'SHIFT to boost'], ['P2', 'ARROW KEYS', 'ENTER to boost'], ['PAD', 'RT / LT + STICK', 'X or RB to boost'],
+      ['KEYS', g.fullscreen.supported ? 'P pause   F fullscreen' : 'P pause', '']].forEach(([p, m, b], i) => {
+      const k = el('div'); k.style.setProperty('--p', ['#ff7a2b', '#2fd4ff', '#c9d6ea', '#c9d6ea'][i]); k.append(el('b', '', p), el('span', '', m), el('span', '', b)); keys.append(k);
     });
-    const extra = el('div', 'extras'), more = [btn('chip', 'TRACK EDITOR', () => g.toEditor()), this._gfx('chip')];
+    const extra = el('div', 'extras'), more = [btn('chip', 'TRACK EDITOR', () => g.toEditor()), this._gfx('chip'), this._full('chip'), this._install()].filter(Boolean);
     extra.append(...more);
     this._screen('title', logo, list, extra, keys);
     this._grid([...bs.map((b) => [b]), more], Math.max(0, g.players - 1));
+    this.extras = more; this.installChanged();
   }
 
   tracks() {
@@ -155,7 +178,7 @@ export class Menu {
     if (g.players === 2) b.push(btn('btn', `SPLIT: ${g.split === 'rows' ? 'TOP / BOTTOM' : 'SIDE BY SIDE'}`, (e) => { g.toggleSplit(); e.currentTarget.textContent = `SPLIT: ${g.split === 'rows' ? 'TOP / BOTTOM' : 'SIDE BY SIDE'}`; }));
     b.push(btn('btn', `SOUND: ${g.audio.muted ? 'OFF' : 'ON'}`, (e) => { e.currentTarget.textContent = `SOUND: ${g.audio.toggle() ? 'OFF' : 'ON'}`; }),
       btn('btn', 'CHANGE TRACK', () => g.toTracks()), btn('btn', 'QUIT TO TITLE', () => g.toTitle()));
-    b.splice(-2, 0, this._gfx('btn'));
+    b.splice(-2, 0, ...[this._gfx('btn'), this._full('btn')].filter(Boolean));
     if (g.draft) b.splice(1, 0, btn('btn', 'BACK TO EDITOR', () => g.toEditor()));
     box.append(el('h1', '', 'PAUSED'), ...b);
     this._screen('pause', box); this._grid(b.map((x) => [x]));

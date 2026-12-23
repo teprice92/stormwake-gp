@@ -13,6 +13,8 @@ import { damp, clamp } from './util.js';
 import { Post, TIERS, TIER_ORDER } from './post.js';
 import { CustomTracks, copyOf, readStore, writeStore } from './customTracks.js';
 import { Editor } from './editor.js';
+import { Fullscreen } from './fullscreen.js';
+import { install } from './pwa.js';
 
 const STEP = 1 / 120;
 export const QUALITY = ['auto', ...TIER_ORDER];
@@ -20,7 +22,7 @@ export const QUALITY = ['auto', ...TIER_ORDER];
 /** Owns the renderer, the current screen and the current race. */
 export class Game {
   constructor(app, content) {
-    this.content = content;
+    this.app = app; this.content = content;
     this.players = 2; this.trackIndex = 0; this.rulesIndex = 0; this.split = 'rows';
     this.boatIndex = [0, 1, 2, 3].map((i) => i % content.boats.length);
     this.ready = [false, false, false, false];
@@ -39,13 +41,17 @@ export class Game {
     this.hudRoot = app.querySelector('#huds');
     this.audio = new Audio();
     this.menu = new Menu(app.querySelector('#menu'), this);
+    this.fullscreen = new Fullscreen(app, (on, asked) => this._fullscreenChanged(on, asked));
+    this.install = install; install.onChange = () => this.menu.installChanged();
     this.input = new Input((a, src, rep) => this.onNav(a, src, rep));
     this.editor = new Editor(app.querySelector('#editor'), this);
     this.menuCam = new THREE.PerspectiveCamera(45, 1, 0.3, 4000);
     this.views = []; this.showViews = []; this.huds = []; this.boatViews = []; this.cams = [];
     this.pixelScale = 1; this.slow = 0;
     this._size();
-    addEventListener('resize', () => this._size());
+    // Resizing clears the canvas, so only note it here and let the next frame do it just before drawing.
+    const resized = () => { this.resized = true; };
+    addEventListener('resize', resized); new ResizeObserver(resized).observe(app);
     addEventListener('gamepadconnected', () => this._padsChanged()); addEventListener('gamepaddisconnected', () => this._padsChanged());
   }
 
@@ -153,6 +159,7 @@ export class Game {
   onNav(a, src, repeat) {
     const s = this.state;
     if (s === 'editor') { if (a === 'back') this.leaveEditor(); return; }   // gamepad only; the editor has its own keys
+    if (a === 'fullscreen') { this.toggleFullscreen(); return; }
     if (a === 'graphics') { this.cycleQuality(); return; }
     if (a === 'mute') { this.audio.toggle(); return; }
     if (a === 'blur') { if (s === 'race' && !document.hasFocus()) this.pause(); return; }
@@ -228,9 +235,21 @@ export class Game {
   pause() { if (this.state !== 'race') return; this.state = 'pause'; this.audio.engines([]); this.audio.play('back'); this.menu.pause(); }
   resume() { if (this.state !== 'pause') return; this.state = 'race'; this.input.down.clear(); this.menu.hide(); }
 
+  // ---- fullscreen ----
+  async toggleFullscreen() {
+    if (!this.fullscreen.supported || await this.fullscreen.toggle()) return;
+    this.menu.fullscreenChanged(true); this.huds.forEach((h) => h.pop('PRESS F FOR FULLSCREEN'));
+  }
+  _fullscreenChanged(on, asked) {
+    this.resized = true; this.menu.fullscreenChanged();
+    // The browser keeps the Esc that leaves fullscreen to itself. Whoever pressed it mid-race wanted to stop.
+    if (!on && !asked) this.pause();
+  }
+
   // ---- frame ----
   frame(dt) {
     this.time += dt;
+    if (this.resized) this._size();
     const s = this.state;
     if (s === 'editor') return;                    // it covers the whole window
     if (s === 'boats') this._boatsFrame(dt);
@@ -345,7 +364,8 @@ export class Game {
   }
 
   _size() {
-    this.w = innerWidth; this.h = innerHeight;
+    this.resized = false;
+    this.w = this.app.clientWidth || innerWidth; this.h = this.app.clientHeight || innerHeight;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75) * this.pixelScale);
     this.renderer.setSize(this.w, this.h);
   }

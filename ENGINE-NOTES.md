@@ -15,6 +15,12 @@ Add `&quality=high|medium|low|auto` to force a graphics tier without saving it. 
 - Bloom, sun shadows, reworked water, wakes, spray and boats, with four graphics settings.
 - In-game track editor. Saved tracks appear in track select with a CUSTOM badge.
 
+## New in v0.2.1
+
+- Fullscreen: FULLSCREEN (F) chip on the title screen, same button in the pause menu, F key anywhere outside the editor. Hidden where the browser has no page fullscreen (iPhone Safari). Esc out of fullscreen mid-race pauses. Resize is deferred to the next frame so entering/leaving never stretches split-screen.
+- PWA install + offline: `manifest.webmanifest` (relative start_url/scope, so it works at a server root and under the GitHub Pages `/stormwake-gp/` subpath), real PNG icons in `assets/` (192/512, maskable variants, apple-touch-icon), and `sw.js` precaching the game for offline launch after the first visit. Title screen shows INSTALL APP when the browser fires `beforeinstallprompt`, or a dismissible Share → Add to Home Screen hint on iOS.
+- **Release step:** bump `VERSION` in `sw.js` on every release, and keep its `FILES` precache list in sync with shipped JS — `addAll` is all-or-nothing, one wrong path and the worker never installs. A new worker waits; `src/engine/pwa.js` applies it on the next page start so a running game never mixes versions. On localhost the worker is network-first so dev edits show on reload.
+
 ## Controls
 
 | | P1 | P2 | Gamepad |
