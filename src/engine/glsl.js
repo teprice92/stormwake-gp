@@ -1,0 +1,67 @@
+import * as THREE from 'three';
+import { rng } from './util.js';
+
+// Sky colour as a function of direction. Used by the dome and by water reflections.
+export const SKY_GLSL = /* glsl */ `
+uniform vec3 uSkyTop;
+uniform vec3 uSkyMid;
+uniform vec3 uFogColor;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform float uNight;
+vec3 skyGradient(vec3 d) {
+  float h = max(d.y, 0.0);
+  vec3 c = mix(uFogColor, uSkyMid, smoothstep(0.0, 0.28, h));
+  c = mix(c, uSkyTop, smoothstep(0.18, 0.95, h));
+  float s = max(dot(d, uSunDir), 0.0);
+  c += uSunColor * (0.22 * pow(s, 6.0) + 0.35 * pow(s, 48.0)) * mix(1.0, 0.45, uNight);
+  return c;
+}
+`;
+export const FOG_GLSL = /* glsl */ `
+uniform float uFogDensity;
+float fogAmount(float d) { return 1.0 - exp(-uFogDensity * uFogDensity * d * d); }
+`;
+export const OUTPUT_GLSL = '#include <tonemapping_fragment>\n#include <colorspace_fragment>';
+
+/** Tileable texture: rg = surface normal xz, b = fine foam noise, a = soft noise. */
+export function makeNoiseTexture(size = 256) {
+  const r = rng(77);
+  const octave = (cells) => {
+    const g = Float32Array.from({ length: cells * cells }, r);
+    const s = (t) => t * t * (3 - 2 * t);
+    return (u, v) => {
+      const x = u * cells, y = v * cells, xi = Math.floor(x), yi = Math.floor(y), fx = s(x - xi), fy = s(y - yi);
+      const q = (a, b) => g[(((b % cells) + cells) % cells) * cells + (((a % cells) + cells) % cells)];
+      return (q(xi, yi) * (1 - fx) + q(xi + 1, yi) * fx) * (1 - fy) + (q(xi, yi + 1) * (1 - fx) + q(xi + 1, yi + 1) * fx) * fy;
+    };
+  };
+  const mk = (list) => { const o = list.map(([c, a]) => [octave(c), a]); return (u, v) => o.reduce((q, [f, a]) => q + f(u, v) * a, 0); };
+  const ripple = mk([[8, 0.5], [16, 0.28], [32, 0.15], [64, 0.07]]);
+  const foam = mk([[16, 0.4], [32, 0.3], [64, 0.2], [128, 0.1]]);
+  const soft = mk([[4, 0.5], [8, 0.27], [16, 0.14], [32, 0.09]]);
+  const data = new Uint8Array(size * size * 4);
+  const e = 1 / size;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x * e, v = y * e, i = (y * size + x) * 4;
+    const dx = (ripple(u + e, v) - ripple(u - e, v)) * size * 0.055, dz = (ripple(u, v + e) - ripple(u, v - e)) * size * 0.055;
+    data[i] = Math.max(0, Math.min(255, 127.5 - dx * 127));
+    data[i + 1] = Math.max(0, Math.min(255, 127.5 - dz * 127));
+    data[i + 2] = foam(u, v) * 255;
+    data[i + 3] = soft(u, v) * 255;
+  }
+  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  return t;
+}
+
+export function canvasTexture(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}

@@ -1,0 +1,217 @@
+import { waveSample } from './waves.js';
+import { clamp, num, damp, wrapAngle } from './util.js';
+
+export const GRAVITY = 15;
+const HALF_LEN = 2.7, HALF_BEAM = 1.2;
+const K_BUOY = 62, K_DAMP = 9.5; // heave spring / damping (per unit mass)
+
+/** Rulesets author boost on a 0..100 scale; the engine runs the meter 0..1. */
+export function normalizeBoost(b = {}) {
+  return { air: num(b.airPerSec, 18) / 100, miss: num(b.nearMiss, 9) / 100, start: clamp(num(b.startAmount, 40) / 100, 0, 1),
+    drain: Math.max(0.02, num(b.drainPerSec, 26) / 100), mult: clamp(num(b.speedMult, 1.45), 1, 2.5) };
+}
+
+const S = [{}, {}, {}, {}];
+const R = {};
+
+export class Boat {
+  constructor(def, boostRules, name) {
+    this.def = def;
+    this.name = name || def.name;
+    const st = def.stats || {};
+    const s = (k) => clamp(num(st[k], 0.5), 0, 1);
+    this.boostRules = boostRules;
+    this.vmax = 43 + 14 * s('topSpeed');
+    this.accel = 12 + 11 * s('accel');
+    this.turn = 0.95 + 0.6 * s('handling');
+    this.grip = 1.7 + 2.3 * s('handling');
+    this.boostMult = 1 + (boostRules.mult - 1) * (0.75 + 0.5 * s('boost'));
+    this.mass = 0.7 + 0.8 * s('weight');
+    this.pace = 1;             // AI skill / rubber-band multiplier
+    this.events = [];          // drained by the presentation layer each frame
+    this.loc = { i: 0, s: 0, lat: 0, tx: 0, tz: 1 };
+    this.x = this.y = this.z = this.vx = this.vy = this.vz = 0;
+    this.yaw = this.pitch = this.roll = this.yawRate = this.pitchRate = this.rollRate = 0;
+    this.steer = 0;
+    this.boost = boostRules.start;
+    this.boosting = false;
+    this.contact = 1;
+    this.airTime = 0;
+    this.offCourse = false;
+    this.cleanTime = 0;
+    this.speed = 0;            // signed forward speed, m/s
+    this.throttle = 0;
+  }
+
+  place(track, s, lat, t) {
+    const p = track.at(s, lat);
+    this.x = p.x; this.z = p.z; this.yaw = p.yaw;
+    this.y = waveSample(p.x, p.z, t, S[0]).h;
+    this.vx = this.vy = this.vz = this.pitch = this.roll = this.yawRate = this.pitchRate = this.rollRate = 0;
+    this.steer = this.airTime = this.speed = this.cleanTime = 0;
+    this.boosting = false;
+    track.locate(this.x, this.z, -1, this.loc);
+    // `locate` is global here; on tight courses pin it to the requested section.
+    const i = track.index(s), d = Math.abs(((this.loc.i - i + track.n * 1.5) % track.n) - track.n / 2);
+    if (d > 20) track.locate(this.x, this.z, i, this.loc);
+  }
+
+  earn(amount, kind) {
+    const before = this.boost;
+    this.boost = clamp(this.boost + amount, 0, 1);
+    if (kind) this.events.push({ type: kind, amount: this.boost - before });
+  }
+
+  step(dt, t, input, track) {
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const rx = -fz, rz = fx;
+    let u = this.vx * fx + this.vz * fz;
+    let v = this.vx * rx + this.vz * rz;
+    const inWater = this.contact;
+    this.steer = damp(this.steer, clamp(input.steer, -1, 1), 9, dt);
+    this.throttle = input.throttle;
+
+    // --- boost ---
+    if (input.boost && this.boost > (this.boosting ? 0 : 0.06)) {
+      if (!this.boosting) this.events.push({ type: 'boostStart' });
+      this.boosting = true;
+      this.boost = Math.max(0, this.boost - this.boostRules.drain * dt);
+    } else this.boosting = false;
+
+    // --- thrust and drag ---
+    const vm = this.vmax * this.pace * (this.boosting ? this.boostMult : 1);
+    const grip = 0.12 + 0.88 * inWater;
+    const thr = this.boosting ? 1 : input.throttle;
+    const acc = this.accel * (this.boosting ? 2.1 : 1);
+    if (u < vm) u += acc * thr * (1 - Math.max(0, u / vm) ** 2) * grip * dt;
+    else u = damp(u, vm, 0.9 * grip, dt);                   // bleed off excess boost speed
+    if (thr < 0.05) u = damp(u, 0, 0.35 * grip, dt);        // coast
+    if (input.brake > 0) u = u > 0 ? Math.max(0, u - 24 * input.brake * grip * dt) - 0.001
+      : Math.max(-9, u - 9 * input.brake * grip * dt);
+
+    // --- steering ---
+    const au = Math.abs(u);
+    const low = clamp(au / 9, 0.25 * thr, 1);               // little authority at standstill
+    const fast = 1 - 0.3 * clamp((au - 25) / 45, 0, 1);
+    const brakeTurn = 1 + 0.35 * input.brake * (u > 8 ? 1 : 0);
+    const want = -this.steer * this.turn * low * fast * brakeTurn * (u < -0.5 ? -1 : 1);
+    this.yawRate = damp(this.yawRate, want, inWater > 0.1 ? 6.5 : 1.6, dt);
+    u *= 1 - Math.min(0.02, Math.abs(this.yawRate) * 0.10 * inWater * dt);   // turning scrubs speed
+    v *= Math.exp(-this.grip * (0.03 + 0.97 * inWater) * dt);
+    this.yaw = wrapAngle(this.yaw + this.yawRate * dt);
+
+    this.vx = fx * u + rx * v; this.vz = fz * u + rz * v;
+
+    // --- course limits: soft shallows, then a hard wall ---
+    const loc = track.locate(this.x, this.z, this.loc.i, this.loc);
+    const over = Math.abs(loc.lat) - track.half;
+    this.offCourse = over > 0;
+    if (over > 0) {
+      const side = Math.sign(loc.lat), nx = -loc.tz * side, nz = loc.tx * side; // outward
+      const k = clamp(over / 6, 0, 1);
+      this.vx -= nx * 26 * k * dt; this.vz -= nz * 26 * k * dt;
+      const drag = Math.exp(-0.55 * k * dt);
+      this.vx *= drag; this.vz *= drag;
+      if (over > 9) {
+        const out = this.vx * nx + this.vz * nz;
+        this.x -= nx * (over - 9); this.z -= nz * (over - 9);
+        if (out > 0) {
+          this.vx -= nx * out * 1.35; this.vz -= nz * out * 1.35;
+          if (out > 5) this.hit(out);
+        }
+      }
+    }
+    this.x += this.vx * dt; this.z += this.vz * dt;
+
+    // --- buoyancy: sample the surface under bow, stern, starboard, port ---
+    const sp = Math.sin(this.pitch) * HALF_LEN, sr = Math.sin(this.roll) * HALF_BEAM;
+    const cfx = Math.sin(this.yaw), cfz = Math.cos(this.yaw), crx = -cfz, crz = cfx;
+    let force = 0, touch = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = i === 0 ? HALF_LEN : i === 1 ? -HALF_LEN : 0;
+      const b = i === 2 ? HALF_BEAM : i === 3 ? -HALF_BEAM : 0;
+      const w = waveSample(this.x + cfx * a + crx * b, this.z + cfz * a + crz * b, t, S[i]);
+      const py = this.y + (i === 0 ? sp : i === 1 ? -sp : i === 2 ? -sr : sr);
+      const depth = w.h - py;
+      const c = clamp((depth + 0.12) / 0.24, 0, 1);
+      if (c > 0) {
+        const surfVy = w.dt + w.dx * this.vx + w.dz * this.vz;  // surface speed as the boat sees it
+        force += K_BUOY * clamp(depth, 0, 1.1) + K_DAMP * c * (surfVy - this.vy);
+        touch += c;
+      }
+    }
+    touch /= 4;
+    let ay = Math.max(-6, force / 4) - GRAVITY;
+    this.vy += ay * dt;
+    this.y += this.vy * dt;
+
+    // --- ramps: a hard deck that overrides the water ---
+    let onRamp = false, rampPitch = 0;
+    const ramp = track.rampAt(this.x, this.z, R);
+    if (ramp) {
+      const gap = ramp.h - this.y;
+      if (gap > 1.7) {                       // hit the side or the back of it
+        const r = ramp.ramp;
+        const side = r.w / 2 - Math.abs(ramp.v), back = r.l / 2 - ramp.u;
+        let nx, nz, push;
+        if (side < back) { const q = Math.sign(ramp.v) || 1; nx = -r.fz * q; nz = r.fx * q; push = side; }
+        else { nx = r.fx; nz = r.fz; push = back; }
+        this.x += nx * push; this.z += nz * push;
+        const vn = this.vx * nx + this.vz * nz;
+        if (vn < 0) { this.vx -= nx * vn * 1.3; this.vz -= nz * vn * 1.3; if (vn < -5) this.hit(-vn); }
+      } else if (gap > -0.05) {
+        const along = this.vx * ramp.fx + this.vz * ramp.fz;
+        this.y = Math.max(this.y, ramp.h);
+        // Launch speed is compressed so boosted jumps stay readable.
+        this.vy = Math.max(this.vy, Math.min(along * ramp.slope * 0.72, 9.5 + along * 0.07));
+        rampPitch = Math.atan(ramp.slope) * (cfx * ramp.fx + cfz * ramp.fz);
+        onRamp = true;
+      }
+    }
+    this.onRamp = onRamp;
+    this.contact = onRamp ? 1 : touch;
+
+    // --- attitude ---
+    const spd = Math.hypot(this.vx, this.vz);
+    let tp, tr, kp, dp;
+    if (onRamp) {
+      tp = rampPitch; tr = 0; kp = 240; dp = 26;
+    } else if (touch > 0.02) {
+      const slopeF = Math.atan2(S[0].h - S[1].h, 2 * HALF_LEN), slopeR = Math.atan2(S[3].h - S[2].h, 2 * HALF_BEAM);
+      tp = slopeF * 0.85 + 0.05 * clamp(u / 25, 0, 1) + (this.boosting ? 0.06 : 0);
+      tr = slopeR * 0.6 + this.steer * 0.42 * clamp(spd / 30, 0, 1);
+      kp = 70 * (0.3 + 0.7 * touch); dp = 11;
+    } else {                                   // flying: nose slowly follows the arc
+      tp = clamp(Math.atan2(this.vy, Math.max(12, spd)) * 0.7 + 0.04, -0.35, 0.45);
+      tr = this.steer * 0.35; kp = 9; dp = 3.5;
+    }
+    this.pitchRate += ((tp - this.pitch) * kp - this.pitchRate * dp) * dt;
+    this.rollRate += ((tr - this.roll) * kp - this.rollRate * dp) * dt;
+    this.pitch = clamp(this.pitch + this.pitchRate * dt, -0.9, 0.9);
+    this.roll = clamp(this.roll + this.rollRate * dt, -0.9, 0.9);
+
+    // --- air time and landings ---
+    if (this.contact < 0.02) {
+      this.airTime += dt;
+      if (this.airTime > 0.3) this.earn(this.boostRules.air * dt);
+    } else {
+      if (this.airTime > 0.22) {
+        this.events.push({ type: 'land', air: this.airTime, power: clamp(this.airTime / 1.4, 0.15, 1) });
+      }
+      this.airTime = 0;
+    }
+
+    this.speed = this.vx * cfx + this.vz * cfz;
+
+    // --- clean line: fast, on course, no contact ---
+    if (!this.offCourse && this.speed > this.vmax * 0.8) {
+      this.cleanTime += dt;
+      if (this.cleanTime > 6) { this.cleanTime -= 6; this.earn(this.boostRules.miss * 0.6, 'clean'); }
+    } else this.cleanTime = Math.max(0, this.cleanTime - dt * 2);
+  }
+
+  hit(power) {
+    this.cleanTime = 0;
+    this.events.push({ type: 'hit', power: clamp(power / 25, 0.1, 1) });
+  }
+}

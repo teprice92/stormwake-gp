@@ -1,0 +1,168 @@
+import { Track } from './track.js';
+import { fmtTime, num } from './util.js';
+import { playerColor } from './hud.js';
+
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+const btn = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; };
+
+function trackSvg(def) {
+  const t = new Track(def), b = t.bounds, w = b.maxX - b.minX, h = b.maxZ - b.minZ, pad = 45;
+  let d = '';
+  for (let i = 0; i < t.n; i += 4) d += `${i ? 'L' : 'M'}${t.x[i].toFixed(0)} ${t.z[i].toFixed(0)}`;
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', `${b.minX - pad} ${b.minZ - pad} ${w + pad * 2} ${h + pad * 2}`); s.setAttribute('aria-hidden', 'true');
+  const path = (width, color) => { const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', `${d}Z`); p.setAttribute('fill', 'none'); p.setAttribute('stroke', color); p.setAttribute('stroke-width', width); p.setAttribute('stroke-linejoin', 'round'); s.append(p); };
+  path(46, 'rgba(3,10,28,.45)'); path(20, '#fff');
+  const c = document.createElementNS(s.namespaceURI, 'circle'); c.setAttribute('cx', t.x[0]); c.setAttribute('cy', t.z[0]); c.setAttribute('r', 22); c.setAttribute('fill', '#ff6a1a'); s.append(c);
+  return s;
+}
+
+/** All menu screens. The game owns the state; this draws it and reports choices. */
+export class Menu {
+  constructor(root, game) { this.root = root; this.game = game; this.rows = []; this.r = 0; this.c = 0; this.name = null; }
+
+  _screen(name, ...nodes) {
+    this.name = name; this.rows = []; this.r = this.c = 0;
+    const s = el('section', `screen ${name}`); s.append(...nodes);
+    this.root.replaceChildren(s); this.root.hidden = false;
+    return s;
+  }
+  hide() { this.name = null; this.root.replaceChildren(); this.root.hidden = true; }
+
+  _grid(rows, r = 0, c = 0) {
+    this.rows = rows;
+    rows.forEach((row, i) => row.forEach((b, j) => {
+      b.addEventListener('pointerenter', () => this._select(i, j));
+      b.addEventListener('focus', () => this._select(i, j));
+    }));
+    this._select(r, c);
+  }
+  _select(r, c) {
+    if (!this.rows.length) return;
+    this.r = Math.max(0, Math.min(this.rows.length - 1, r));
+    this.c = Math.max(0, Math.min(this.rows[this.r].length - 1, c));
+    this.rows.flat().forEach((b) => b.classList.remove('sel'));
+    const b = this.rows[this.r][this.c];
+    b.classList.add('sel'); b.onselectitem?.();
+    b.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+
+  nav(a) {
+    const { audio } = this.game;
+    if (a === 'ok') { const b = this.rows[this.r]?.[this.c]; if (b) { audio.play('ok'); b.click(); } return; }
+    let { r, c } = this;
+    if (a === 'up') r--; else if (a === 'down') r++; else if (a === 'left') c--; else if (a === 'right') c++; else return;
+    if (r !== this.r) { if (r < 0 || r >= this.rows.length) return; c = this.rows[r].findIndex((b) => b.classList.contains('on')); if (c < 0) c = 0; }
+    const pr = this.r, pc = this.c;
+    this._select(r, c);
+    if (pr !== this.r || pc !== this.c) audio.play('move');
+  }
+
+  title() {
+    const g = this.game, logo = el('img', 'logo'); logo.src = 'assets/logo.webp'; logo.alt = 'Stormwake GP';
+    const list = el('nav', 'choices');
+    const opts = [['1 PLAYER', 'Race the fleet'], ['2 PLAYERS', 'Split-screen'], ['3 PLAYERS', 'Needs a gamepad'], ['4 PLAYERS', 'Needs two gamepads']];
+    const bs = opts.map(([a, b], i) => { const x = btn('choice', '', () => g.choosePlayers(i + 1)); x.append(el('b', '', a), el('span', '', b)); return x; });
+    list.append(...bs);
+    const keys = el('div', 'keys');
+    [['P1', 'W A S D', 'SHIFT to boost'], ['P2', 'ARROW KEYS', 'ENTER to boost'], ['PAD', 'RT / LT + STICK', 'X or RB to boost']].forEach(([p, m, b], i) => {
+      const k = el('div'); k.style.setProperty('--p', ['#ff7a2b', '#2fd4ff', '#c9d6ea'][i]); k.append(el('b', '', p), el('span', '', m), el('span', '', b)); keys.append(k);
+    });
+    this._screen('title', logo, list, keys);
+    this._grid(bs.map((b) => [b]), Math.max(0, g.players - 1));
+  }
+
+  tracks() {
+    const g = this.game, grid = el('div', 'cards');
+    const cards = g.trackList().map((t, i) => {
+      const c = btn('card', '', () => { g.pickTrack(i); g.toBoats(); });
+      const th = t.def.theme || {};
+      const css = (v, d) => (typeof v === 'string' ? v : d);
+      const art = el('div', 'art'); art.style.background = `linear-gradient(${css(th.sky, '#4a86c8')}, ${css(th.fog, '#bcd6e6')} 55%, ${css(th.water, '#0e6c86')} 56%)`;
+      try { art.append(trackSvg(t.def)); } catch (e) { console.warn(`[stormwake] no preview for ${t.def.id}`, e); }
+      if (t.random) art.append(el('span', 'badge', 'RANDOM'));
+      c.append(art, el('b', '', t.def.name), el('p', '', t.random ? 'A new generated course. Press R to reroll.' : t.def.description || ''));
+      c.onselectitem = () => g.pickTrack(i);
+      if (i === g.trackIndex) c.classList.add('on');
+      return c;
+    });
+    grid.append(...cards);
+    const rules = el('div', 'chips'), info = el('p', 'hint');
+    const chips = g.content.rules.map((r, i) => {
+      const b = btn('chip', r.name, () => set(i));
+      return b;
+    });
+    const set = (i) => {
+      g.rulesIndex = i;
+      chips.forEach((b, j) => { b.classList.toggle('on', i === j); b.setAttribute('aria-pressed', String(i === j)); });
+      const r = g.content.rules[i];
+      info.textContent = `${r.laps} laps, ${num(r.aiCount, 0) || 'no'} AI rivals, ${num(r.boost?.speedMult, 1.4)}x boost, collisions ${r.collisions === false ? 'off' : 'on'}`;
+    };
+    rules.append(el('span', 'lbl', 'RULES'), ...chips, info);
+    set(g.rulesIndex);
+    const foot = el('div', 'foot');
+    const back = btn('btn', 'BACK', () => g.toTitle()), next = btn('btn primary', 'CHOOSE BOATS', () => g.toBoats());
+    const bottom = [back];
+    foot.append(back);
+    if (g.content.randomTrack) { const re = btn('btn', 'REROLL RANDOM TRACK', () => g.reroll()); foot.append(re); bottom.push(re); }
+    foot.append(next); bottom.push(next);
+    const h = el('h1', '', 'CHOOSE YOUR WATER');
+    this._screen('tracks', h, grid, rules, foot);
+    this._grid([cards, chips, bottom], 0, g.trackIndex);
+    chips.forEach((b, i) => { b.onselectitem = () => set(i); });
+  }
+
+  boats() {
+    const g = this.game, s = this._screen('boats');
+    this.panels = Array.from({ length: g.players }, (_, p) => {
+      const d = el('div', 'panel'); d.style.setProperty('--p', playerColor(p));
+      Object.assign(d.style, { left: `${(p / g.players) * 100}%`, width: `${100 / g.players}%` });
+      s.append(d); return d;
+    });
+    s.append(btn('btn corner', 'BACK', () => g.toTracks()));
+    for (let p = 0; p < g.players; p++) this.boatPanel(p);
+  }
+  boatPanel(p) {
+    const g = this.game, d = this.panels[p], b = g.content.boats[g.boatIndex[p]], st = b.stats;
+    const bars = el('div', 'stats');
+    for (const [k, l] of [['topSpeed', 'TOP SPEED'], ['accel', 'ACCELERATION'], ['handling', 'HANDLING'], ['boost', 'BOOST'], ['weight', 'WEIGHT']]) {
+      const r = el('div'), t = el('i'); t.style.width = `${Math.round(num(st[k], 0.5) * 100)}%`; const w = el('span', 'bar'); w.append(t);
+      r.append(el('span', '', l), w); bars.append(r);
+    }
+    const head = el('div', 'phead'); head.append(el('em', '', `P${p + 1}`), el('span', '', g.input.label(p, g.players)));
+    const pick = el('div', 'pick');
+    const arrow = (dir, ch, name) => { const a = btn('arrow', ch, () => g.boatNav(p, dir)); a.setAttribute('aria-label', name); return a; };
+    pick.append(arrow('left', '◀', 'Previous boat'), el('h2', '', b.name), arrow('right', '▶', 'Next boat'));
+    const ok = p === 0 ? 'SHIFT / SPACE' : 'ENTER';
+    const ready = btn(`btn primary ready${g.ready[p] ? ' on' : ''}`, g.ready[p] ? 'READY' : `READY UP  (${p > 1 ? 'A BUTTON' : g.players === 1 ? 'ENTER' : ok})`, () => g.boatNav(p, 'ok'));
+    const box = el('div', 'pbox'); box.append(pick, el('p', '', b.description || ''), bars, ready);
+    d.replaceChildren(head, box); d.classList.toggle('is-ready', g.ready[p]);
+  }
+
+  pause() {
+    const g = this.game, box = el('div', 'dialog');
+    const b = [btn('btn primary', 'RESUME', () => g.resume()), btn('btn', 'RESTART RACE', () => g.startRace())];
+    if (g.players === 2) b.push(btn('btn', `SPLIT: ${g.split === 'rows' ? 'TOP / BOTTOM' : 'SIDE BY SIDE'}`, (e) => { g.toggleSplit(); e.currentTarget.textContent = `SPLIT: ${g.split === 'rows' ? 'TOP / BOTTOM' : 'SIDE BY SIDE'}`; }));
+    b.push(btn('btn', `SOUND: ${g.audio.muted ? 'OFF' : 'ON'}`, (e) => { e.currentTarget.textContent = `SOUND: ${g.audio.toggle() ? 'OFF' : 'ON'}`; }),
+      btn('btn', 'CHANGE TRACK', () => g.toTracks()), btn('btn', 'QUIT TO TITLE', () => g.toTitle()));
+    box.append(el('h1', '', 'PAUSED'), ...b);
+    this._screen('pause', box); this._grid(b.map((x) => [x]));
+  }
+
+  results(race) {
+    const g = this.game, box = el('div', 'dialog wide'), t = el('table'), tb = el('tbody');
+    const hr = el('tr'); ['', 'RACER', 'BOAT', 'TIME', 'BEST LAP'].forEach((x) => hr.append(el('th', '', x)));
+    const th = el('thead'); th.append(hr); t.append(th, tb);
+    const fill = () => tb.replaceChildren(...race.order.map((e, i) => {
+      const r = el('tr', e.player >= 0 ? 'me' : ''); if (e.player >= 0) r.style.setProperty('--p', playerColor(e.player));
+      [String(i + 1), e.boat.name, e.boat.def.name, e.finishTime === null ? 'racing' : fmtTime(e.finishTime), fmtTime(e.bestLap)].forEach((x) => r.append(el('td', '', x)));
+      return r;
+    }));
+    fill(); this.refresh = fill;
+    const b = [btn('btn primary', 'RACE AGAIN', () => g.startRace()), btn('btn', 'CHANGE BOATS', () => g.toBoats()), btn('btn', 'CHANGE TRACK', () => g.toTracks()), btn('btn', 'TITLE', () => g.toTitle())];
+    const foot = el('div', 'foot'); foot.append(...b);
+    const top = race.order[0];
+    box.append(el('h1', '', top.player >= 0 ? `PLAYER ${top.player + 1} WINS` : 'RACE RESULTS'), t, foot);
+    this._screen('results', box); this._grid([b]);
+  }
+}

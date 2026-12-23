@@ -1,0 +1,68 @@
+// The only gateway to src/content/. Falls back to stubs.js per module.
+import { hashString } from './util.js';
+
+async function load(name) {
+  try { return await import(`../content/${name}.js`); } catch (e) {
+    console.warn(`[stormwake] src/content/${name}.js unavailable (${e.message})`);
+    return null;
+  }
+}
+
+export async function loadContent() {
+  const [schema, tracks, boats, rules, gen] = await Promise.all(['schema', 'tracks', 'boats', 'rules', 'generate'].map(load));
+  let stubs = null;
+  const pick = async (mod, key, check) => {
+    let list = Array.isArray(mod?.[key]) ? mod[key] : [];
+    if (typeof check === 'function') list = list.filter((o) => {
+      const r = check(o);
+      if (!r.ok) console.warn(`[stormwake] skipping invalid ${key} entry "${o?.id}":`, r.errors);
+      return r.ok;
+    });
+    if (list.length) return list;
+    stubs ||= await import('./stubs.js');
+    return stubs[key];
+  };
+  const content = {
+    tracks: await pick(tracks, 'TRACKS', schema?.validateTrack),
+    boats: await pick(boats, 'BOATS', schema?.validateBoat),
+    rules: await pick(rules, 'RULESETS', schema?.validateRules),
+    randomTrack: null,
+  };
+  if (typeof gen?.generateTrack === 'function') {
+    content.randomTrack = (seed) => {
+      const t = gen.generateTrack(seed);
+      const r = schema?.validateTrack?.(t);
+      if (r && !r.ok) throw new Error(`generated track invalid: ${r.errors.join('; ')}`);
+      return t;
+    };
+  }
+  content.usingStubs = !!stubs;
+  return content;
+}
+
+// ---- theme helpers: themes may be plain colour strings or small objects ----
+const colorOf = (v, d) => {
+  if (typeof v === 'string' || typeof v === 'number') return v;
+  if (Array.isArray(v)) return colorOf(v[0], d);
+  if (v && typeof v === 'object') return v.color ?? v.top ?? v.deep ?? v.horizon ?? Object.values(v).find((x) => typeof x === 'string') ?? d;
+  return d;
+};
+export function resolveTheme(track) {
+  const th = track.theme || {};
+  const text = `${track.id} ${track.name} ${track.description}`.toLowerCase();
+  const sky = colorOf(th.sky, '#4a86c8'), fog = colorOf(th.fog, '#bcd6e6');
+  const lum = (c) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(c); if (!m) return 0.5;
+    const n = parseInt(m[1], 16); return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255;
+  };
+  const warm = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(c); if (!m) return false; const n = parseInt(m[1], 16); return (n >> 16) > (n & 255) + 30; };
+  const night = lum(sky) < 0.2 && lum(fog) < 0.36;
+  let biome = night ? 'neon' : 'tropical';
+  if (/arctic|fjord|ice|glaci|snow|frost|polar/.test(text)) biome = 'arctic';
+  else if (/neon|harbor|harbour|city|cyber|night/.test(text)) biome = 'neon';
+  else if (/storm|squall|tempest|volcan/.test(text)) biome = 'storm';
+  else if (!night && !warm(fog) && !/tropic|palm|bay|lagoon|reef/.test(text) && lum(fog) > 0.72) biome = 'arctic';
+  return { sky, fog, night, biome, sunset: warm(fog) && !night,
+    water: colorOf(th.water, '#0e6c86'), sun: colorOf(th.sun, '#fff0cc'),
+    waveAmp: th.waveAmp, waveSpeed: th.waveSpeed, seed: hashString(track.id) };
+}

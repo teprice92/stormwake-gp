@@ -1,0 +1,314 @@
+import * as THREE from 'three';
+import { Track } from './track.js';
+import { Race } from './race.js';
+import { World } from './world.js';
+import { BoatView } from './boatView.js';
+import { ChaseCamera, layout, columns, orbit } from './view.js';
+import { Hud } from './hud.js';
+import { Menu } from './menu.js';
+import { Input } from './input.js';
+import { Audio } from './audio.js';
+import { waveSample } from './waves.js';
+import { damp, clamp } from './util.js';
+
+const STEP = 1 / 120;
+
+/** Owns the renderer, the current screen and the current race. */
+export class Game {
+  constructor(app, content) {
+    this.content = content;
+    this.players = 2; this.trackIndex = 0; this.rulesIndex = 0; this.split = 'rows';
+    this.boatIndex = [0, 1, 2, 3].map((i) => i % content.boats.length);
+    this.ready = [false, false, false, false];
+    this.seed = Math.floor(Math.random() * 1e6);
+    this.state = 'boot'; this.time = 0;
+
+    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }));
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+    r.setScissorTest(true); r.autoClear = true;
+    app.querySelector('#stage').append(r.domElement);
+    this.hudRoot = app.querySelector('#huds');
+    this.audio = new Audio();
+    this.menu = new Menu(app.querySelector('#menu'), this);
+    this.input = new Input((a, src, rep) => this.onNav(a, src, rep));
+    this.menuCam = new THREE.PerspectiveCamera(45, 1, 0.3, 4000);
+    this.views = []; this.showViews = []; this.huds = []; this.boatViews = []; this.cams = [];
+    this.pixelScale = 1; this.slow = 0;
+    this._size();
+    addEventListener('resize', () => this._size());
+    addEventListener('gamepadconnected', () => this._padsChanged()); addEventListener('gamepaddisconnected', () => this._padsChanged());
+  }
+
+  start() {
+    this.toTitle();
+    let last = performance.now();
+    this.renderer.setAnimationLoop((now) => {
+      const raw = (now - last) / 1000; last = now;
+      this.input.pollMenus(now);
+      this.frame(clamp(raw, 0, 0.05));
+      this._adapt(raw);
+    });
+  }
+
+  // ---- content ----
+  trackList() {
+    const list = this.content.tracks.map((def) => ({ def }));
+    if (this.content.randomTrack) list.push({ def: this._random(), random: true });
+    return list;
+  }
+  _random() {
+    if (this.randomSeed !== this.seed) { this.randomDef = this.content.randomTrack(this.seed); this.randomSeed = this.seed; }
+    return this.randomDef;
+  }
+  get trackDef() { return this.trackList()[this.trackIndex].def; }
+  get rules() { return this.content.rules[this.rulesIndex]; }
+
+  // ---- screens ----
+  toTitle() { this.state = 'title'; this._attract(); this.menu.title(); }
+  choosePlayers(n) { this.players = n; this.toTracks(); }
+  toTracks() { this.state = 'tracks'; this._attract(); this.menu.tracks(); }
+  pickTrack(i) {
+    if (i === this.trackIndex) return;
+    this.trackIndex = i;
+    // Rebuilding the backdrop is heavy-ish; wait until the cursor settles.
+    clearTimeout(this.swap);
+    this.swap = setTimeout(() => { if (this.state === 'tracks') this._attract(); }, 220);
+  }
+  reroll() {
+    if (!this.content.randomTrack) return;
+    this.seed = Math.floor(Math.random() * 1e6);
+    this.trackIndex = this.content.tracks.length;
+    this._attract(); this.menu.tracks(); this.audio.play('ok');
+  }
+  toBoats() {
+    clearTimeout(this.swap);
+    this.state = 'boats'; this.ready.fill(false);
+    this._clearRace(); this._world();
+    // Show boats on calm-ish open water, far enough apart to stay out of each other's shot.
+    this.show = Array.from({ length: this.players }, (_, p) => {
+      const s = this.world.track.at(60 + p * 90, 0);
+      return { x: s.x, z: s.z, yaw: s.yaw, y: 0, pitch: 0, roll: 0, speed: 0, steer: 0, contact: 1, airTime: 0, vx: 0, vz: 0, boosting: false };
+    });
+    this.showViews = [];
+    for (let p = 0; p < this.players; p++) this._showBoat(p);
+    this.cams = this.show.map(() => new THREE.PerspectiveCamera(40, 1, 0.3, 4000));
+    this.menu.boats();
+  }
+  _showBoat(p) {
+    this.showViews[p]?.dispose();
+    this.show[p].def = this.content.boats[this.boatIndex[p]];
+    this.showViews[p] = new BoatView(this.world, this.show[p]);
+  }
+  boatNav(p, a) {
+    if (this.state !== 'boats' || p >= this.players) return;
+    const n = this.content.boats.length;
+    if ((a === 'left' || a === 'right') && !this.ready[p]) {
+      this.boatIndex[p] = (this.boatIndex[p] + (a === 'left' ? n - 1 : 1)) % n;
+      this._showBoat(p); this.audio.play('move');
+    } else if (a === 'ok') { this.ready[p] = !this.ready[p]; this.audio.play('ok'); }
+    else return;
+    this.menu.boatPanel(p);
+    if (this.ready.slice(0, this.players).every(Boolean)) {
+      clearTimeout(this.go); this.go = setTimeout(() => { if (this.state === 'boats' && this.ready.slice(0, this.players).every(Boolean)) this.startRace(); }, 350);
+    }
+  }
+
+  _padsChanged() { if (this.state === 'boats') for (let p = 0; p < this.players; p++) this.menu.boatPanel(p); }
+
+  onNav(a, src, repeat) {
+    const s = this.state;
+    if (a === 'mute') { this.audio.toggle(); return; }
+    if (a === 'blur') { if (s === 'race' && !document.hasFocus()) this.pause(); return; }
+    if (s === 'race') {
+      if (a === 'esc' || a === 'pause') this.pause();
+      else if (a === 'split') this.toggleSplit();
+      return;
+    }
+    if (a === 'esc') a = 'back';
+    if (s === 'pause') { if (a === 'back' || a === 'pause') this.resume(); else this.menu.nav(a); return; }
+    if (s === 'boats') {
+      const p = src.pad !== undefined ? this.input.padPlayer(src.pad, this.players) : this.players === 1 ? 0 : src.kb;
+      if (a === 'back') { if (p >= 0 && this.ready[p]) this.boatNav(p, 'ok'); else { this.audio.play('back'); this.toTracks(); } } else if (p >= 0) this.boatNav(p, a);
+      return;
+    }
+    if (a === 'back') {
+      this.audio.play('back');
+      if (s === 'tracks') this.toTitle(); else if (s === 'results') this.toTracks();
+      return;
+    }
+    if (a === 'alt' && s === 'tracks') return this.reroll();
+    // Don't let a boost key still held at the flag skip the results.
+    if (s === 'results' && a === 'ok' && (repeat || this.time - this.resultsAt < 0.8)) return;
+    this.menu.nav(a);
+  }
+
+  // ---- race lifecycle ----
+  _world() {
+    const def = this.trackDef;
+    if (this.world?.track.def === def) return this.world;
+    this.world?.dispose();
+    this.world = new World(this.renderer, new Track(def));
+    return this.world;
+  }
+  _clearRace() {
+    for (const v of [...this.boatViews, ...this.showViews]) v.dispose();
+    for (const h of this.huds) h.dispose();
+    this.boatViews = []; this.showViews = []; this.huds = []; this.cams = []; this.race = null;
+  }
+  _setRace(race) {
+    this.race = race;
+    this.boatViews = race.entries.map((e) => new BoatView(this.world, e.boat));
+    // Spray from the previous race would otherwise be reborn as the clock restarts.
+    const d = this.world.particles.dat; d.array.fill(-1000); d.clearUpdateRanges(); d.needsUpdate = true;
+  }
+  _attract() {
+    if (this.race?.attract && this.world.track.def === this.trackDef) return;
+    this._clearRace(); this._world();
+    const race = new Race({ track: this.world.track, rules: { ...this.content.rules[0], aiCount: 6 }, humans: [], pool: this.content.boats, seed: 7, laps: 999, countdown: 0 });
+    race.attract = true;
+    for (let i = 0; i < 1800; i++) race.step(STEP, []);
+    race.boats.forEach((b) => { b.events.length = 0; });
+    this._setRace(race); this.focus = null;
+  }
+  startRace() {
+    this._clearRace(); this._world(); this.menu.hide();
+    const { boats } = this.content;
+    const humans = Array.from({ length: this.players }, (_, p) => boats[this.boatIndex[p]]);
+    const pool = boats.filter((b) => !humans.includes(b));
+    this._setRace(new Race({ track: this.world.track, rules: this.rules, humans, pool: pool.length ? pool : boats, seed: Math.floor(Math.random() * 1e9) }));
+    this.cams = humans.map(() => new ChaseCamera());
+    this.huds = this.race.humans.map((e) => new Hud(this.hudRoot, e, this.race, humans.length === 1));
+    this._layout();
+    this.count = ''; this.doneAt = null; this.pixelScale = 1; this.slow = 0; this._size();
+    this.state = 'race';
+  }
+  toggleSplit() { this.split = this.split === 'rows' ? 'columns' : 'rows'; this._layout(); }
+  _layout() {
+    this.rects = layout(this.players, this.split);
+    this.huds.forEach((h, i) => h.place(this.rects[i]));
+  }
+  pause() { if (this.state !== 'race') return; this.state = 'pause'; this.audio.engines([]); this.audio.play('back'); this.menu.pause(); }
+  resume() { if (this.state !== 'pause') return; this.state = 'race'; this.input.down.clear(); this.menu.hide(); }
+
+  // ---- frame ----
+  frame(dt) {
+    this.time += dt;
+    const s = this.state;
+    if (s === 'boats') this._boatsFrame(dt);
+    else if (this.race) {
+      if (s !== 'pause') this._simulate(dt);
+      if (s === 'title' || s === 'tracks') this._attractView(dt);
+      else this._raceView(s === 'pause' ? 0 : dt);
+    }
+    this._render();
+  }
+
+  _simulate(dt) {
+    const race = this.race, n = Math.max(1, Math.ceil(dt / STEP - 1e-6)), h = dt / n;
+    this.inputs = race.humans.map((e) => this.input.read(e.player, this.players));
+    if (dt > 0) for (let i = 0; i < n; i++) race.step(h, this.inputs);
+    this.world.update(race.time, dt);
+    race.entries.forEach((e, i) => { this._events(e, this.boatViews[i]); this.boatViews[i].update(dt, race.time); });
+    this.world.particles.flush();
+    if (this.state !== 'race' && this.state !== 'results') { this.audio.engines([]); return; }
+    this.audio.engines(this.state === 'race' ? race.humans.map((e) => e.boat) : []);
+    const c = race.clock < -3 ? '' : race.clock < 0 ? String(Math.ceil(-race.clock)) : 'GO';
+    if (c !== this.count) { this.count = c; if (c) this.audio.play(c === 'GO' ? 'go' : 'count'); }
+    if (this.state === 'race' && race.humansDone) {
+      this.doneAt ??= race.time;
+      if (race.time - this.doneAt > 3.2) { this.state = 'results'; this.resultsAt = this.time; this.menu.results(race); }
+    }
+    if (this.state === 'results' && Math.floor(this.time) !== this.tick) { this.tick = Math.floor(this.time); this.menu.refresh?.(); }
+  }
+
+  _events(e, view) {
+    const human = e.player >= 0 && !this.race.attract;
+    for (const ev of e.boat.events) {
+      if (ev.type === 'land') view.splash(this.race.time, ev.power);
+      else if (ev.type === 'hit') view.splash(this.race.time, ev.power * 0.4);
+      if (!human) continue;
+      this.huds[e.player]?.event(ev);
+      if (this.state !== 'race') continue;
+      this.audio.play(ev.type, ev.power);
+      if (ev.type === 'land' || ev.type === 'hit') { this.cams[e.player]?.bump(ev.power * (ev.type === 'hit' ? 1 : 0.8)); this.input.rumble(e.player, this.players, ev.power); }
+      if (ev.type === 'boostStart') this.cams[e.player]?.bump(0.35);
+      if (ev.type === 'respawn' && this.cams[e.player]) this.cams[e.player].ready = false;
+    }
+    e.boat.events.length = 0;
+  }
+
+  _attractView(dt) {
+    const b = this.race.order[1].boat;
+    // Follow one boat for a while; the running order changes too often to track.
+    this.focus ||= { boat: b, x: b.x, y: 0, z: b.z };
+    const f = this.focus, t = this.race.time;
+    f.x = f.boat.x; f.z = f.boat.z; f.y = damp(f.y, f.boat.y, 3, dt);
+    const aspect = this.w / this.h;
+    orbit(this.menuCam, f, t, aspect, { radius: 17, height: 4.2 + Math.sin(t * 0.13), speed: 0.11, phase: this.world.track.at(0).yaw + 2.6, fov: aspect < 1 ? 62 : 48, lookY: this.state === 'title' ? 3 : 1.5 });
+    this.views = [{ rect: [0, 0, 1, 1], cam: this.menuCam, focus: f }];
+  }
+
+  _raceView(dt) {
+    const t = this.race.time;
+    this.views = this.race.humans.map((e, i) => {
+      const r = this.rects[i], aspect = (r[2] * this.w) / (r[3] * this.h);
+      if (dt > 0 || !this.cams[i].ready) this.cams[i].update(dt, e.boat, t, aspect, this.inputs?.[e.player]?.back && e.finishTime === null);
+      else { this.cams[i].camera.aspect = aspect; this.cams[i].camera.updateProjectionMatrix(); }
+      this.huds[i]?.update();
+      return { rect: r, cam: this.cams[i].camera, focus: e.boat };
+    });
+  }
+
+  _boatsFrame(dt) {
+    const t = this.time, w = {}, rects = columns(this.players);
+    this.world.update(t, dt);
+    this.views = this.show.map((b, p) => {
+      waveSample(b.x, b.z, t, w);
+      b.y = w.h - 0.2;
+      const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+      b.pitch = Math.atan(w.dx * fx + w.dz * fz) * 0.8; b.roll = Math.atan(w.dx * fz - w.dz * fx) * 0.6;
+      b.boosting = this.ready[p];
+      this.showViews[p].update(dt, t);
+      const aspect = (this.w / this.players) / this.h;
+      const near = aspect < 0.6 ? 17 : aspect < 1 ? 14 : 10.5;
+      orbit(this.cams[p], b, t, aspect, { radius: near, height: 2.9, speed: 0.35, phase: b.yaw + 0.7 + p, fov: 42, lookY: aspect < 1 ? -1.6 : -0.7 });
+      return { rect: rects[p], cam: this.cams[p], focus: b };
+    });
+    this.world.particles.flush();
+  }
+
+  _render() {
+    const { renderer: r, world, w, h } = this;
+    if (!world) return;
+    const u = world.uniforms, P = world.particles.uniforms;
+    r.info.autoReset = false; r.info.reset();
+    for (const { rect: [x, y, vw, vh], cam, focus } of this.views) {
+      const px = Math.round(x * w), py = Math.round(y * h), pw = Math.round((x + vw) * w) - px, ph = Math.round((y + vh) * h) - py;
+      if (pw < 2 || ph < 2) continue;
+      r.setViewport(px, h - py - ph, pw, ph); r.setScissor(px, h - py - ph, pw, ph);
+      // Slide the dense part of the water grid ahead of this camera, in whole cells.
+      cam.updateMatrixWorld();
+      const e = cam.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, c = 2.2;
+      u.uCenter.value.set(Math.round((cam.position.x - (e[8] / l) * 32) / c) * c, Math.round((cam.position.z - (e[10] / l) * 32) / c) * c);
+      P.uScale.value = (ph * r.getPixelRatio()) / (2 * Math.tan((cam.fov * Math.PI) / 360));
+      // Hide any boat that has drifted into this camera's lap.
+      for (const v of [...this.boatViews, ...this.showViews]) {
+        v.model.group.visible = v.boat === focus || Math.hypot(v.boat.x - cam.position.x, v.boat.y - cam.position.y, v.boat.z - cam.position.z) > 6.5;
+      }
+      r.render(world.scene, cam);
+    }
+  }
+
+  _size() {
+    this.w = innerWidth; this.h = innerHeight;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75) * this.pixelScale);
+    this.renderer.setSize(this.w, this.h);
+  }
+
+  // Drop resolution a notch if the machine can't hold a decent frame rate.
+  _adapt(raw) {
+    if (this.state !== 'race' || raw > 0.5) return;
+    this.slow = clamp(this.slow + (raw > 0.021 ? raw : -raw * 0.7), 0, 5);
+    if (this.slow > 1.5 && this.pixelScale > 0.5) { this.pixelScale = Math.max(0.5, this.pixelScale * 0.82); this.slow = 0; this._size(); }
+  }
+}

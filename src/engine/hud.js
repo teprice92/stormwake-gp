@@ -1,0 +1,109 @@
+import { clamp, fmtTime, ordinal } from './util.js';
+
+const PCOL = ['#ff7a2b', '#2fd4ff', '#b7ff3c', '#ff5fc4'];
+export const playerColor = (p) => PCOL[p % PCOL.length];
+
+const setText = (el, v) => { if (el._t !== v) { el._t = v; el.textContent = v; } };
+const setClass = (el, c, on) => { if (el[`_c${c}`] !== on) { el[`_c${c}`] = on; el.classList.toggle(c, on); } };
+
+/** HUD for one viewport. Pure DOM, sized with container units so it fits any split. */
+export class Hud {
+  constructor(root, entry, race, solo) {
+    this.e = entry; this.race = race;
+    const el = (this.el = document.createElement('div'));
+    el.className = 'hud';
+    el.style.setProperty('--p', playerColor(entry.player));
+    el.innerHTML = `
+      <div class="speedlines"></div><div class="vignette"></div>
+      <div class="h-pos"><b data-k="pos"></b><sup data-k="ord"></sup><i data-k="of"></i></div>
+      ${solo ? '' : `<div class="h-tag">P${entry.player + 1}</div>`}
+      <div class="h-lap"><span>LAP</span><b data-k="lap"></b><em data-k="time"></em><small data-k="best"></small></div>
+      <canvas class="h-map" width="200" height="200"></canvas>
+      <div class="h-speed"><div><b data-k="mph"></b><span>MPH</span></div>
+        <div class="h-boost"><i data-k="bar"></i><u></u></div><span class="h-bl" data-k="bl">BOOST</span></div>
+      <div class="h-msg" data-k="msg" aria-live="polite"></div><div class="h-pops" data-k="pops"></div>
+      <div class="h-count" data-k="count"></div><div class="h-warn" data-k="warn"></div>`;
+    this.k = {};
+    el.querySelectorAll('[data-k]').forEach((n) => { this.k[n.dataset.k] = n; });
+    this.lines = el.querySelector('.speedlines');
+    this.map = el.querySelector('canvas').getContext('2d');
+    this._mapPath(race.track);
+    root.append(el);
+    this.msgUntil = 0; this.lastCount = '';
+  }
+
+  place([x, y, w, h]) { Object.assign(this.el.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` }); }
+
+  _mapPath(t) {
+    const b = t.bounds, s = 172 / Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
+    this.mx = (x) => 100 + (x - b.cx) * s; this.mz = (z) => 100 + (z - b.cz) * s;
+    this.path = new Path2D();
+    for (let i = 0; i < t.n; i += 3) this.path[i ? 'lineTo' : 'moveTo'](this.mx(t.x[i]), this.mz(t.z[i]));
+    this.path.closePath();
+  }
+
+  message(text, sub = '', dur = 1.9) {
+    const m = this.k.msg; m.innerHTML = '';
+    const b = document.createElement('b'); b.textContent = text; m.append(b);
+    if (sub) { const s = document.createElement('span'); s.textContent = sub; m.append(s); }
+    m.classList.remove('in'); void m.offsetWidth; m.classList.add('in');
+    this.msgUntil = this.race.time + dur;
+  }
+
+  pop(text) {
+    const p = document.createElement('div'); p.textContent = text;
+    this.k.pops.append(p);
+    while (this.k.pops.children.length > 3) this.k.pops.firstChild.remove();
+    setTimeout(() => p.remove(), 1300);
+  }
+
+  event(ev) {
+    const pct = (a) => (a > 0.005 ? `  +${Math.round(a * 100)}` : '');
+    switch (ev.type) {
+      case 'nearMiss': return this.pop(`NEAR MISS${pct(ev.amount)}`);
+      case 'clean': return this.pop(`CLEAN LINE${pct(ev.amount)}`);
+      case 'launch': return this.message('ROCKET START', '', 1.3);
+      case 'land': if (ev.air > 0.75) this.pop(`AIR ${ev.air.toFixed(1)}s  +${Math.round((ev.air - 0.3) * this.e.boat.boostRules.air * 100)}`); return;
+      case 'checkpoint': return this.message('CHECKPOINT', ev.split > 0.005 ? `+${ev.split.toFixed(2)}` : 'FASTEST', 1.1);
+      case 'lap': return this.message(ev.last ? 'FINAL LAP' : `LAP ${ev.lap}`, `${fmtTime(ev.time)}${ev.best ? '  BEST' : ''}`);
+      case 'finish': return this.message(`${ev.rank}${ordinal(ev.rank)}`, `FINISHED  ${fmtTime(this.e.finishTime)}`, 1e9);
+    }
+  }
+
+  update() {
+    const { e, race, k } = this, b = e.boat, clock = race.clock;
+    setText(k.pos, String(e.position)); setText(k.ord, ordinal(e.position)); setText(k.of, `/${race.entries.length}`);
+    setText(k.lap, `${Math.min(e.lap, race.laps)}/${race.laps}`);
+    setText(k.time, fmtTime(e.finishTime ?? Math.max(0, clock)));
+    setText(k.best, Number.isFinite(e.bestLap) ? `BEST ${fmtTime(e.bestLap)}` : '');
+    setText(k.mph, String(Math.round(Math.abs(b.speed) * 2.237)));
+    k.bar.style.transform = `scaleX(${b.boost.toFixed(3)})`;
+    setClass(this.el, 'boosting', b.boosting);
+    setClass(this.el, 'full', b.boost > 0.985);
+    setText(k.bl, b.boosting ? 'BOOSTING' : b.contact < 0.02 && b.airTime > 0.3 ? 'CHARGING' : 'BOOST');
+    const sl = clamp((Math.abs(b.speed) - 46) / 30, 0, 1);
+    this.lines.style.opacity = (sl * 0.35 + (b.boosting ? 0.45 : 0)).toFixed(2);
+    if (this.msgUntil && race.time > this.msgUntil) { k.msg.classList.remove('in'); this.msgUntil = 0; }
+    const c = clock < -3 ? '' : clock < 0 ? String(Math.ceil(-clock)) : clock < 0.9 ? 'GO!' : '';
+    if (c !== this.lastCount) { this.lastCount = c; k.count.textContent = c; k.count.classList.remove('in'); if (c) { void k.count.offsetWidth; k.count.classList.add('in'); } }
+    setText(k.warn, e.wrongWay > 0.8 ? 'WRONG WAY' : '');
+    this._drawMap();
+  }
+
+  _drawMap() {
+    const c = this.map;
+    c.clearRect(0, 0, 200, 200);
+    c.lineJoin = 'round';
+    c.strokeStyle = 'rgba(3,10,28,.65)'; c.lineWidth = 13; c.stroke(this.path);
+    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 5; c.stroke(this.path);
+    const t = this.race.track; c.fillStyle = '#ff6a1a'; c.fillRect(this.mx(t.x[0]) - 4, this.mz(t.z[0]) - 4, 8, 8);
+    for (let i = this.race.order.length - 1; i >= 0; i--) {
+      const e = this.race.order[i], me = e === this.e;
+      c.beginPath(); c.arc(this.mx(e.boat.x), this.mz(e.boat.z), me ? 9 : e.player >= 0 ? 7 : 5, 0, 7);
+      c.fillStyle = e.player >= 0 ? playerColor(e.player) : '#8fa3bd'; c.fill();
+      c.lineWidth = me ? 3 : 1.5; c.strokeStyle = me ? '#fff' : '#06122a'; c.stroke();
+    }
+  }
+
+  dispose() { this.el.remove(); }
+}

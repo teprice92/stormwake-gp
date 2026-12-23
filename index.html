@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stormwake GP</title>
+  <meta name="description" content="Arcade powerboat racing in the browser, with split-screen and boost.">
+  <meta name="theme-color" content="#030a1c">
+  <link rel="icon" href="assets/logo.webp" type="image/webp">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;1,700;1,800&display=swap">
+  <link rel="stylesheet" href="src/engine/style.css">
+  <script type="importmap">
+    { "imports": {
+      "three": "./vendor/three.module.js",
+      "three/addons/": "./vendor/addons/"
+    } }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <div id="stage"></div>
+    <div id="huds"></div>
+    <main id="menu"></main>
+    <div id="boot" role="status">Loading</div>
+  </div>
+  <noscript>Stormwake GP needs JavaScript.</noscript>
+  <script>
+    if (location.protocol === 'file:') document.getElementById('boot').textContent = 'Open this through a local server, for example: python3 -m http.server';
+  </script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
