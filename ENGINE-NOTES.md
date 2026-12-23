@@ -4,10 +4,16 @@ Covers `index.html`, `src/main.js` and `src/engine/`. No build step.
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
-Needs WebGL2 and network access (Three.js 0.170 from jsDelivr, Barlow Condensed from Google Fonts; the font is optional).
+Needs WebGL2. Three.js 0.170 and its addons are vendored in `vendor/`. The only network request is the Barlow Condensed font from Google Fonts, which is optional (offline, the browser logs one failed request and uses a fallback face).
 
 Quick start for testing: `?race=2&track=mango-bay&rules=arcade&split=columns`, or `?race=1&track=random&seed=42`.
+Add `&quality=high|medium|low|auto` to force a graphics tier without saving it. `?editor` opens the track editor.
 `window.STORMWAKE` is the live `Game` object.
+
+## New in v0.2
+
+- Bloom, sun shadows, reworked water, wakes, spray and boats, with four graphics settings.
+- In-game track editor. Saved tracks appear in track select with a CUSTOM badge.
 
 ## Controls
 
@@ -19,8 +25,28 @@ Quick start for testing: `?race=2&track=mango-bay&rules=arcade&split=columns`, o
 | Respawn | R | Backspace | View |
 | Look back | Q | / | Y |
 
-With one player, both keyboard sets drive the same boat. Esc, P or Start pauses, V swaps the 2P split, M mutes.
+With one player, both keyboard sets drive the same boat. Esc, P or Start pauses, V swaps the 2P split, M mutes, G cycles graphics (AUTO, HIGH, MEDIUM, LOW).
 Gamepads go to the last players: one pad in a 2P race drives P2, two pads drive P1 and P2. The keyboard always works for P1 and P2. P3 and P4 need pads.
+
+### Track editor
+
+Open it from the title screen or track select. EDIT THIS TRACK opens a saved track in place, or a copy of a shipped or random one.
+
+| Action | Mouse | Keyboard (map focused) |
+|---|---|---|
+| Pick a tool | Toolbar | 1 points, 2 buoy, 3 ramp, 4 arch, 5 rock |
+| Add | Click water (point) or the course (prop) | Insert |
+| Move | Drag | Arrows, Shift+arrows for bigger steps |
+| Step through points or props | | N / B |
+| Delete | Right-click | Delete or Backspace |
+| Pan, zoom, fit | Drag empty water, wheel, FIT | + / -, F |
+| Undo, redo, save | Buttons | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, Ctrl+S |
+| Deselect, then leave | BACK | Esc |
+
+- RACE IT starts the current draft at once, saved or not. Pause and results then offer BACK TO EDITOR.
+- Export copies or downloads the track JSON. Import takes a paste or a file, strips a Markdown code fence, and explains why a track is rejected.
+- Errors block saving and racing. Warnings (tight corner, overlap, rock on the grid) do not.
+- Point 1 is the start line. Props are stored by fraction of course length, so they slide a little when the course is reshaped. MAKE START LINE and REVERSE DIRECTION keep them in place.
 
 ## Boost
 
@@ -42,7 +68,9 @@ Simulation, no Three.js, runs in plain Node:
 
 Presentation:
 - `world.js` builds everything for a track. `resolveTheme` in `content.js` picks tropical, arctic, neon or storm scenery from the track's text and colours.
-- `water.js`, `sky.js`, `particles.js`, `boatModel.js`, `boatView.js` (wake, shadow, spray), `glsl.js`.
+- `water.js`, `sky.js`, `particles.js`, `boatModel.js`, `boatView.js` (wake, hull foam, landing ring, contact shadow, spray), `glsl.js`.
+- `post.js`: graphics tiers and bloom.
+- `editor.js` (editor screen), `customTracks.js` (themes, checks beyond the schema, storage, JSON import and export).
 - `view.js` (split layouts, chase camera), `hud.js`, `menu.js`, `input.js`, `audio.js` (synthesised), `game.js` (screens, race lifecycle, render loop).
 
 Content loads only through `content.js`. It drops entries that fail `schema.js`, with a console warning, and falls back to `stubs.js` for any list that is missing. Delete `stubs.js` and its import once content is permanent.
@@ -51,7 +79,37 @@ Conventions: prop `t` is a fraction of course length. `offset` +1 is the right e
 
 Lap count comes from the ruleset. `track.lapsDefault` is only used if a ruleset has no `laps`, which the current schema does not allow, so it has no effect today.
 
+### Rendering
+
+- Each viewport renders through its own HDR `EffectComposer`: scene, `UnrealBloomPass`, then a tone-mapping pass. Glow can't cross a split-screen seam. Equal-sized viewports share a composer. HUD and menus are DOM, so bloom never touches them.
+- `post.js` replaces the bloom pass's bright filter with one that has a soft knee and rejects NaN. LOW skips the composer and draws straight to the canvas.
+
+| Tier | Bloom | MSAA | Shadow map, 1-2P / 3-4P | Trees cast shadows |
+|---|---|---|---|---|
+| HIGH | full | 4x | 2048 / 1024 | yes |
+| MEDIUM | half resolution | 2x | 1024 / 1024 | no |
+| LOW | off | canvas | off | no |
+
+- AUTO starts at HIGH. When frames run over 21 ms it lowers resolution, then the tier, then resolution again, down to LOW at 50%. A fixed tier only lowers resolution. Neither climbs back by itself: press G to reset.
+- `World.aim()` recentres the shadow camera on the water ahead of each viewport's boat before it draws, so shadows render once per viewport. The light sits at least 25 degrees up, higher than the visible sunset sun, or whole bays would be in shade.
+- Water, wakes and foam are custom shaders. They read the same shadow map through `SHADOW_GLSL`.
+- Shore foam and shallows come from a distance-to-land texture baked per track (`bakeShore`).
+- Shadow casters use a custom depth material that ignores colour maps. Three's shared one leaked a texture per track change.
+
+### Custom track storage
+
+`localStorage` keys: `stormwake.tracks` (saved list), `stormwake.draft` (last valid editor state), `stormwake.quality`. If storage is blocked, saves last until the tab closes and the editor says so.
+Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery field, so `resolveTheme` reads the biome from the id.
+
 ## Checked
+
+v0.1 checks are below. For v0.2, in headless Chromium with software GL and no console errors:
+- 1P to 4P on each tier, 2P keyboard driving with separate boost, split swap, resizing, random track, and an editor track raced to the results screen with AI.
+- AUTO stepping down under simulated slow frames, and stable GPU memory over repeated track changes.
+- The editor end to end with real mouse and keyboard events: placing, dragging, deleting, undo, themes, export, download, import errors, save, reload, delete, race and return.
+- `tests/content.test.mjs` passes.
+
+v0.1:
 
 - `node --check` on every JS file.
 - Node simulation: the full AI field finished on the 3 shipped tracks and 50 generated ones with Arcade rules; Hurricane rules on the 3 shipped tracks and one generated.
@@ -63,6 +121,8 @@ Lap count comes from the ruleset. `track.lapsDefault` is only used if a ruleset 
 
 - Never run on a real GPU, with physical gamepads or with a person driving. Frame rate, handling feel, AI difficulty and audio mix all need a playtest. Resolution drops automatically if a race runs slow.
 - Some keyboards block certain key combinations when two people share them. A pad for P2 avoids it.
-- No real bloom or other post-processing pass; the look comes from shaders, FOV, speed lines and a vignette. No shadow maps, only contact shadows.
+- Bloom strength, the tier settings and the AUTO thresholds were tuned on software rendering. They need a look on real hardware, 4P HIGH first.
+- The editor was not tested with touch, and it needs a mouse or keyboard: a gamepad can only back out of it.
+- `vendor/addons/postprocessing/OutputPass.js` can't be imported because its `OutputShader.js` was never vendored. Nothing uses it.
 - No touch controls, music, online play or saved records.
 - Tuning lives in the `Boat` constructor (speed, grip, turn), the ramp launch line in `Boat.step`, and `Race.step` (rubber band).

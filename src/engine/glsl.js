@@ -22,6 +22,26 @@ export const FOG_GLSL = /* glsl */ `
 uniform float uFogDensity;
 float fogAmount(float d) { return 1.0 - exp(-uFogDensity * uFogDensity * d * d); }
 `;
+// Sun shadows for our own shaders. World.aim() keeps the uniforms in step with the
+// DirectionalLight; three's built-in materials read the same map.
+export const SHADOW_GLSL = /* glsl */ `
+#include <packing>
+uniform sampler2D uShadowMap;
+uniform mat4 uShadowMat;
+uniform float uShadowOn;
+uniform float uShadowTexel;
+float stormShadow(vec3 p) {
+  if (uShadowOn < 0.5) return 1.0;
+  vec3 c = (uShadowMat * vec4(p, 1.0)).xyz;
+  vec2 e = abs(c.xy - 0.5) * 2.0;
+  float edge = 1.0 - smoothstep(0.8, 0.98, max(e.x, e.y));
+  if (edge <= 0.0 || c.z >= 1.0) return 1.0;
+  float z = c.z - 0.0012, s = 0.0;
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+    s += step(z, unpackRGBAToDepth(texture2D(uShadowMap, c.xy + vec2(float(i), float(j)) * uShadowTexel * 1.3)));
+  return mix(1.0, s / 9.0, edge);
+}
+`;
 export const OUTPUT_GLSL = '#include <tonemapping_fragment>\n#include <colorspace_fragment>';
 
 /** Tileable texture: rg = surface normal xz, b = fine foam noise, a = soft noise. */

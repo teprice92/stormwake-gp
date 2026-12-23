@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { FOG_GLSL, OUTPUT_GLSL } from './glsl.js';
+import { WAVE_GLSL } from './waves.js';
 
-export const SPRAY = 0, MIST = 1, FLAME = 2;
+export const SPRAY = 0, MIST = 1, FLAME = 2, DROP = 3;
 
 /** One GPU point cloud for all spray. The CPU only writes spawn state into a ring. */
 export class Particles {
-  constructor(uniforms, max = 9000) {
+  constructor(uniforms, max = 14000) {
     this.max = max; this.head = 0; this.from = -1; this.count = 0;
     const g = new THREE.BufferGeometry();
     this.pos = new THREE.BufferAttribute(new Float32Array(max * 3), 3);
@@ -18,37 +19,50 @@ export class Particles {
     const m = new THREE.ShaderMaterial({
       uniforms: this.uniforms, transparent: true, depthWrite: false,
       vertexShader: /* glsl */ `
-        uniform float uTime; uniform float uScale;
+        ${WAVE_GLSL}
+        uniform float uScale; uniform vec3 uSunDir; varying float vBack; varying vec2 vRise;
         attribute vec3 aVel; attribute vec4 aDat;
         varying float vLife; varying float vKind; varying float vDist; varying float vSeed;
         void main() {
           float age = uTime - aDat.x; float f = age / aDat.y;
           vLife = f; vKind = aDat.w; vSeed = fract(aDat.x * 91.7 + aVel.x * 3.1);
           if (f < 0.0 || f >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
-          float drag = vKind < 0.5 ? 0.9 : 2.4;
+          bool drop = vKind > 2.5;
+          float drag = vKind < 0.5 ? 0.9 : drop ? 0.25 : 2.4;
           vec3 p = position + aVel * (1.0 - exp(-drag * age)) / drag;
-          p.y -= (vKind < 0.5 ? 6.5 : vKind < 1.5 ? 0.8 : -0.5) * age * age;
+          p.y -= (vKind < 0.5 ? 6.5 : drop ? 7.2 : vKind < 1.5 ? 0.8 : -0.5) * age * age;
           vec4 mv = viewMatrix * vec4(p, 1.0);
           vDist = -mv.z;
-          float grow = vKind < 0.5 ? 1.0 + f * 1.6 : vKind < 1.5 ? 1.0 + f * 3.5 : 1.0 - f * 0.7;
-          gl_PointSize = min(aDat.z * grow * uScale / max(vDist, 0.5), 160.0);
+          float grow = vKind < 0.5 ? 1.0 + f * 1.6 : drop ? 1.0 : vKind < 1.5 ? 1.0 + f * 3.5 : 1.0 - f * 0.7;
+          gl_PointSize = min(aDat.z * grow * uScale / max(vDist, 0.5), drop ? uScale * 0.013 : 160.0);
+          vRise = vec2(p.y - stormWave(p.xz).x, gl_PointSize * vDist / uScale);   // height over the water, world size
           gl_Position = projectionMatrix * mv;
+          // Test depth as if half a sprite nearer, so billboards don't get sliced off by the water.
+          vec4 near = projectionMatrix * vec4(mv.xy, mv.z + min(aDat.z * grow * 0.6 + 0.1, vDist * 0.4), 1.0);
+          gl_Position.z = near.z / near.w * gl_Position.w;
+          // Backlit spray glows when the camera looks towards the sun.
+          vBack = pow(max(dot(normalize(p - cameraPosition), uSunDir), 0.0), 4.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec3 uFogColor; uniform vec3 uSunColor; uniform vec3 uFlame; uniform float uNight; uniform sampler2D uNoise;
+        uniform vec3 uFogColor; uniform vec3 uSunColor; uniform vec3 uFlame; uniform float uNight; uniform sampler2D uNoise; varying float vBack; varying vec2 vRise;
         ${FOG_GLSL}
         varying float vLife; varying float vKind; varying float vDist; varying float vSeed;
         void main() {
           vec2 c = gl_PointCoord - 0.5; float r = length(c) * 2.0;
           if (r > 1.0) discard;
           vec3 col; float a;
-          if (vKind > 1.5) { col = mix(vec3(2.4), uFlame * 2.0, smoothstep(0.0, 0.5, vLife + r * 0.4)); a = (1.0 - r) * (1.0 - vLife) * 0.9; }
+          if (vKind > 2.5) {
+            col = (mix(vec3(1.0), uFogColor, 0.25) + uSunColor * vBack * 2.2) * mix(1.0, 0.6, uNight);
+            a = smoothstep(1.0, 0.3, r) * (1.0 - vLife * vLife) * 0.95;
+          } else if (vKind > 1.5) { col = mix(vec3(2.0), uFlame * 1.7, smoothstep(0.0, 0.5, vLife + r * 0.4)); a = (1.0 - r) * (1.0 - vLife) * 0.5; }
           else {
             float n = texture2D(uNoise, gl_PointCoord * 0.22 + vSeed).b;
-            col = mix(vec3(0.97), uFogColor, 0.3) + uSunColor * 0.08; col *= mix(1.0, 0.62, uNight);
-            a = smoothstep(1.0, 0.25, r + (n - 0.5) * 1.1) * (1.0 - vLife) * (vKind < 0.5 ? 0.75 : 0.2);
+            col = mix(vec3(0.97), uFogColor, 0.3) + uSunColor * (0.08 + vBack * 0.55); col *= mix(1.0, 0.62, uNight);
+            a = smoothstep(1.0, 0.25, r + (n - 0.5) * 1.1) * (1.0 - vLife) * (vKind < 0.5 ? 0.5 : 0.14);
           }
-          a *= smoothstep(1.0, 5.0, vDist) * (1.0 - fogAmount(vDist));
+          // Melt into the surface instead of being cut off by it.
+          if (vKind < 1.5 || vKind > 2.5) a *= smoothstep(-0.05, 0.4, vRise.x + (0.5 - gl_PointCoord.y) * vRise.y);
+          a *= smoothstep(1.5, 12.0, vDist) * (1.0 - fogAmount(vDist));
           gl_FragColor = vec4(col, a);
           ${OUTPUT_GLSL}
         }`,

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { configureWaves, waveHeight, waveSample, waveState } from './waves.js';
 import { makeNoiseTexture, canvasTexture } from './glsl.js';
-import { createWater, hugMaterial } from './water.js';
+import { createWater, bakeShore } from './water.js';
 import { createSky } from './sky.js';
 import { Particles } from './particles.js';
 import { resolveTheme } from './content.js';
@@ -15,7 +15,13 @@ const BIOMES = {
   neon: { low: '#1b1d2e', mid: '#23263b', high: '#2c3050', rock: '#161826', plants: 'city', elev: 0.4 },
   storm: { low: '#4d4a47', mid: '#4e5a46', high: '#394636', rock: '#3c3b3d', plants: 'pine', elev: 0.45 },
 };
+// Three's shared depth material remembers the last caster's colour map and re-uploads it after
+// that map was disposed, leaking a texture per track change. None of our casters are cut-outs,
+// so they use one that never takes a map.
+const DEPTH = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+Object.defineProperty(DEPTH, 'map', { get: () => null, set: () => {} });
 let noiseTex;
+const SPAN = 78; // half-width of the area covered by sun shadows, metres
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler();
 const mat4 = (x, y, z, ry = 0, sx = 1, sy = sx, sz = sx, rx = 0, rz = 0) =>
   M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), S.set(sx, sy, sz));
@@ -40,7 +46,7 @@ export class World {
     noiseTex ||= makeNoiseTexture();
     this.rand = rng(th.seed);
     this.scene = new THREE.Scene();
-    this.bob = [];
+    this.bob = []; this.plantMeshes = [];
     this._uniforms(th);
     this._lights(renderer, th);
     this.sky = createSky(this.uniforms);
@@ -50,6 +56,8 @@ export class World {
     this._scenery(th);
     this._markers(th);
     this._props(th);
+    this._shore(th);
+    this._casters();
   }
 
   _uniforms(th) {
@@ -66,6 +74,8 @@ export class World {
       uNoise: { value: noiseTex }, uFresnelMax: { value: th.sunset ? 0.32 : 0.5 }, uDeep: { value: deep }, uCrest: { value: crest },
       uSkyTop: { value: top }, uSkyMid: { value: sky }, uFogColor: { value: fog }, uSunDir: { value: this.sunDir }, uSunColor: { value: sun },
       uNight: { value: th.night ? 1 : 0 }, uClouds: { value: clamp(waveState.amp * 0.6, 0.35, 1) }, uFogDensity: { value: this.fogDensity },
+      uShadowMap: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }, uShadowTexel: { value: 1 / 2048 },
+      uShore: { value: null }, uShoreBox: { value: new THREE.Vector3() },
     };
     this.scene.fog = new THREE.FogExp2(fog, this.fogDensity);
   }
@@ -73,17 +83,74 @@ export class World {
   _lights(renderer, th) {
     const hemi = new THREE.HemisphereLight(C(th.sky).lerp(C('#ffffff'), 0.45), C(th.water), th.night ? 1.3 : 1.25);
     const sun = new THREE.DirectionalLight(C(th.sun), th.night ? 1.6 : 2.9);
-    sun.position.copy(this.sunDir).multiplyScalar(100);
+    // Light from a little higher than the visible sun: at sunset, true shadows would black out whole bays.
+    const flat = Math.hypot(this.sunDir.x, this.sunDir.z), el = Math.max(Math.asin(this.sunDir.y), 0.44);
+    this.lightDir = new THREE.Vector3((this.sunDir.x / flat) * Math.cos(el), Math.sin(el), (this.sunDir.z / flat) * Math.cos(el));
+    sun.position.copy(this.lightDir).multiplyScalar(100);
+    Object.assign(sun.shadow.camera, { left: -SPAN, right: SPAN, top: SPAN, bottom: -SPAN, near: 1, far: 480 });
+    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.12;
+    sun.shadow.intensity = th.night ? 0.75 : 0.88;
+    this.uniforms.uShadowMat.value = sun.shadow.matrix;
+    this.sun = sun;
+    this.lightX = new THREE.Vector3(0, 1, 0).cross(this.lightDir).normalize();
+    this.lightY = this.lightDir.clone().cross(this.lightX);
     // Weak fill from behind the camera keeps boats readable against the sun.
     const fill = new THREE.DirectionalLight(C(th.fog), 0.7);
     fill.position.copy(this.sunDir).multiplyScalar(-60).setY(50);
-    this.scene.add(hemi, sun, fill);
+    this.scene.add(hemi, sun, sun.target, fill);
     const envScene = new THREE.Scene(); const dome = createSky(this.uniforms); envScene.add(dome);
     const pm = new THREE.PMREMGenerator(renderer);
     this.env = pm.fromScene(envScene, 0, 0.1, 100);
     this.scene.environment = this.env.texture;
     this.scene.environmentIntensity = th.night ? 0.9 : 0.65;
     pm.dispose(); dome.geometry.dispose(); dome.material.dispose();
+  }
+
+  /** `size` is the shadow map resolution, 0 for no shadows. `plants` lets trees cast too. */
+  setShadows(size, plants) {
+    const { sun, uniforms: u } = this;
+    for (const m of this.plantMeshes) m.castShadow = plants;
+    if (sun.shadow.mapSize.x !== size || !size) { sun.shadow.map?.dispose(); sun.shadow.map = null; u.uShadowMap.value = null; }
+    if (size) sun.shadow.mapSize.set(size, size);
+    sun.castShadow = size > 0; u.uShadowOn.value = 0; u.uShadowTexel.value = 1 / (size || 1);
+  }
+
+  /** Centre the shadow map on the water this camera is looking at. Call before every viewport. */
+  aim(cam, focus) {
+    const { sun, uniforms: u } = this;
+    if (!sun.castShadow) return;
+    const e = cam.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, ahead = SPAN * 0.62;
+    const c = P.set(focus.x - (e[8] / l) * ahead, 0, focus.z - (e[10] / l) * ahead);
+    // Snap to whole texels so shadow edges don't crawl as the boat moves.
+    const step = (SPAN * 2) / sun.shadow.mapSize.x, a = c.dot(this.lightX), b = c.dot(this.lightY);
+    c.addScaledVector(this.lightX, Math.round(a / step) * step - a).addScaledVector(this.lightY, Math.round(b / step) * step - b);
+    sun.target.position.copy(c); sun.position.copy(c).addScaledVector(this.lightDir, 300);
+    // The map is created during the first shadow pass, so our own shaders join in a frame later.
+    const map = sun.shadow.map;
+    u.uShadowMap.value = map ? map.texture : null; u.uShadowOn.value = map ? 1 : 0;
+  }
+
+  _casters() {
+    this.scene.traverse((o) => {
+      if (!o.isMesh || [].concat(o.material).some((m) => m.isShaderMaterial || m.transparent)) return;
+      const lit = [].concat(o.material).some((m) => m.isMeshStandardMaterial);
+      o.receiveShadow = lit; o.castShadow = lit; o.customDepthMaterial = DEPTH;
+    });
+    this.edge && (this.edge.mesh.castShadow = false);
+  }
+
+  _shore() {
+    const { track } = this, blobs = [];
+    for (const o of this.islands) {
+      // Radius at which the average slope crosses the waterline.
+      const q = Math.min(0.95, 2.6 / ((o.H + 4.2) * (this.theme.biome === 'neon' ? 1 : 0.8)));
+      const k = this.theme.biome === 'neon' ? (1 - q) ** 0.125 : Math.sqrt(1 - q ** (1 / 1.15));
+      blobs.push({ x: o.x, z: o.z, r: o.R * 1.32, edge: (a) => o.edge(a) * k });
+    }
+    for (const o of track.rocks) blobs.push({ x: o.x, z: o.z, r: o.r, edge: () => o.r * 0.95 });
+    for (const o of this.bergs || []) blobs.push({ x: o.x, z: o.z, r: o.s, edge: () => o.s * 0.9 });
+    const { texture, box } = bakeShore(track.bounds, blobs);
+    this.uniforms.uShore.value = texture; this.uniforms.uShoreBox.value.copy(box);
   }
 
   _scenery(th) {
@@ -103,7 +170,7 @@ export class World {
     attempt(260, 9, 20, 11, 60, th.biome === 'neon' ? 0.12 : 0.35);
 
     const low = C(B.low), mid = C(B.mid), high = C(B.high), rock = C(B.rock), t = new THREE.Color();
-    const geos = [], foam = { pos: [], uv: [], a: [], idx: [] };
+    const geos = [];
     const RINGS = 9, SEG = 24;
     for (const o of islands) {
       const ph = [rand() * 6, rand() * 6, rand() * 6];
@@ -136,43 +203,23 @@ export class World {
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
       g.computeVertexNormals(); geos.push(g);
-      if (o.R < 100) {                         // surf around the shore
-        const base = foam.pos.length / 3;
-        for (let j = 0; j <= SEG * 2; j++) {
-          const a = (j / (SEG * 2)) * Math.PI * 2, e = o.edge(a);
-          [[0.86, 0.9], [1, 0.75], [1 + 5 / o.R, 0]].forEach(([k, al]) => {
-            foam.pos.push(o.x + Math.cos(a) * e * k, 0, o.z + Math.sin(a) * e * k); foam.uv.push(k, a); foam.a.push(al);
-          });
-          if (j) for (let q = 0; q < 2; q++) { const u = base + (j - 1) * 3 + q; foam.idx.push(u, u + 1, u + 3, u + 1, u + 4, u + 3); }
-        }
-      }
     }
     if (geos.length) {
       const land = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true, side: THREE.DoubleSide }));
       geos.forEach((g) => g.dispose());
       this.scene.add(land);
     }
-    if (foam.idx.length) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(foam.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(foam.uv, 2));
-      g.setAttribute('aAlpha', new THREE.Float32BufferAttribute(foam.a, 1)); g.setIndex(foam.idx);
-      const surf = new THREE.Mesh(g, hugMaterial(this.uniforms, { body: `
-        col = mix(vec3(0.95), uFogColor, 0.25) * mix(1.0, 0.4, uNight);
-        alpha *= smoothstep(0.35, 0.65, noise.b * 0.7 + 0.3 * vA + 0.12 * sin(uTime * 1.1 + vUv.y * 5.0)) * 0.85;` }));
-      surf.frustumCulled = false; surf.renderOrder = 1;
-      this.scene.add(surf);
-    }
     this.islands = islands;
     this._plants(B.plants, islands);
     if (th.biome === 'arctic') this._icebergs();
   }
 
-  _instances(geo, mat, list) {
+  _instances(geo, mat, list, plant = false) {
     if (!list.length) return null;
     const m = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((o, i) => { m.setMatrixAt(i, o.m); if (o.c) m.setColorAt(i, o.c); });
     m.frustumCulled = false;
-    this.scene.add(m);
+    this.scene.add(m); if (plant) this.plantMeshes.push(m);
     return m;
   }
 
@@ -208,13 +255,13 @@ export class World {
       }
       const geo = mergeGeometries(bits); geo.computeVertexNormals();
       const list = this._spots(islands, 0.6, 0.3, 0.93, 460, 0.7).map((s) => ({ m: mat4(s.x, s.y - 0.3, s.z, rand() * 6.3, 1.1 + rand() * 0.8).clone() }));
-      this._instances(geo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 }), list);
+      this._instances(geo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 }), list, true);
     } else if (kind === 'pine') {
       const bits = [tint(new THREE.CylinderGeometry(0.2, 0.28, 1.6, 6).translate(0, 0.8, 0), '#4b3a2c')];
       for (let i = 0; i < 3; i++) bits.push(tint(new THREE.ConeGeometry(1.7 - i * 0.42, 2.7, 7).translate(0, 2.3 + i * 1.5, 0), '#24473b',
         (c, x, y) => { if (this.theme.biome === 'arctic') c.lerp(C('#e6f1f6'), clamp((y - 1 - i * 1.5) * 0.34, 0, 0.75)); }));
       const list = this._spots(islands, 0.55, 0.2, 0.85, 420, 2).map((s) => ({ m: mat4(s.x, s.y - 0.4, s.z, rand() * 6.3, 0.9 + rand() * 1.1).clone() }));
-      this._instances(mergeGeometries(bits), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }), list);
+      this._instances(mergeGeometries(bits), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }), list, true);
     } else this._city(islands);
   }
 
@@ -254,6 +301,7 @@ export class World {
     for (let i = 0; i < 400 && list.length < 60; i++) {
       const x = b.cx + (rand() * 2 - 1) * (b.r + 120), z = b.cz + (rand() * 2 - 1) * (b.r + 120), s = 2.5 + rand() * 6;
       if (track.distance(x, z) < track.half + 11 + s * 1.3 || this.islands.some((o) => Math.hypot(o.x - x, o.z - z) < o.R + s)) continue;
+      (this.bergs ||= []).push({ x, z, s });
       list.push({ m: mat4(x, -s * 0.15, z, rand() * 6, s, s * (0.5 + rand() * 0.8), s).clone(), c: C('#dff3ff').lerp(C('#8fd0ea'), rand() * 0.6) });
     }
     this._instances(this._rockGeo(11, 0.42), new THREE.MeshStandardMaterial({ roughness: 0.25, flatShading: true, metalness: 0.05 }), list);
@@ -376,7 +424,7 @@ export class World {
         c.fillText(o.start ? 'STORMWAKE GP' : track.def.name.toUpperCase(), W / 2, H / 2 + 4);
         c.fillStyle = accent; c.fillRect(0, H - 6, W, 6); c.fillRect(0, 0, W, 6);
       });
-      const ban = new THREE.MeshStandardMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: th.night ? 1.1 : 0.35, roughness: 0.6 });
+      const ban = new THREE.MeshStandardMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: th.night ? 0.65 : 0.25, roughness: 0.6 });
       const dark = std('#2b3440', { metalness: 0.5, roughness: 0.4 });
       const beam = new THREE.Mesh(new THREE.BoxGeometry(w, w * 0.075, 0.6), [dark, dark, dark, dark, ban, ban]); beam.position.y = h;
       g.add(beam);
@@ -412,6 +460,7 @@ export class World {
       for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); }
       if (o.isInstancedMesh) o.dispose();
     });
+    this.sun.dispose(); this.uniforms.uShore.value.dispose();
     this.env.dispose();
   }
 }

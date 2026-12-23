@@ -27,6 +27,7 @@ export async function loadContent() {
     boats: await pick(boats, 'BOATS', schema?.validateBoat),
     rules: await pick(rules, 'RULESETS', schema?.validateRules),
     randomTrack: null,
+    validateTrack: typeof schema?.validateTrack === 'function' ? schema.validateTrack : null,
   };
   if (typeof gen?.generateTrack === 'function') {
     content.randomTrack = (seed) => {
@@ -57,12 +58,14 @@ export function resolveTheme(track) {
   };
   const warm = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(c); if (!m) return false; const n = parseInt(m[1], 16); return (n >> 16) > (n & 255) + 30; };
   const night = lum(sky) < 0.2 && lum(fog) < 0.36;
+  // Editor courses carry their scenery in the id, so any name works with any theme.
+  const tagged = /^custom-(tropical|arctic|neon|storm)-/.exec(track.id || '')?.[1];
   let biome = night ? 'neon' : 'tropical';
   if (/arctic|fjord|ice|glaci|snow|frost|polar/.test(text)) biome = 'arctic';
   else if (/neon|harbor|harbour|city|cyber|night/.test(text)) biome = 'neon';
   else if (/storm|squall|tempest|volcan/.test(text)) biome = 'storm';
   else if (!night && !warm(fog) && !/tropic|palm|bay|lagoon|reef/.test(text) && lum(fog) > 0.72) biome = 'arctic';
-  return { sky, fog, night, biome, sunset: warm(fog) && !night,
+  return { sky, fog, night, biome: tagged || biome, sunset: warm(fog) && !night,
     water: colorOf(th.water, '#0e6c86'), sun: colorOf(th.sun, '#fff0cc'),
     waveAmp: th.waveAmp, waveSpeed: th.waveSpeed, seed: hashString(track.id) };
 }

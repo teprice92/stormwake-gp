@@ -10,8 +10,12 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { waveSample } from './waves.js';
 import { damp, clamp } from './util.js';
+import { Post, TIERS, TIER_ORDER } from './post.js';
+import { CustomTracks, copyOf, readStore, writeStore } from './customTracks.js';
+import { Editor } from './editor.js';
 
 const STEP = 1 / 120;
+export const QUALITY = ['auto', ...TIER_ORDER];
 
 /** Owns the renderer, the current screen and the current race. */
 export class Game {
@@ -26,11 +30,17 @@ export class Game {
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }));
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
     r.setScissorTest(true); r.autoClear = true;
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.post = new Post(r);
+    const saved = readStore('stormwake.quality');
+    this.quality = QUALITY.includes(saved) ? saved : 'auto'; this.autoTier = 0;
+    this.custom = new CustomTracks(content.validateTrack);
     app.querySelector('#stage').append(r.domElement);
     this.hudRoot = app.querySelector('#huds');
     this.audio = new Audio();
     this.menu = new Menu(app.querySelector('#menu'), this);
     this.input = new Input((a, src, rep) => this.onNav(a, src, rep));
+    this.editor = new Editor(app.querySelector('#editor'), this);
     this.menuCam = new THREE.PerspectiveCamera(45, 1, 0.3, 4000);
     this.views = []; this.showViews = []; this.huds = []; this.boatViews = []; this.cams = [];
     this.pixelScale = 1; this.slow = 0;
@@ -52,7 +62,7 @@ export class Game {
 
   // ---- content ----
   trackList() {
-    const list = this.content.tracks.map((def) => ({ def }));
+    const list = [...this.content.tracks.map((def) => ({ def })), ...this.custom.list.map((def) => ({ def, custom: true }))];
     if (this.content.randomTrack) list.push({ def: this._random(), random: true });
     return list;
   }
@@ -60,13 +70,38 @@ export class Game {
     if (this.randomSeed !== this.seed) { this.randomDef = this.content.randomTrack(this.seed); this.randomSeed = this.seed; }
     return this.randomDef;
   }
-  get trackDef() { return this.trackList()[this.trackIndex].def; }
+  get trackDef() {
+    if (this.draft) return this.draft;           // racing straight from the editor
+    const list = this.trackList();
+    this.trackIndex = clamp(this.trackIndex, 0, list.length - 1);
+    return list[this.trackIndex].def;
+  }
   get rules() { return this.content.rules[this.rulesIndex]; }
 
   // ---- screens ----
-  toTitle() { this.state = 'title'; this._attract(); this.menu.title(); }
+  toEditor(def = null) {
+    clearTimeout(this.swap); clearTimeout(this.go);
+    this.state = 'editor'; this.audio.engines([]);
+    this._clearRace(); this.draft = null; this.menu.hide(); this.input.muted = true;
+    this.editor.open(def);
+  }
+  /** Saved tracks are edited in place; shipped and random ones open as a copy. */
+  editSelected() {
+    const t = this.trackList()[this.trackIndex];
+    this.toEditor(t.custom ? t.def : copyOf(t.def, t.random ? t.def.name : `${t.def.name} Remix`));
+  }
+  leaveEditor() {
+    const i = this.custom.find(this.editor.def); if (i >= 0) this.trackIndex = this.content.tracks.length + i;
+    this.editor.close(); this.input.muted = false; this.input.down.clear(); this.toTracks();
+  }
+  raceDraft(def) {
+    this.editor.close(); this.input.muted = false; this.input.down.clear();
+    this.draft = def; this.startRace();
+  }
+
+  toTitle() { this.draft = null; this.state = 'title'; this._attract(); this.menu.title(); }
   choosePlayers(n) { this.players = n; this.toTracks(); }
-  toTracks() { this.state = 'tracks'; this._attract(); this.menu.tracks(); }
+  toTracks() { this.draft = null; this.state = 'tracks'; this._attract(); this.menu.tracks(); }
   pickTrack(i) {
     if (i === this.trackIndex) return;
     this.trackIndex = i;
@@ -77,7 +112,7 @@ export class Game {
   reroll() {
     if (!this.content.randomTrack) return;
     this.seed = Math.floor(Math.random() * 1e6);
-    this.trackIndex = this.content.tracks.length;
+    this.trackIndex = this.trackList().length - 1;   // the random course is always last
     this._attract(); this.menu.tracks(); this.audio.play('ok');
   }
   toBoats() {
@@ -117,6 +152,8 @@ export class Game {
 
   onNav(a, src, repeat) {
     const s = this.state;
+    if (s === 'editor') { if (a === 'back') this.leaveEditor(); return; }   // gamepad only; the editor has its own keys
+    if (a === 'graphics') { this.cycleQuality(); return; }
     if (a === 'mute') { this.audio.toggle(); return; }
     if (a === 'blur') { if (s === 'race' && !document.hasFocus()) this.pause(); return; }
     if (s === 'race') {
@@ -133,7 +170,7 @@ export class Game {
     }
     if (a === 'back') {
       this.audio.play('back');
-      if (s === 'tracks') this.toTitle(); else if (s === 'results') this.toTracks();
+      if (s === 'tracks') this.toTitle(); else if (s === 'results') { if (this.draft) this.toEditor(); else this.toTracks(); }
       return;
     }
     if (a === 'alt' && s === 'tracks') return this.reroll();
@@ -148,6 +185,7 @@ export class Game {
     if (this.world?.track.def === def) return this.world;
     this.world?.dispose();
     this.world = new World(this.renderer, new Track(def));
+    this.shadowKey = null;
     return this.world;
   }
   _clearRace() {
@@ -179,7 +217,7 @@ export class Game {
     this.cams = humans.map(() => new ChaseCamera());
     this.huds = this.race.humans.map((e) => new Hud(this.hudRoot, e, this.race, humans.length === 1));
     this._layout();
-    this.count = ''; this.doneAt = null; this.pixelScale = 1; this.slow = 0; this._size();
+    this.count = ''; this.doneAt = null; this.slow = 0;
     this.state = 'race';
   }
   toggleSplit() { this.split = this.split === 'rows' ? 'columns' : 'rows'; this._layout(); }
@@ -194,6 +232,7 @@ export class Game {
   frame(dt) {
     this.time += dt;
     const s = this.state;
+    if (s === 'editor') return;                    // it covers the whole window
     if (s === 'boats') this._boatsFrame(dt);
     else if (this.race) {
       if (s !== 'pause') this._simulate(dt);
@@ -224,7 +263,7 @@ export class Game {
   _events(e, view) {
     const human = e.player >= 0 && !this.race.attract;
     for (const ev of e.boat.events) {
-      if (ev.type === 'land') view.splash(this.race.time, ev.power);
+      if (ev.type === 'land') view.splash(this.race.time, ev.power, true);
       else if (ev.type === 'hit') view.splash(this.race.time, ev.power * 0.4);
       if (!human) continue;
       this.huds[e.player]?.event(ev);
@@ -282,6 +321,10 @@ export class Game {
     if (!world) return;
     const u = world.uniforms, P = world.particles.uniforms;
     r.info.autoReset = false; r.info.reset();
+    this._applyTier();
+    // Behind menus the glow is held back so panels and type stay clean.
+    const calm = this.state === 'race' || this.state === 'pause' ? 1 : 0.6;
+    const look = { strength: calm * (world.theme.night ? 1 : world.theme.sunset ? 0.8 : 0.75), threshold: world.theme.night ? 0.75 : 1.05 };
     for (const { rect: [x, y, vw, vh], cam, focus } of this.views) {
       const px = Math.round(x * w), py = Math.round(y * h), pw = Math.round((x + vw) * w) - px, ph = Math.round((y + vh) * h) - py;
       if (pw < 2 || ph < 2) continue;
@@ -295,8 +338,10 @@ export class Game {
       for (const v of [...this.boatViews, ...this.showViews]) {
         v.model.group.visible = v.boat === focus || Math.hypot(v.boat.x - cam.position.x, v.boat.y - cam.position.y, v.boat.z - cam.position.z) > 6.5;
       }
-      r.render(world.scene, cam);
+      world.aim(cam, focus);
+      this.post.render(world.scene, cam, pw, ph, look);
     }
+    this.post.endFrame();
   }
 
   _size() {
@@ -305,10 +350,36 @@ export class Game {
     this.renderer.setSize(this.w, this.h);
   }
 
-  // Drop resolution a notch if the machine can't hold a decent frame rate.
+  // ---- graphics quality ----
+  get tier() { return this.quality === 'auto' ? TIER_ORDER[this.autoTier] : this.quality; }
+  get qualityLabel() { return this.quality === 'auto' ? `AUTO (${this.tier.toUpperCase()})` : this.quality.toUpperCase(); }
+  setQuality(q) {
+    this.quality = q; this.autoTier = 0; this.pixelScale = 1; this.slow = 0;
+    writeStore('stormwake.quality', q); this._size();
+  }
+  cycleQuality() {
+    this.setQuality(QUALITY[(QUALITY.indexOf(this.quality) + 1) % QUALITY.length]);
+    this.audio.play('move'); this.menu.qualityChanged();
+    this.huds.forEach((h) => h.pop(`GRAPHICS ${this.qualityLabel}`));
+  }
+  _applyTier() {
+    const t = TIERS[this.tier], size = t.shadow[this.views.length > 2 ? 1 : 0], key = `${this.tier}:${size}`;
+    this.post.setTier(this.tier);
+    if (this.shadowKey === key) return;
+    this.shadowKey = key; this.world.setShadows(size, t.plants);
+  }
+
+  // Too slow? Trade resolution first, then (on AUTO) a whole quality tier, then more resolution.
   _adapt(raw) {
-    if (this.state !== 'race' || raw > 0.5) return;
-    this.slow = clamp(this.slow + (raw > 0.021 ? raw : -raw * 0.7), 0, 5);
-    if (this.slow > 1.5 && this.pixelScale > 0.5) { this.pixelScale = Math.max(0.5, this.pixelScale * 0.82); this.slow = 0; this._size(); }
+    // One huge gap is a tab switch or a hitch. Several in a row is a machine that is really struggling.
+    this.stalls = raw > 0.5 ? (this.stalls || 0) + 1 : 0;
+    if (this.state !== 'race' || (this.stalls && this.stalls < 3)) return;
+    this.slow = clamp(this.slow + (raw > 0.021 ? Math.min(raw, 0.5) : -raw * 0.7), 0, 5);
+    if (this.slow <= 1.5) return;
+    const floor = { high: 0.8, medium: 0.66, low: 0.5 }[this.quality === 'auto' ? this.tier : 'low'];
+    if (this.pixelScale > floor) this.pixelScale = Math.max(floor, this.pixelScale * 0.82);
+    else if (this.quality === 'auto' && this.autoTier < TIER_ORDER.length - 1) this.autoTier++;
+    else return;
+    this.slow = 0; this._size();
   }
 }

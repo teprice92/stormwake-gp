@@ -25,14 +25,15 @@ Each [x,z] pair is in meters on the water plane. The engine closes the loop and 
 
 ## Seeded content
 
-Import generateTrack and generateBoat from src/content/generate.js. Seeds are converted to text, so 42 and "42" replay the same stream.
+Import generateTrack, generateBoat and generateRuleset from src/content/generate.js. Seeds are converted to text, so 42 and "42" replay the same stream.
 
 ```js
 generateTrack('ice-7', { theme: 'blue-rift', width: 42, lapsDefault: 2 })
 generateBoat('ice-7')
+generateRuleset('ice-7')
 ```
 
-All options are optional. Theme accepts a shipped track ID (mango-bay, blue-rift or ion-quay). Unknown themes use a seeded selection. Finite widths clamp to 36–55. Invalid lap counts use the selected track default. Save options alongside the seed for replay. Generated IDs depend on seed alone, so rename variants before shipping them together.
+All options are optional. Theme accepts a shipped track ID (mango-bay, blue-rift, ion-quay, squall-line, copper-cut or tokyo-daybreak). Unknown themes use a seeded selection. Finite widths clamp to 36–55. Invalid lap counts use the selected track default. Save options alongside the seed for replay. Generated IDs depend on seed alone, so rename variants before shipping them together.
 
 ## Copy-paste AI prompts
 
@@ -59,3 +60,19 @@ Design a short race that rewards near misses. Return only one JSON object using 
 {"id":"example","name":"Example","laps":3,"boost":{"airPerSec":18,"nearMiss":9,"startAmount":40,"drainPerSec":26,"speedMult":1.45},"rubberBand":0.45,"collisions":true,"aiCount":4}
 Use positive integer laps, nonnegative integer aiCount, boolean collisions and rubberBand in [0,1] where 0 disables catch-up. Assume a 100-point boost meter. Use nonnegative points per airborne second, points per near miss, initial points and points drained per second of boost. Set speedMult at least 1, where 1.5 means 50% faster.
 ```
+
+## v0.2 design briefs
+
+Swap the first sentence of the track prompt for one of these briefs to explore variations.
+
+| Theme ID | Prompt |
+| --- | --- |
+| `squall-line` | Design a wide open-ocean storm circuit with big waves, sweeping turns and twin ramps on the return. |
+| `copper-cut` | Wind a narrow desert river between alternating rock outcrops and leave a clear final sprint. |
+| `tokyo-daybreak` | Run under three arches at dawn on Tokyo Bay, then turn from a long straight into stepped harbor bends. |
+
+Try Salt Shaker on the open ocean, Sidewinder in the canyon and Pocket Comet on the bay. Tug Life favors short bursts out of turns.
+
+Boost Brawl starts six opponents with collisions enabled, a full meter and strong catch-up. Endurance runs eight laps with just ten starting points and three per near miss. For a custom race, `generateRuleset(seed)` rolls 2–8 laps, 1–6 AI boats, collisions, catch-up and boost settings.
+
+The generator copies the selected theme and default lap count while building its own spline and props. Expanding the theme pool can change automatic selections for older seeds. Save the full JSON for exact replay across versions.

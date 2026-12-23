@@ -38,5 +38,41 @@ export const TRACKS = [
     props: [arch(0), ramp(.065,-.35), ramp(.065,.35), ...gate(.15), arch(.24),
       ramp(.29,0), ...gate(.38), ...gate(.46), arch(.5), ...gate(.57),
       ramp(.64,.3,1.15), arch(.73), ...gate(.81), ...gate(.92)]
+  },
+  {
+    id: 'squall-line', name: 'Squall Line',
+    description: 'Ride the open ocean swells through a storm and pick a launch lane on the long return.',
+    theme: { sky: '#253450', water: '#083949', fog: '#758995', sun: '#c6efff', waveAmp: 2.2, waveSpeed: 1.45 },
+    width: 55, lapsDefault: 2,
+    spline: [[0,-310],[210,-310],[390,-240],[465,-70],[406,112],[250,240],
+      [40,366],[-155,393],[-295,285],[-315,110],[-415,-48],[-390,-213],[-210,-304]],
+    props: [arch(0), ...gate(.08), ...gate(.17), ramp(.24,0,1.35), ...gate(.32),
+      ...gate(.41), arch(.5), ramp(.56,-.42), ramp(.56,.42), ...gate(.65),
+      ...gate(.74), ...gate(.84), ...gate(.94)]
+  },
+  {
+    id: 'copper-cut', name: 'Copper Cut',
+    description: 'Thread the sandstone bends of a desert river and sprint back down the spillway.',
+    theme: { sky: '#ffbd73', water: '#297967', fog: '#d88b56', sun: '#fff7cd', waveAmp: .24, waveSpeed: 1.12 },
+    width: 36, lapsDefault: 3,
+    spline: [[0,-128],[135,-126],[246,-57],[352,-78],[456,-163],[553,-138],
+      [591,-49],[540,46],[422,61],[314,139],[213,125],[98,42],
+      [-20,52],[-145,154],[-266,134],[-315,40],[-258,-70],[-143,-125]],
+    props: [arch(0), ...gate(.07), rock(.12,.96,1.7), rock(.19,-.96,2), ...gate(.26),
+      rock(.31,.98,2.2), arch(.38), rock(.44,-.94,1.6), ...gate(.51),
+      rock(.58,.96,1.9), rock(.65,-.97,2), ...gate(.72), rock(.79,.97,2.1),
+      ...gate(.86), ramp(.93,.22)]
+  },
+  {
+    id: 'tokyo-daybreak', name: 'Tokyo Daybreak',
+    description: 'Chase the first train across Tokyo Bay through peach mist and a row of bridge arches.',
+    theme: { sky: '#f5a4a6', water: '#34557e', fog: '#e5b9ce', sun: '#ffe8a3', waveAmp: .48, waveSpeed: .72 },
+    width: 46, lapsDefault: 3,
+    spline: [[0,-272],[180,-272],[295,-242],[332,-132],[327,60],[265,119],
+      [147,118],[92,187],[43,288],[-96,305],[-203,248],[-204,130],
+      [-110,22],[-167,-69],[-300,-106],[-318,-213],[-202,-272]],
+    props: [arch(0), arch(.04), arch(.08), ...gate(.15), ramp(.2,-.32), ...gate(.29),
+      arch(.37), ...gate(.44), ramp(.49,.28), ...gate(.57), ...gate(.66),
+      arch(.73), ...gate(.81), ...gate(.89), ramp(.95,0)]
   }
 ]

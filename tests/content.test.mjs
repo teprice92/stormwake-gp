@@ -4,7 +4,7 @@ import { TRACKS } from '../src/content/tracks.js'
 import { BOATS } from '../src/content/boats.js'
 import { RULESETS } from '../src/content/rules.js'
 import { validateTrack, validateBoat, validateRules } from '../src/content/schema.js'
-import { generateTrack, generateBoat } from '../src/content/generate.js'
+import { generateTrack, generateBoat, generateRuleset } from '../src/content/generate.js'
 
 function valid(check, value) {
   assert.deepEqual(check(value), { ok: true, errors: [] })
@@ -12,12 +12,12 @@ function valid(check, value) {
 }
 
 for (const [kind, items, count, check] of [
-  ['tracks', TRACKS, 3, validateTrack],
-  ['boats', BOATS, 6, validateBoat],
-  ['rules', RULESETS, 3, validateRules]
+  ['tracks', TRACKS, 6, validateTrack],
+  ['boats', BOATS, 10, validateBoat],
+  ['rules', RULESETS, 5, validateRules]
 ]) {
   test(kind + ' ship as valid JSON with unique IDs', () => {
-    assert.ok(items.length >= count)
+    assert.equal(items.length, count)
     assert.equal(new Set(items.map(item => item.id)).size, items.length)
     for (const item of items) valid(check, item)
     for (const bad of [null, [], {}, 0, { ...items[0], extra: true }]) {
@@ -27,7 +27,7 @@ for (const [kind, items, count, check] of [
   })
 }
 
-for (const [make, check] of [[generateTrack, validateTrack], [generateBoat, validateBoat]]) {
+for (const [make, check] of [[generateTrack, validateTrack], [generateBoat, validateBoat], [generateRuleset, validateRules]]) {
   test(make.name + ' repeats across 50 seeds', () => {
     const values = Array.from({ length: 50 }, (_, i) => make(i))
     assert.equal(new Set(values.map(item => item.id)).size, 50)
@@ -66,5 +66,14 @@ test('invalid fields get precise paths', () => {
   ]) {
     assert.equal(report.ok, false)
     for (const path of paths) assert.ok(report.errors.some(e => e.startsWith(path)))
+  }
+})
+
+test('every shipped theme can be selected by ID', () => {
+  for (const preset of TRACKS) {
+    const track = generateTrack('replay', { theme: preset.id })
+    valid(validateTrack, track)
+    assert.deepEqual(track.theme, preset.theme)
+    assert.equal(track.lapsDefault, preset.lapsDefault)
   }
 })

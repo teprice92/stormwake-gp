@@ -58,6 +58,9 @@ export class Menu {
     if (pr !== this.r || pc !== this.c) audio.play('move');
   }
 
+  _gfx(cls) { const g = this.game; this.gfx = btn(cls, `GRAPHICS: ${g.qualityLabel}`, () => g.cycleQuality()); return this.gfx; }
+  qualityChanged() { if (this.gfx?.isConnected) this.gfx.textContent = `GRAPHICS: ${this.game.qualityLabel}`; }
+
   title() {
     const g = this.game, logo = el('img', 'logo'); logo.alt = 'Stormwake GP';
     // Logo ships as base64 text (assets/logo.b64.txt) so it survives text-only tooling.
@@ -71,8 +74,10 @@ export class Menu {
     [['P1', 'W A S D', 'SHIFT to boost'], ['P2', 'ARROW KEYS', 'ENTER to boost'], ['PAD', 'RT / LT + STICK', 'X or RB to boost']].forEach(([p, m, b], i) => {
       const k = el('div'); k.style.setProperty('--p', ['#ff7a2b', '#2fd4ff', '#c9d6ea'][i]); k.append(el('b', '', p), el('span', '', m), el('span', '', b)); keys.append(k);
     });
-    this._screen('title', logo, list, keys);
-    this._grid(bs.map((b) => [b]), Math.max(0, g.players - 1));
+    const extra = el('div', 'extras'), more = [btn('chip', 'TRACK EDITOR', () => g.toEditor()), this._gfx('chip')];
+    extra.append(...more);
+    this._screen('title', logo, list, extra, keys);
+    this._grid([...bs.map((b) => [b]), more], Math.max(0, g.players - 1));
   }
 
   tracks() {
@@ -83,6 +88,7 @@ export class Menu {
       const css = (v, d) => (typeof v === 'string' ? v : d);
       const art = el('div', 'art'); art.style.background = `linear-gradient(${css(th.sky, '#4a86c8')}, ${css(th.fog, '#bcd6e6')} 55%, ${css(th.water, '#0e6c86')} 56%)`;
       try { art.append(trackSvg(t.def)); } catch (e) { console.warn(`[stormwake] no preview for ${t.def.id}`, e); }
+      if (t.custom) art.append(el('span', 'badge custom', 'CUSTOM'));
       if (t.random) art.append(el('span', 'badge', 'RANDOM'));
       c.append(art, el('b', '', t.def.name), el('p', '', t.random ? 'A new generated course. Press R to reroll.' : t.def.description || ''));
       c.onselectitem = () => g.pickTrack(i);
@@ -107,8 +113,9 @@ export class Menu {
     const back = btn('btn', 'BACK', () => g.toTitle()), next = btn('btn primary', 'CHOOSE BOATS', () => g.toBoats());
     const bottom = [back];
     foot.append(back);
-    if (g.content.randomTrack) { const re = btn('btn', 'REROLL RANDOM TRACK', () => g.reroll()); foot.append(re); bottom.push(re); }
-    foot.append(next); bottom.push(next);
+    if (g.content.randomTrack) { const re = btn('btn', 'REROLL RANDOM', () => g.reroll()); foot.append(re); bottom.push(re); }
+    const ed = btn('btn', 'TRACK EDITOR', () => g.toEditor()), edit = btn('btn', 'EDIT THIS TRACK', () => g.editSelected());
+    foot.append(ed, edit, next); bottom.push(ed, edit, next);
     const h = el('h1', '', 'CHOOSE YOUR WATER');
     this._screen('tracks', h, grid, rules, foot);
     this._grid([cards, chips, bottom], 0, g.trackIndex);
@@ -148,6 +155,8 @@ export class Menu {
     if (g.players === 2) b.push(btn('btn', `SPLIT: ${g.split === 'rows' ? 'TOP / BOTTOM' : 'SIDE BY SIDE'}`, (e) => { g.toggleSplit(); e.currentTarget.textContent = `SPLIT: ${g.split === 'rows' ? 'TOP / BOTTOM' : 'SIDE BY SIDE'}`; }));
     b.push(btn('btn', `SOUND: ${g.audio.muted ? 'OFF' : 'ON'}`, (e) => { e.currentTarget.textContent = `SOUND: ${g.audio.toggle() ? 'OFF' : 'ON'}`; }),
       btn('btn', 'CHANGE TRACK', () => g.toTracks()), btn('btn', 'QUIT TO TITLE', () => g.toTitle()));
+    b.splice(-2, 0, this._gfx('btn'));
+    if (g.draft) b.splice(1, 0, btn('btn', 'BACK TO EDITOR', () => g.toEditor()));
     box.append(el('h1', '', 'PAUSED'), ...b);
     this._screen('pause', box); this._grid(b.map((x) => [x]));
   }
@@ -163,6 +172,7 @@ export class Menu {
     }));
     fill(); this.refresh = fill;
     const b = [btn('btn primary', 'RACE AGAIN', () => g.startRace()), btn('btn', 'CHANGE BOATS', () => g.toBoats()), btn('btn', 'CHANGE TRACK', () => g.toTracks()), btn('btn', 'TITLE', () => g.toTitle())];
+    if (g.draft) b.splice(1, 0, btn('btn', 'BACK TO EDITOR', () => g.toEditor()));
     const foot = el('div', 'foot'); foot.append(...b);
     const top = race.order[0];
     box.append(el('h1', '', top.player >= 0 ? `PLAYER ${top.player + 1} WINS` : 'RACE RESULTS'), t, foot);

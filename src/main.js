@@ -1,5 +1,5 @@
 import { loadContent } from './engine/content.js';
-import { Game } from './engine/game.js';
+import { Game, QUALITY } from './engine/game.js';
 
 const app = document.querySelector('#app'), boot = document.querySelector('#boot');
 
@@ -14,17 +14,18 @@ async function run() {
 
   // Quick start: ?race=2&track=mango-bay&rules=arcade
   const q = new URLSearchParams(location.search);
+  if (QUALITY.includes(q.get('quality'))) game.quality = q.get('quality');   // not saved
   if (q.has('race')) {
     const find = (list, id) => Math.max(0, list.findIndex((o) => o.id === id));
     game.players = Math.min(4, Math.max(1, Number(q.get('race')) || 2));
     if (q.get('track') === 'random' && content.randomTrack) {
       if (q.has('seed')) game.seed = Number(q.get('seed')) || 0;
-      game.trackIndex = content.tracks.length;
-    } else game.trackIndex = find(content.tracks, q.get('track'));
+      game.trackIndex = game.trackList().length - 1;
+    } else game.trackIndex = find(game.trackList().map((t) => t.def), q.get('track'));
     game.rulesIndex = find(content.rules, q.get('rules'));
     if (q.get('split') === 'columns') game.split = 'columns';
     game.startRace();
-  }
+  } else if (q.has('editor')) game.toEditor();
 }
 
 run().catch((e) => {

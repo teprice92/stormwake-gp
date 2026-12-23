@@ -2,19 +2,20 @@ import * as THREE from 'three';
 import { createBoatModel } from './boatModel.js';
 import { hugMaterial } from './water.js';
 import { waveHeight } from './waves.js';
-import { SPRAY, MIST, FLAME } from './particles.js';
-import { clamp } from './util.js';
+import { SPRAY, MIST, FLAME, DROP } from './particles.js';
+import { clamp, hashString } from './util.js';
 
-const TRAIL = 60, SPACING = 2.6;
+const TRAIL = 84, SPACING = 2.4;
 const R = Math.random;
 
 /** Visuals for one boat: model, wake ribbon, contact shadow and spray. */
 export class BoatView {
   constructor(world, boat) {
     this.world = world; this.boat = boat;
-    this.model = createBoatModel(boat.def);
+    const human = /^Player (\d)$/.exec(boat.name || '');
+    this.model = createBoatModel(boat.def, { number: human ? human[1] : String(10 + (hashString(boat.name || boat.def.id) % 89)), label: boat.name || boat.def.name, night: world.theme.night });
     world.scene.add(this.model.group);
-    this._wake(); this._shadow();
+    this._wake(); this._shadow(); this._foam();
     this.carry = 0; this.mistCarry = 0;
   }
 
@@ -31,17 +32,46 @@ export class BoatView {
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
     this.wake = new THREE.Mesh(g, hugMaterial(this.world.uniforms, {
       head: 'attribute vec2 aSide; attribute float aBirth;',
-      vertex: `float age = max(0.0, uTime - aBirth); w.xz += aSide * (0.8 + 2.6 * age / (0.6 + age * 0.45)); vA *= exp(-age * 0.75);`,
+      vertex: `float age = max(0.0, uTime - aBirth); w.xz += aSide * (0.9 + 3.4 * age / (0.6 + age * 0.4)); vA *= exp(-age * 0.55);`,
       body: `
         float e = abs(vUv.x);
-        float churn = smoothstep(0.75, 0.0, e) * 0.9, edge = smoothstep(0.55, 0.88, e) * smoothstep(1.0, 0.92, e);
-        float lace = smoothstep(0.28, 0.72, noise.b * 0.75 + noise2.b * 0.35 + vA * 0.32);
-        col = mix(vec3(0.97), uFogColor, 0.22) * mix(1.0, 0.55, uNight);
-        alpha *= (churn + edge * 1.1) * lace;`,
+        // Boiling centre, two crisp arms, and aerated water glowing through between them.
+        vec4 fine = texture2D(uNoise, vW.xz * 0.27);
+        float churn = smoothstep(0.62, 0.0, e), edge = smoothstep(0.62, 0.86, e) * smoothstep(1.0, 0.9, e);
+        float fresh = clamp(vA, 0.0, 1.0);
+        float lace = smoothstep(0.62 - fresh * 0.25, 0.82 - fresh * 0.12, noise.b * 0.62 + fine.b * 0.42);
+        float foam = clamp((churn * 0.95 + edge * 1.1) * lace, 0.0, 1.0) * min(1.0, fresh * 1.6);
+        float milk = smoothstep(0.95, 0.2, e) * fresh * 0.42;
+        vec3 white = mix(vec3(0.92), uFogColor, 0.22) * mix(1.0, 0.45, uNight) * mix(0.6, 1.0, sun);
+        alpha = foam + milk * (1.0 - foam);
+        col = mix(uCrest * (0.5 + 0.7 * sun), white, foam / max(alpha, 0.001));`,
     }));
     this.wake.frustumCulled = false; this.wake.renderOrder = 3;
     this.world.scene.add(this.wake);
     this.trail = []; // newest first: {x, z, sx, sz, t, a}
+  }
+
+  // Foam pushed out by the hull itself, plus an expanding ring left by a landing.
+  _foam() {
+    const patch = (size, seg, extra, vertex, body, order) => {
+      const g = new THREE.PlaneGeometry(size[0], size[1], seg[0], seg[1]).rotateX(-Math.PI / 2);
+      g.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
+      const m = new THREE.Mesh(g, hugMaterial(this.world.uniforms, { lift: 0.09, extra, vertex, body }));
+      m.frustumCulled = false; m.renderOrder = order; this.world.scene.add(m); return m;
+    };
+    const white = 'col = mix(vec3(0.94), uFogColor, 0.2) * mix(1.0, 0.45, uNight) * mix(0.6, 1.0, sun);';
+    this.skirt = patch([6.4, 10.4], [6, 10], { uFlow: 0 }, '', `
+      vec2 q = (vUv - 0.5) * vec2(6.4, 10.4);            // metres; -y is the bow
+      float d = length(vec2(q.x, max(abs(q.y - 0.1) - 1.9, 0.0) * 0.85)) - 1.15;
+      float n = texture2D(uNoise, vW.xz * 0.21 - uTime * 0.05).b * 0.6 + noise.b * 0.5;
+      ${white}
+      alpha = uFlow * smoothstep(1.5, 0.05, d) * smoothstep(0.36, 0.66, n + 0.22 * smoothstep(0.9, 0.0, d));`, 4);
+    this.ring = patch([2, 2], [18, 18], { uAge: 9, uPower: 0 }, '', `
+      vec2 q = (vUv - 0.5) * 2.0; float r = length(q), n = noise.b * 0.6 + noise2.b * 0.45;
+      ${white}
+      float band = smoothstep(0.62, 0.86, r) * smoothstep(1.0, 0.9, r) + 0.45 * smoothstep(0.85, 0.2, r) * smoothstep(0.7, 0.0, uAge);
+      alpha = uPower * band * smoothstep(0.3 + uAge * 0.25, 0.62 + uAge * 0.15, n + 0.15) * smoothstep(1.7, 0.2, uAge);`, 3);
+    this.ring.visible = false;
   }
 
   _shadow() {
@@ -63,14 +93,22 @@ export class BoatView {
     const alt = Math.max(0, b.y - waveHeight(b.x, b.z, time));
     this.shadow.position.set(b.x, 0, b.z); this.shadow.rotation.y = b.yaw;
     this.shadow.scale.setScalar(1 + alt * 0.05);
-    this.shadow.material.uniforms.uDark.value = 0.55 * clamp(1 - alt / 14, 0.15, 1);
+    // With a real sun shadow in play this only has to ground the hull.
+    this.shadow.material.uniforms.uDark.value = (this.world.sun.castShadow ? 0.32 : 0.55) * clamp(1 - alt / 14, 0.15, 1);
+    this.skirt.position.set(b.x, 0, b.z); this.skirt.rotation.y = b.yaw;
+    this.skirt.material.uniforms.uFlow.value = (b.onRamp ? 0 : clamp(b.contact * 1.3, 0, 1)) * clamp(0.18 + Math.abs(b.speed) / 26, 0, 1);
+    if (this.ring.visible) {
+      const u = this.ring.material.uniforms, age = (u.uAge.value += dt);
+      this.ring.scale.setScalar(2.5 + (1 - Math.exp(-age * 2.2)) * (5 + 6 * u.uPower.value));
+      if (age > 1.7) this.ring.visible = false;
+    }
     this._trail(time);
     this._spray(dt, time);
   }
 
   _trail(time) {
     const b = this.boat, fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), T = this.trail;
-    const a = b.onRamp ? 0 : clamp(b.contact * 1.4, 0, 1) * clamp((Math.abs(b.speed) - 3) / 16, 0, 1);
+    const a = b.onRamp ? 0 : clamp(b.contact * 1.4, 0, 1) * clamp((Math.abs(b.speed) - 3) / 16, 0, 1) * (b.boosting ? 1.3 : 1);
     const p = { x: b.x - fx * 2.2, z: b.z - fz * 2.2, sx: -fz, sz: fx, t: time, a };
     if (T.length > 1 && Math.hypot(T[1].x - p.x, T[1].z - p.z) > 25) T.length = 0;  // respawned
     if (T.length < 2 || Math.hypot(T[1].x - p.x, T[1].z - p.z) > SPACING) T.unshift(p); else T[0] = p;
@@ -105,23 +143,35 @@ export class BoatView {
         P.emit(t, b.x - fx * 3.2 + (R() - 0.5) * 2, b.y + 0.5, b.z - fz * 3.2 + (R() - 0.5) * 2, b.vx * 0.65, 1.6 + R() * 1.6, b.vz * 0.65, 0.9 + R() * 0.5, 1.4 + R(), MIST);
       }
     }
+    // Rooster tail: a tall fan of heavy drops that shows off speed and boost.
+    if (wet > 0.05 && v > 24) {
+      this.dropCarry = (this.dropCarry || 0) + dt * wet * (b.boosting ? 210 : 90) * clamp((v - 24) / 26, 0, 1.3);
+      for (; this.dropCarry > 1; this.dropCarry--) {
+        const s = R() * 2 - 1, w = s * (1.6 + 1.6 * R());
+        P.emit(t, b.x - fx * 3.3 + rx * s * 0.7, b.y + 0.1, b.z - fz * 3.3 + rz * s * 0.7, b.vx * 0.6 + rx * w, (6 + R() * 5.5) * (b.boosting ? 1.35 : 1) * (1 - Math.abs(s) * 0.35), b.vz * 0.6 + rz * w, 0.8 + R() * 0.5, 0.1 + R() * 0.13, DROP);
+      }
+    }
     if (b.boosting) for (const [jx, jy, jz] of this.model.jets) if (R() < dt * 55) {
-      P.emit(t, b.x + fx * jz - rx * jx, b.y + jy + 0.35, b.z + fz * jz - rz * jx, b.vx * 0.72 + (R() - 0.5) * 2, (R() - 0.2) * 2, b.vz * 0.72 + (R() - 0.5) * 2, 0.25 + R() * 0.25, 0.7 + R() * 0.5, FLAME);
+      P.emit(t, b.x + fx * jz - rx * jx, b.y + jy + 0.35, b.z + fz * jz - rz * jx, b.vx * 0.72 + (R() - 0.5) * 2, (R() - 0.2) * 2, b.vz * 0.72 + (R() - 0.5) * 2, 0.2 + R() * 0.2, 0.5 + R() * 0.35, FLAME);
     }
   }
 
-  splash(t, power) {
+  splash(t, power, ring = false) {
+    if (ring) {
+      const u = this.ring.material.uniforms; u.uAge.value = 0; u.uPower.value = clamp(0.35 + power, 0, 1);
+      this.ring.position.set(this.boat.x, 0, this.boat.z); this.ring.scale.setScalar(2.5); this.ring.visible = true;
+    }
     const b = this.boat, P = this.world.particles, n = Math.round(30 + 110 * power);
     for (let i = 0; i < n; i++) {
       const a = R() * Math.PI * 2, s = (3 + R() * 9) * (0.5 + power);
       P.emit(t, b.x + Math.cos(a) * 1.4, b.y + 0.1, b.z + Math.sin(a) * 1.9, b.vx * 0.55 + Math.cos(a) * s, (2.5 + R() * 8) * (0.45 + power * 0.8), b.vz * 0.55 + Math.sin(a) * s,
-        0.6 + R() * 0.7, 0.35 + R() * 0.75 * power + 0.1, i % 9 ? SPRAY : MIST);
+        0.6 + R() * 0.7, i % 3 === 1 ? 0.12 + R() * 0.12 : 0.35 + R() * 0.75 * power + 0.1, i % 3 === 1 ? DROP : i % 9 ? SPRAY : MIST);
     }
   }
 
   dispose() {
-    this.world.scene.remove(this.model.group, this.wake, this.shadow);
+    this.world.scene.remove(this.model.group, this.wake, this.shadow, this.skirt, this.ring);
     this.model.dispose();
-    for (const m of [this.wake, this.shadow]) { m.geometry.dispose(); m.material.dispose(); }
+    for (const m of [this.wake, this.shadow, this.skirt, this.ring]) { m.geometry.dispose(); m.material.dispose(); }
   }
 }

@@ -45,7 +45,7 @@ export function generateTrack(seed, opts = {}) {
   }
   return {
     id: 'circuit-' + key, name: 'Circuit ' + key.toUpperCase(),
-    description: 'A rolling coastal loop in the waters of ' + preset.name + '.',
+    description: 'A rolling loop in the waters of ' + preset.name + '.',
     theme: { ...preset.theme }, width, lapsDefault, spline, props
   }
 }
@@ -61,5 +61,18 @@ export function generateBoat(seed) {
     description: 'A custom ' + hull + ' with complementary racing stripes.',
     hull, colors: { hull: color(paint), accent: color(paint ^ 0xffffff) },
     stats: { topSpeed: stat(), accel: stat(), handling: stat(), boost: stat(), weight: stat() }
+  }
+}
+
+export function generateRuleset(seed) {
+  const { key, random } = stream(seed)
+  const roll = (min, max) => min + Math.floor(random() * (max - min + 1))
+  return {
+    id: 'cup-' + key, name: 'Cup ' + key.toUpperCase(), laps: roll(2, 8),
+    boost: {
+      airPerSec: roll(6, 55), nearMiss: roll(3, 35), startAmount: roll(0, 100),
+      drainPerSec: roll(15, 42), speedMult: roll(120, 185) / 100
+    },
+    rubberBand: roll(0, 100) / 100, collisions: random() < .5, aiCount: roll(1, 6)
   }
 }

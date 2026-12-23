@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WAVE_GLSL } from './waves.js';
-import { SKY_GLSL, FOG_GLSL, OUTPUT_GLSL } from './glsl.js';
+import { SKY_GLSL, FOG_GLSL, SHADOW_GLSL, OUTPUT_GLSL } from './glsl.js';
 
 // Camera-following grid: ~1.1 m cells near the middle, growing to the horizon.
 const CORE = 48, OUTER = 60, CELL = 1.1, GROW = 1.075;
@@ -8,6 +8,27 @@ function gridAxis() {
   const pos = [0];
   for (let i = 1, step = CELL; i <= CORE + OUTER; i++) { if (i > CORE) step *= GROW; pos.push(pos[i - 1] + step); }
   return [...pos.slice(1).reverse().map((v) => -v), ...pos];
+}
+
+/** Shore foam reaches this many metres out from the land. */
+export const SHORE_REACH = 18;
+const SHORE_RES = 512;
+/** Bake 1 at the waterline .. 0 at SHORE_REACH from a list of blobs: {x, z, r, edge(angle)}. */
+export function bakeShore(bounds, blobs) {
+  const N = SHORE_RES, half = bounds.r + 260, cell = (half * 2) / N, x0 = bounds.cx - half, z0 = bounds.cz - half;
+  const data = new Uint8Array(N * N);
+  for (const o of blobs) {
+    const R = o.r + SHORE_REACH, lo = (v, a) => Math.max(0, Math.floor((v - R - a) / cell)), hi = (v, a) => Math.min(N - 1, Math.ceil((v + R - a) / cell));
+    for (let j = lo(o.z, z0); j <= hi(o.z, z0); j++) for (let i = lo(o.x, x0); i <= hi(o.x, x0); i++) {
+      const dx = x0 + (i + 0.5) * cell - o.x, dz = z0 + (j + 0.5) * cell - o.z, d = Math.hypot(dx, dz);
+      if (d > R) continue;
+      const v = 255 * (1 - Math.max(0, d - o.edge(Math.atan2(dz, dx))) / SHORE_REACH), k = j * N + i;
+      if (v > data[k]) data[k] = Math.min(255, v);
+    }
+  }
+  const t = new THREE.DataTexture(data, N, N, THREE.RedFormat);
+  t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return { texture: t, box: new THREE.Vector3(bounds.cx, bounds.cz, 1 / (half * 2)) };
 }
 
 export function createWater(uniforms) {
@@ -36,7 +57,8 @@ export function createWater(uniforms) {
       }`,
     fragmentShader: /* glsl */ `
       uniform float uTime; uniform float uAmp; uniform vec3 uDeep; uniform vec3 uCrest; uniform float uFresnelMax; uniform sampler2D uNoise;
-      ${SKY_GLSL} ${FOG_GLSL}
+      uniform sampler2D uShore; uniform vec3 uShoreBox; // centre x, z and 1 / size
+      ${SKY_GLSL} ${FOG_GLSL} ${SHADOW_GLSL}
       varying vec3 vW; varying vec2 vG;
       void main() {
         vec3 toEye = cameraPosition - vW; float dist = length(toEye); vec3 V = toEye / dist;
@@ -50,25 +72,48 @@ export function createWater(uniforms) {
         vec3 R = reflect(-V, N); R.y = abs(R.y) + 0.06; R = normalize(R);
         vec3 refl = skyGradient(R);
         float rs = max(dot(R, uSunDir), 0.0);
-        refl += uSunColor * (pow(rs, 420.0) * 9.0 + pow(rs, 70.0) * 0.7);
+        float sun = stormShadow(vW);
+        refl += uSunColor * sun * (pow(rs, 420.0) * 7.0 + pow(rs, 70.0) * 0.6);
+        // Glitter: tiny facets that catch the sun for an instant, inside a wide cone around its reflection.
+        vec4 n3 = texture2D(uNoise, vW.xz * 0.23 + uTime * vec2(0.045, -0.031));
+        vec4 n4 = texture2D(uNoise, vW.zx * 0.31 + uTime * vec2(-0.038, 0.027));
+        vec3 Ng = normalize(N + vec3(n3.x + n4.y - 1.0, 0.0, n3.y + n4.x - 1.0) * 0.85);
+        float rg = max(dot(reflect(-V, Ng), uSunDir), 0.0);
+        float px = max(length(dFdx(vW.xz)), length(dFdy(vW.xz)));   // fade before facets shrink below a pixel
+        float glint = pow(rg, 600.0) / (1.0 + px * px * 6.0) * smoothstep(0.52, 0.66, n3.b * 0.5 + n4.b * 0.5) * pow(rs, 5.0) * sun / (1.0 + dist * 0.004);
         float hh = vW.y / uAmp;                                  // about -0.75 .. 1.25
-        float lit = 0.55 + 0.45 * max(dot(N, uSunDir), 0.0);
+        float lit = 0.55 + 0.45 * max(dot(N, uSunDir), 0.0) * sun; lit *= mix(0.62, 1.0, sun);
+        // Distance to the nearest shoreline in metres, baked per track.
+        vec2 suv = (vW.xz - uShoreBox.xy) * uShoreBox.z + 0.5;
+        float shoreIn = step(0.0, min(min(suv.x, suv.y), min(1.0 - suv.x, 1.0 - suv.y)));
+        float shore = (1.0 - texture2D(uShore, suv).r * shoreIn) * SHORE_REACH;
         vec3 body = mix(uDeep, uCrest, clamp(0.28 + hh * 0.42 + (n1.a - 0.5) * 0.5, 0.0, 1.0)) * lit;
         // Light bleeding through crests when looking towards the sun.
         float thru = pow(max(dot(-V, normalize(uSunDir * vec3(1.0, 0.2, 1.0))), 0.0), 3.0);
-        body += uCrest * thru * smoothstep(0.0, 1.0, hh) * 0.9;
+        body += uCrest * thru * smoothstep(0.0, 1.0, hh) * 0.9 * sun;
+        body = mix(body, uCrest * lit * 1.05, 0.6 * smoothstep(14.0, 0.0, shore));   // shallows
         vec3 col = mix(body, refl, fres);
-        // Whitecaps, broken up by noise; stronger in rough seas.
+        col += uSunColor * glint * 16.0 * mix(1.0, 0.5, uNight);
+        // Whitecaps: a dense lip at the crest and a lace trail behind it; stronger in rough seas.
         float slope = length(vG);
         float cap = smoothstep(0.35, 1.05, hh + (n1.b - 0.5) * 1.6) * smoothstep(0.03, 0.2, slope + uAmp * 0.03);
         float lace = smoothstep(0.5, 0.72, n2.b * 0.6 + n1.b * 0.5);
-        float foam = cap * lace * clamp(uAmp * 0.8, 0.12, 0.85) / (1.0 + dist * 0.004);
-        col = mix(col, mix(vec3(0.95), uFogColor, 0.25) * mix(1.0, 0.5, uNight), foam);
+        float lip = smoothstep(0.72, 1.12, hh + (n1.b - 0.5) * 0.9) * smoothstep(0.4, 0.6, n2.b * 0.55 + n3.b * 0.45);
+        float foam = max(cap * lace, lip) * clamp(uAmp * 0.8, 0.12, 0.85) / (1.0 + dist * 0.004);
+        // Surf: a churning edge on the land plus sets of ragged lines rolling in towards it.
+        float ragged = shore + (n2.b - 0.5) * 5.0 + (n1.b - 0.5) * 5.0;
+        float sets = pow(0.5 + 0.5 * sin(ragged * 1.05 + uTime * 1.15), 5.0) * smoothstep(11.0, 2.0, shore);
+        float wash = smoothstep(3.4, 0.4, ragged + sin(uTime * 0.8 + vW.x * 0.07) * 0.9);
+        float surf = max(wash, sets * 0.8) * smoothstep(0.34, 0.62, n2.b * 0.5 + n3.b * 0.5) / (1.0 + dist * 0.003);
+        foam = max(foam, surf * 0.9);
+        vec3 foamCol = mix(vec3(0.92), uFogColor, 0.25) * mix(1.0, 0.4, uNight) * mix(0.62, 1.0, sun);
+        col = mix(col, foamCol, foam);
         col = mix(col, uFogColor, fogAmount(dist));
         gl_FragColor = vec4(col, 1.0);
         ${OUTPUT_GLSL}
       }`,
   });
+  mat.defines = { SHORE_REACH: SHORE_REACH.toFixed(1) };
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   mesh.renderOrder = 0;
@@ -98,12 +143,12 @@ export function hugMaterial(uniforms, { body, lift = 0.07, extra = {}, head = ''
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime; uniform sampler2D uNoise;
+      uniform float uTime; uniform sampler2D uNoise; uniform vec3 uCrest;
       ${Object.entries(extra).map(([k, v]) => `uniform ${v?.isColor ? 'vec3' : 'float'} ${k};`).join('\n')}
-      ${SKY_GLSL} ${FOG_GLSL}
+      ${SKY_GLSL} ${FOG_GLSL} ${SHADOW_GLSL}
       varying vec3 vW; varying vec2 vUv; varying float vA;
       void main() {
-        vec3 col = vec3(1.0); float alpha = vA;
+        vec3 col = vec3(1.0); float alpha = vA, sun = stormShadow(vW);
         vec4 noise = texture2D(uNoise, vW.xz * 0.11);
         vec4 noise2 = texture2D(uNoise, vW.xz * 0.037 + uTime * 0.01);
         ${body}

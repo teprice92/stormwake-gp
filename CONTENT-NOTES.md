@@ -1,7 +1,7 @@
-# Content handoff
+# Content handoff for v0.2
 
-Added three courses, six boats, three rulesets, dependency-free validators and deterministic track and boat generators. See docs/CONTENT.md for authoring prompts and replay options.
+The catalog now contains six courses, ten boats and five rulesets. All original IDs remain in place. See docs/CONTENT.md for design briefs and seeded replay guidance.
 
-The shared contract uses stats.boost. Rules assume a 100-point boost meter. Confirm meter units and course feel during engine integration.
+Track generation draws from all six shipped themes. generateRuleset(seed) returns a standalone rules object. The engine uses a 100-point boost scale and boats use stats.boost.
 
-Run `node --test tests/`. The suite checks shipped data, JSON round trips, error paths, options and 50 seeds per generator. tests/index.js provides the directory entry point for Node 24.
+Run `node --test tests/` via tests/index.js to check counts, uniqueness, JSON round trips, validation paths, theme selection and 50 seeds per generator. Playtesting remains open, especially Squall Line landings and boost availability over eight laps.
