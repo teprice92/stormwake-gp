@@ -59,7 +59,10 @@ export class Menu {
   }
 
   title() {
-    const g = this.game, logo = el('img', 'logo'); logo.src = 'assets/logo.webp'; logo.alt = 'Stormwake GP';
+    const g = this.game, logo = el('img', 'logo'); logo.alt = 'Stormwake GP';
+    // Logo ships as base64 text (assets/logo.b64.txt) so it survives text-only tooling.
+    fetch('assets/logo.b64.txt').then((r) => r.text()).then((t) => { logo.src = 'data:image/webp;base64,' + t.trim(); })
+      .catch(() => { logo.src = 'assets/logo.webp'; });
     const list = el('nav', 'choices');
     const opts = [['1 PLAYER', 'Race the fleet'], ['2 PLAYERS', 'Split-screen'], ['3 PLAYERS', 'Needs a gamepad'], ['4 PLAYERS', 'Needs two gamepads']];
     const bs = opts.map(([a, b], i) => { const x = btn('choice', '', () => g.choosePlayers(i + 1)); x.append(el('b', '', a), el('span', '', b)); return x; });

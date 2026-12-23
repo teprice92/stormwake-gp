@@ -1,6 +1,6 @@
 # STORMWAKE GP 🌊⚡
 
-![STORMWAKE GP](assets/logo.webp)
+![STORMWAKE GP](assets/logo.b64.txt)
 
 Arcade powerboat racing in the browser — a modern, AI-extensible take on the
 Hydro Thunder Hurricane formula. No install, no build step.
