@@ -20,7 +20,7 @@ export const BOATS = [
     stats: { topSpeed: .84, accel: .42, handling: .55, boost: .81, weight: 1 }
   },
   {
-    id: 'afterglow', name: 'Afterglow', description: 'Hunt ramps to feed its oversized boosters.',
+    id: 'afterglow', name: 'Afterglow', description: 'Built to drink boost pickups and light up the straights.',
     colors: { hull: '#921fdb', accent: '#ff7192' }, hull: 'catamaran',
     stats: { topSpeed: .61, accel: .65, handling: .67, boost: 1, weight: .69 }
   },

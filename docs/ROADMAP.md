@@ -15,3 +15,6 @@ Playtest verdict (v0.2, real GPU): likes it a lot for a first iteration. Physics
 ## Pending
 - GitHub Pages enablement (Taylor's switch, Settings -> Pages -> deploy from main).
 - Real-GPU editor canvas check (looked dark headless in v0.2).
+
+## Icon shipping (Taylor's pick, Dec 22, 2026)
+- Ship PWA icons as base64 text + service-worker shim (logo-style trick) so install works on GitHub Pages, since PNGs cannot go through the text-only snapshot push. Done during v0.3 integration Dec 22, 2026: icons ship as assets/*.png.b64.txt, sw.js decodes and serves them as image/png (verified headless: 200, PNG magic bytes).

@@ -122,9 +122,96 @@ function geometry(type) {
   if (!cache.has(type)) {
     const p = parts(type), out = { jets: p.jets, plate: p.plate };
     for (const k of KINDS) out[k] = p[k].length ? mergeGeometries(p[k]) : null;
+    out.kit = kit(type, p.jets);
     cache.set(type, out);
   }
   return cache.get(type);
+}
+
+// ---- boost transformation: hydrofoils, wings, upper spoiler, burner bells ----
+// Each part is modelled deployed, plus a folded pose tucked inside the hull. The two are baked into one mesh per
+// material with a morph target per stage, so ten boats transforming cost a few draw calls each and no per-part nodes.
+const SIDE = {                       // where the hull side, foil struts and stock wing sit on each hull type
+  catamaran: { x: 1.4, y: 0.42, foil: 1.0, keel: -0.3, wing: [1.45, -2.65, 2.5] },
+  hydro: { x: 1.7, y: 0.36, foil: 1.35, keel: -0.2, wing: [1.6, -2.85, 2.7] },
+  mono: { x: 1.12, y: 0.58, foil: 0.85, keel: -0.3, wing: [1.42, -2.6, 2.2] },
+};
+const FOILS = 0, WINGS = 1, REAR = 2;
+/** Flat plate from an [x, z] outline. */
+const plate = (pts, thick, x, y, z, rz = 0) => {
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))), { depth: thick, bevelEnabled: false }).rotateX(Math.PI / 2);
+  g.deleteAttribute('uv'); g.rotateZ(rz); g.translate(x, y, z); return g;
+};
+
+function kit(type, jets) {
+  const c = SIDE[type], out = { accent: [], metal: [], glow: [] };
+  // Part, stage, then the folded pose: a turn about Z and a squash around a pivot.
+  const add = (kind, stage, geo, pivot, turn = 0, squash = [0.1, 0.1, 0.1]) => out[kind].push({ geo, stage, pivot, turn, squash });
+  for (const s of [1, -1]) {
+    // Foils: struts swing down from the keel with a swept blade reaching outboard.
+    const p = [s * c.foil, c.keel + 0.25, 0.9], cant = s * 0.2;
+    add('metal', FOILS, box(0.13, 1.35, 0.55, s * (c.foil + 0.12), c.keel - 0.45, 0.9, 0.12, 0, cant), p, -s * 1.5);
+    add('accent', FOILS, plate([[-s * 0.5, 0.35], [s * 1.35, -0.25], [s * 1.35, -0.55], [-s * 0.5, -0.35]], 0.09, s * (c.foil + 0.25), c.keel - 1.05, 0.9, s * 0.12), p, -s * 1.5);
+    add('glow', FOILS, box(1.75, 0.07, 0.09, s * (c.foil + 0.68), c.keel - 1.02, 0.47, 0, s * 0.11, s * 0.12), p, -s * 1.5);
+    const q = [s * c.foil * 0.8, c.keel + 0.25, -2.5];
+    add('metal', FOILS, box(0.13, 1.25, 0.42, s * c.foil * 0.8, c.keel - 0.42, -2.5, 0.15), q, -s * 1.2);
+    // Wings: swept deltas off the hull sides with upright tips, wide enough to change the outline from behind.
+    const r = [s * c.x, c.y, -0.8], up = s * 0.3, tip = 1.75, tx = s * (c.x + tip * Math.cos(up)), ty = c.y + tip * Math.sin(0.3);
+    add('accent', WINGS, plate([[-s * 0.15, 1.2], [s * tip, -1.45], [s * tip, -2.35], [-s * 0.15, -1.75]], 0.1, s * c.x, c.y + 0.05, 0, up), r, -s * 1.7);
+    add('metal', WINGS, box(0.07, 0.95, 0.85, tx, ty + 0.25, -1.95, -0.35, 0, -s * 0.12), r, -s * 1.7);
+    add('glow', WINGS, plate([[0, 1.3], [s * tip, -1.4], [s * tip, -1.56], [0, 1.06]], 0.14, s * c.x, c.y + 0.07, 0, up), r, -s * 1.7);
+    add('glow', WINGS, box(0.11, 0.98, 0.1, tx, ty + 0.27, -2.4, -0.35, 0, -s * 0.12), r, -s * 1.7);
+    add('glow', WINGS, plate([[0, -1.7], [s * tip, -2.3], [s * tip, -2.42], [0, -1.84]], 0.13, s * c.x, c.y + 0.07, 0, up), r, -s * 1.7);
+  }
+  add('metal', FOILS, box(c.foil * 1.6 + 1.3, 0.08, 0.42, 0, c.keel - 1.02, -2.62), [0, c.keel + 0.25, -2.5]);
+  // Upper spoiler: rises off the stock wing on two struts.
+  const [wy, wz, span] = c.wing, w = span * 1.32, pivot = [0, wy, wz], flat = [0.72, 0.04, 0.7];
+  add('accent', REAR, box(w, 0.09, 0.72, 0, wy + 0.88, wz - 0.3, -0.24), pivot, 0, flat);
+  add('glow', REAR, box(w, 0.1, 0.08, 0, wy + 0.79, wz - 0.67, -0.24), pivot, 0, flat);
+  for (const s of [1, -1]) {
+    add('metal', REAR, box(0.08, 0.95, 0.4, s * span * 0.3, wy + 0.44, wz - 0.15, -0.3), pivot, 0, flat);
+    add('accent', REAR, box(0.07, 0.62, 0.95, (s * w) / 2, wy + 0.82, wz - 0.3, -0.24), pivot, 0, flat);
+  }
+  // Burner bells slide out of the exhausts.
+  for (const [x, y, z] of jets) {
+    const at = [x, y, z + 0.5], small = [0.4, 0.4, 0.1];
+    add('metal', REAR, prim(new THREE.CylinderGeometry(0.27, 0.42, 0.62, 14, 1, true), x, y, z - 0.2, Math.PI / 2), at, 0, small);
+    add('glow', REAR, prim(new THREE.TorusGeometry(0.42, 0.05, 6, 18), x, y, z - 0.5), at, 0, small);
+  }
+  for (const k in out) out[k] = morph(out[k]);
+  return out;
+}
+
+/** Bake parts into one geometry: base positions folded, one relative morph target per stage that deploys them. */
+function morph(list) {
+  const count = list.reduce((n, p) => n + p.geo.attributes.position.count, 0), blank = () => new Float32Array(count * 3);
+  const pos = blank(), nor = blank(), dp = [blank(), blank(), blank()], dn = [blank(), blank(), blank()];
+  const v = new THREE.Vector3(), n = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
+  let at = 0;
+  for (const { geo, stage, pivot, turn, squash } of list) {
+    const P = geo.attributes.position, N = geo.attributes.normal, c = new THREE.Vector3(...pivot), k = new THREE.Vector3(...squash);
+    for (let i = 0; i < P.count; i++, at += 3) {
+      v.fromBufferAttribute(P, i).sub(c).multiply(k).applyAxisAngle(Z, turn).add(c); n.fromBufferAttribute(N, i).applyAxisAngle(Z, turn);
+      v.toArray(pos, at); n.toArray(nor, at);
+      dp[stage].set([P.getX(i) - v.x, P.getY(i) - v.y, P.getZ(i) - v.z], at);
+      dn[stage].set([N.getX(i) - n.x, N.getY(i) - n.y, N.getZ(i) - n.z], at);
+    }
+    geo.dispose();
+  }
+  const g = new THREE.BufferGeometry(), attr = (a) => new THREE.BufferAttribute(a, 3);
+  g.setAttribute('position', attr(pos)); g.setAttribute('normal', attr(nor));
+  g.morphAttributes.position = dp.map(attr); g.morphAttributes.normal = dn.map(attr); g.morphTargetsRelative = true;
+  return g;
+}
+
+/** The boat's accent as light. Dark or grey accents borrow the hull colour, then plain ice blue. */
+export function glowColor(def) {
+  const c = new THREE.Color(), h = {};
+  for (const src of [def.colors.accent, def.colors.hull, '#38c8ff']) {
+    c.set(src).getHSL(h);
+    if (h.s > 0.45 && h.l > 0.3) break;
+  }
+  return c.setHSL(h.h, 1, 0.55);
 }
 
 // Name board on the trailing edge of the wing, where the chase camera can read it.
@@ -165,17 +252,40 @@ export function createBoatModel(def, { number = 1, label = def.name, night = fal
     const a = new THREE.Mesh(flameGeo, outer), b = new THREE.Mesh(flameGeo, inner);
     b.scale.set(0.5, 0.5, 0.6); f.add(a, b); f.visible = false; group.add(f); return f;
   });
-  let burn = 0;
+  // Transformation parts. Own materials, because sharing one between morphing and plain meshes makes three.js swap programs.
+  const light = glowColor(def), moving = { accent: mats.accent.clone(), metal: std({ color: '#39434f', metalness: 0.85, roughness: 0.3, side: THREE.DoubleSide }), glow: new THREE.MeshBasicMaterial() };
+  const lit = [mats.accent, moving.accent]; for (const m of lit) m.emissive.copy(light);
+  const parts = Object.keys(moving).map((k) => {
+    const m = new THREE.Mesh(g.kit[k], moving[k]);
+    m.castShadow = m.receiveShadow = k !== 'glow'; group.add(m); return m;
+  });
+  const stage = (a, b) => { const x = Math.min(1, Math.max(0, (t - a) / (b - a))) - 1; return 1 + 2.4 * x * x * x + 1.4 * x * x; };   // eases out with a small overshoot
+  let burn = 0, t = 0, flash = 0, was = false, frames = 0;
   return {
-    group, jets: g.jets,
+    group, jets: g.jets, light, lift: 0, deploy: 0,
     update(dt, boosting, time) {
       burn += ((boosting ? 1 : 0) - burn) * Math.min(1, dt * 10);
       mats.tail.color.copy(idle).lerp(hot, burn);
+      // Deploy in 0.4 s, fold away in 0.5. `t` only ever slides, so a tap of the button reverses mid-move without a jump.
+      if (boosting && !was) flash = 1;
+      was = boosting; flash = Math.max(0, flash - dt * 2.6);
+      t = Math.min(1, Math.max(0, t + (boosting ? dt / 0.4 : -dt / 0.5)));
+      const down = stage(0, 0.65), out = stage(0.15, 0.85), rear = stage(0.35, 1), glow = t * (0.85 + 0.15 * Math.sin(time * 23)) + flash * 0.8;
+      this.deploy = t; this.lift = 0.72 * down;
+      group.scale.set(1 + 0.1 * out, 1, 1 + 0.04 * out);          // the hull itself squats wider
+      for (const m of parts) {
+        // Drawn for the first few frames even when folded, so the shaders compile on the grid and not on the first boost.
+        m.visible = t > 0 || frames < 4;
+        m.morphTargetInfluences[FOILS] = down; m.morphTargetInfluences[WINGS] = out; m.morphTargetInfluences[REAR] = rear;
+      }
+      for (const m of lit) m.emissiveIntensity = glow * 0.55;
+      moving.glow.color.copy(light).multiplyScalar(0.4 + glow * 2.4);
       flames.forEach((f, i) => {
-        f.visible = burn > 0.03;
-        f.scale.set(0.6 + burn * 0.7, 0.6 + burn * 0.7, burn * (3.6 + 0.8 * Math.sin(time * 61 + i * 2) + 0.5 * Math.sin(time * 97)));
+        f.visible = burn > 0.03 || frames < 4;
+        f.scale.set(0.6 + burn * 1.05, 0.6 + burn * 1.05, burn * (4.4 + flash * 2.5 + 0.8 * Math.sin(time * 61 + i * 2) + 0.5 * Math.sin(time * 97)));
       });
+      frames++;
     },
-    dispose() { for (const k in mats) mats[k].dispose(); outer.dispose(); inner.dispose(); board.geometry.dispose(); board.material.dispose(); map.dispose(); },
+    dispose() { for (const o of [mats, moving]) for (const k in o) o[k].dispose(); outer.dispose(); inner.dispose(); board.geometry.dispose(); board.material.dispose(); map.dispose(); },
   };
 }

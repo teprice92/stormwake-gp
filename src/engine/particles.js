@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FOG_GLSL, OUTPUT_GLSL } from './glsl.js';
 import { WAVE_GLSL } from './waves.js';
 
-export const SPRAY = 0, MIST = 1, FLAME = 2, DROP = 3;
+export const SPRAY = 0, MIST = 1, FLAME = 2, DROP = 3, SPARK = 4;
 
 /** One GPU point cloud for all spray. The CPU only writes spawn state into a ring. */
 export class Particles {
@@ -27,7 +27,7 @@ export class Particles {
           float age = uTime - aDat.x; float f = age / aDat.y;
           vLife = f; vKind = aDat.w; vSeed = fract(aDat.x * 91.7 + aVel.x * 3.1);
           if (f < 0.0 || f >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
-          bool drop = vKind > 2.5;
+          bool drop = vKind > 2.5 && vKind < 3.5;
           float drag = vKind < 0.5 ? 0.9 : drop ? 0.25 : 2.4;
           vec3 p = position + aVel * (1.0 - exp(-drag * age)) / drag;
           p.y -= (vKind < 0.5 ? 6.5 : drop ? 7.2 : vKind < 1.5 ? 0.8 : -0.5) * age * age;
@@ -51,7 +51,8 @@ export class Particles {
           vec2 c = gl_PointCoord - 0.5; float r = length(c) * 2.0;
           if (r > 1.0) discard;
           vec3 col; float a;
-          if (vKind > 2.5) {
+          if (vKind > 3.5) { col = mix(vec3(2.2, 2.6, 1.0), vec3(0.55, 1.8, 0.06), smoothstep(0.0, 0.4, vLife + r * 0.4)); a = (1.0 - r) * (1.0 - vLife); }
+          else if (vKind > 2.5) {
             col = (mix(vec3(1.0), uFogColor, 0.25) + uSunColor * vBack * 2.2) * mix(1.0, 0.6, uNight);
             a = smoothstep(1.0, 0.3, r) * (1.0 - vLife * vLife) * 0.95;
           } else if (vKind > 1.5) { col = mix(vec3(2.0), uFlame * 1.7, smoothstep(0.0, 0.5, vLife + r * 0.4)); a = (1.0 - r) * (1.0 - vLife) * 0.5; }
@@ -61,7 +62,7 @@ export class Particles {
             a = smoothstep(1.0, 0.25, r + (n - 0.5) * 1.1) * (1.0 - vLife) * (vKind < 0.5 ? 0.5 : 0.14);
           }
           // Melt into the surface instead of being cut off by it.
-          if (vKind < 1.5 || vKind > 2.5) a *= smoothstep(-0.05, 0.4, vRise.x + (0.5 - gl_PointCoord.y) * vRise.y);
+          if (vKind < 1.5 || (vKind > 2.5 && vKind < 3.5)) a *= smoothstep(-0.05, 0.4, vRise.x + (0.5 - gl_PointCoord.y) * vRise.y);
           a *= smoothstep(1.5, 12.0, vDist) * (1.0 - fogAmount(vDist));
           gl_FragColor = vec4(col, a);
           ${OUTPUT_GLSL}

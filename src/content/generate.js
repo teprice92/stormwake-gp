@@ -67,12 +67,17 @@ export function generateBoat(seed) {
 export function generateRuleset(seed) {
   const { key, random } = stream(seed)
   const roll = (min, max) => min + Math.floor(random() * (max - min + 1))
+  // Reuse the two retired rolls and draw respawn last to preserve other seeded settings.
+  const laps = roll(2, 8)
+  const pickupAmount = roll(20, 50) / 100
+  const pickupSpacing = roll(95, 280)
+  const startAmount = roll(0, 100)
+  const drainPerSec = roll(15, 42)
+  const speedMult = roll(120, 185) / 100
   return {
-    id: 'cup-' + key, name: 'Cup ' + key.toUpperCase(), laps: roll(2, 8),
-    boost: {
-      airPerSec: roll(6, 55), nearMiss: roll(3, 35), startAmount: roll(0, 100),
-      drainPerSec: roll(15, 42), speedMult: roll(120, 185) / 100
-    },
-    rubberBand: roll(0, 100) / 100, collisions: random() < .5, aiCount: roll(1, 6)
+    id: 'cup-' + key, name: 'Cup ' + key.toUpperCase(), laps,
+    rubberBand: roll(0, 100) / 100, collisions: random() < .5, aiCount: roll(1, 6),
+    boost: { startAmount, drainPerSec, speedMult, pickupAmount, pickupSpacing,
+      pickupRespawnSec: roll(2, 9) }
   }
 }

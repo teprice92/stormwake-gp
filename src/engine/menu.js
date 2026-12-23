@@ -93,8 +93,8 @@ export class Menu {
     list.append(...bs);
     const keys = el('div', 'keys');
     [['P1', 'W A S D', 'SHIFT to boost'], ['P2', 'ARROW KEYS', 'ENTER to boost'], ['PAD', 'RT / LT + STICK', 'X or RB to boost'],
-      ['KEYS', g.fullscreen.supported ? 'P pause   F fullscreen' : 'P pause', '']].forEach(([p, m, b], i) => {
-      const k = el('div'); k.style.setProperty('--p', ['#ff7a2b', '#2fd4ff', '#c9d6ea', '#c9d6ea'][i]); k.append(el('b', '', p), el('span', '', m), el('span', '', b)); keys.append(k);
+      ['KEYS', g.fullscreen.supported ? 'P pause   F fullscreen' : 'P pause', ''], ['BOOST', 'GRAB THE GREEN BOLTS', '']].forEach(([p, m, b], i) => {
+      const k = el('div'); k.style.setProperty('--p', ['#ff7a2b', '#2fd4ff', '#c9d6ea', '#c9d6ea', '#d4ff4a'][i]); k.append(el('b', '', p), el('span', '', m), el('span', '', b)); keys.append(k);
     });
     const extra = el('div', 'extras'), more = [btn('chip', 'TRACK EDITOR', () => g.toEditor()), this._gfx('chip'), this._full('chip'), this._install()].filter(Boolean);
     extra.append(...more);

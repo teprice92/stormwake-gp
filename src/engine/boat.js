@@ -5,10 +5,14 @@ export const GRAVITY = 15;
 const HALF_LEN = 2.7, HALF_BEAM = 1.2;
 const K_BUOY = 62, K_DAMP = 9.5; // heave spring / damping (per unit mass)
 
-/** Rulesets author boost on a 0..100 scale; the engine runs the meter 0..1. */
-export function normalizeBoost(b = {}) {
-  return { air: num(b.airPerSec, 18) / 100, miss: num(b.nearMiss, 9) / 100, start: clamp(num(b.startAmount, 40) / 100, 0, 1),
-    drain: Math.max(0.02, num(b.drainPerSec, 26) / 100), mult: clamp(num(b.speedMult, 1.45), 1, 2.5) };
+/** Ruleset boost block to engine units. The meter runs 0..1. Rulesets write startAmount and drainPerSec out of 100
+ *  and pickupAmount as 0..1; values are read by size, so either style works for any of them. Every field is optional,
+ *  and fields from before v0.3 (airPerSec, nearMiss) are ignored: only pickups fill the meter. */
+export function normalizeBoost(b) {
+  b = b || {};
+  const part = (v, d) => { v = num(v, d); return v > 1 ? v / 100 : v; };
+  return { start: clamp(part(b.startAmount, 40), 0, 1), drain: Math.max(0.02, part(b.drainPerSec, 26)), mult: clamp(num(b.speedMult, 1.45), 1, 2.5),
+    pickup: clamp(part(b.pickupAmount, 0.3), 0, 1), spacing: clamp(num(b.pickupSpacing, 130), 25, 2000), respawn: clamp(num(b.pickupRespawnSec, 6), 0.5, 600) };
 }
 
 const S = [{}, {}, {}, {}];
@@ -38,7 +42,6 @@ export class Boat {
     this.contact = 1;
     this.airTime = 0;
     this.offCourse = false;
-    this.cleanTime = 0;
     this.speed = 0;            // signed forward speed, m/s
     this.throttle = 0;
   }
@@ -48,7 +51,7 @@ export class Boat {
     this.x = p.x; this.z = p.z; this.yaw = p.yaw;
     this.y = waveSample(p.x, p.z, t, S[0]).h;
     this.vx = this.vy = this.vz = this.pitch = this.roll = this.yawRate = this.pitchRate = this.rollRate = 0;
-    this.steer = this.airTime = this.speed = this.cleanTime = 0;
+    this.steer = this.airTime = this.speed = 0;
     this.boosting = false;
     track.locate(this.x, this.z, -1, this.loc);
     // `locate` is global here; on tight courses pin it to the requested section.
@@ -56,10 +59,11 @@ export class Boat {
     if (d > 20) track.locate(this.x, this.z, i, this.loc);
   }
 
-  earn(amount, kind) {
+  /** The only way to refill the meter: touching a boost pickup. */
+  collect(amount) {
     const before = this.boost;
-    this.boost = clamp(this.boost + amount, 0, 1);
-    if (kind) this.events.push({ type: kind, amount: this.boost - before });
+    this.boost = Math.min(1, this.boost + amount);
+    this.events.push({ type: 'pickup', amount: this.boost - before });
   }
 
   step(dt, t, input, track) {
@@ -193,7 +197,6 @@ export class Boat {
     // --- air time and landings ---
     if (this.contact < 0.02) {
       this.airTime += dt;
-      if (this.airTime > 0.3) this.earn(this.boostRules.air * dt);
     } else {
       if (this.airTime > 0.22) {
         this.events.push({ type: 'land', air: this.airTime, power: clamp(this.airTime / 1.4, 0.15, 1) });
@@ -202,16 +205,9 @@ export class Boat {
     }
 
     this.speed = this.vx * cfx + this.vz * cfz;
-
-    // --- clean line: fast, on course, no contact ---
-    if (!this.offCourse && this.speed > this.vmax * 0.8) {
-      this.cleanTime += dt;
-      if (this.cleanTime > 6) { this.cleanTime -= 6; this.earn(this.boostRules.miss * 0.6, 'clean'); }
-    } else this.cleanTime = Math.max(0, this.cleanTime - dt * 2);
   }
 
   hit(power) {
-    this.cleanTime = 0;
     this.events.push({ type: 'hit', power: clamp(power / 25, 0.1, 1) });
   }
 }

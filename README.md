@@ -9,12 +9,13 @@ Hydro Thunder Hurricane formula. No install, no build step.
 
 ## Features
 - **Local split-screen 1–4P** (2P on one keyboard, 3–4P with gamepads; pads supported for all)
-- **Hurricane-style boost** — earn it from air time, near misses and clean lines; spend it for speed
+- **Hurricane-style boost** — grab glowing boost pickups scattered around the track; spend it and your boat transforms, foils and wings out
 - Animated wave water with real buoyancy physics, spray/wake particles, AI fleet, rubber-banding
 - **AI-generatable content**: tracks, boats and rulesets are plain validated JSON/JS —
   see [docs/CONTENT.md](docs/CONTENT.md) for the schema + copy-paste AI prompt pack
 - Seeded procedural track generator (in-game "random track"), deterministic per seed
-- 3 tracks (tropical sunset bay, arctic fjord, neon night harbor), 6 boats, 3 rulesets
+- 6 tracks, 10 boats, 5 rulesets, plus an in-game track editor
+- **Fullscreen (F) and installable PWA** — works offline once loaded
 
 ## Controls
 | | P1 | P2 | Gamepad |

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createBoatModel } from './boatModel.js';
 import { hugMaterial } from './water.js';
 import { waveHeight } from './waves.js';
-import { SPRAY, MIST, FLAME, DROP } from './particles.js';
+import { SPRAY, MIST, FLAME, DROP, SPARK } from './particles.js';
 import { clamp, hashString } from './util.js';
 
 const TRAIL = 84, SPACING = 2.4;
@@ -53,10 +53,10 @@ export class BoatView {
 
   // Foam pushed out by the hull itself, plus an expanding ring left by a landing.
   _foam() {
-    const patch = (size, seg, extra, vertex, body, order) => {
+    const patch = (size, seg, extra, vertex, body, order, blending) => {
       const g = new THREE.PlaneGeometry(size[0], size[1], seg[0], seg[1]).rotateX(-Math.PI / 2);
       g.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
-      const m = new THREE.Mesh(g, hugMaterial(this.world.uniforms, { lift: 0.09, extra, vertex, body }));
+      const m = new THREE.Mesh(g, hugMaterial(this.world.uniforms, { lift: 0.09, extra, vertex, body, blending }));
       m.frustumCulled = false; m.renderOrder = order; this.world.scene.add(m); return m;
     };
     const white = 'col = mix(vec3(0.94), uFogColor, 0.2) * mix(1.0, 0.45, uNight) * mix(0.6, 1.0, sun);';
@@ -72,6 +72,11 @@ export class BoatView {
       float band = smoothstep(0.62, 0.86, r) * smoothstep(1.0, 0.9, r) + 0.45 * smoothstep(0.85, 0.2, r) * smoothstep(0.7, 0.0, uAge);
       alpha = uPower * band * smoothstep(0.3 + uAge * 0.25, 0.62 + uAge * 0.15, n + 0.15) * smoothstep(1.7, 0.2, uAge);`, 3);
     this.ring.visible = false;
+    // Accent light thrown on the water by a boosting hull.
+    this.glow = patch([10, 15], [6, 10], { uOn: 0, uTint: this.model.light }, '', `
+      float r = length((vUv - 0.5) * 2.0);
+      col = uTint * (0.7 + 0.6 * noise.b); alpha = uOn * pow(max(1.0 - r, 0.0), 1.6) * 0.75;`, 5, THREE.AdditiveBlending);
+    this.frames = 0;
   }
 
   _shadow() {
@@ -87,10 +92,14 @@ export class BoatView {
 
   update(dt, time) {
     const b = this.boat, g = this.model.group;
-    g.position.set(b.x, b.y + 0.32, b.z);
-    g.rotation.set(-b.pitch, b.yaw, b.roll);
     this.model.update(dt, b.boosting, time);
+    // Up on the foils while boosting. Looks only: the physics hull stays where it was.
+    g.position.set(b.x, b.y + 0.32 + this.model.lift, b.z);
+    g.rotation.set(-b.pitch, b.yaw, b.roll);
+    this.glow.visible = this.model.deploy > 0 || this.frames++ < 4;
+    this.glow.position.set(b.x, 0, b.z); this.glow.rotation.y = b.yaw;
     const alt = Math.max(0, b.y - waveHeight(b.x, b.z, time));
+    this.glow.material.uniforms.uOn.value = this.model.deploy * clamp(1 - alt / 9, 0, 1);
     this.shadow.position.set(b.x, 0, b.z); this.shadow.rotation.y = b.yaw;
     this.shadow.scale.setScalar(1 + alt * 0.05);
     // With a real sun shadow in play this only has to ground the hull.
@@ -108,7 +117,7 @@ export class BoatView {
 
   _trail(time) {
     const b = this.boat, fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), T = this.trail;
-    const a = b.onRamp ? 0 : clamp(b.contact * 1.4, 0, 1) * clamp((Math.abs(b.speed) - 3) / 16, 0, 1) * (b.boosting ? 1.3 : 1);
+    const a = b.onRamp ? 0 : clamp(b.contact * 1.4, 0, 1) * clamp((Math.abs(b.speed) - 3) / 16, 0, 1) * (1 + 0.6 * this.model.deploy);
     const p = { x: b.x - fx * 2.2, z: b.z - fz * 2.2, sx: -fz, sz: fx, t: time, a };
     if (T.length > 1 && Math.hypot(T[1].x - p.x, T[1].z - p.z) > 25) T.length = 0;  // respawned
     if (T.length < 2 || Math.hypot(T[1].x - p.x, T[1].z - p.z) > SPACING) T.unshift(p); else T[0] = p;
@@ -128,7 +137,7 @@ export class BoatView {
     const wet = b.onRamp ? 0 : b.contact;
     if (wet > 0.05 && v > 7) {
       const k = clamp(v / 55, 0, 1.4), turn = Math.abs(b.steer) * k;
-      this.carry += dt * wet * (50 + 210 * k * k + 110 * turn) * (b.boosting ? 1.7 : 1);
+      this.carry += dt * wet * (50 + 210 * k * k + 110 * turn) * (b.boosting ? 1.9 : 1);
       for (; this.carry > 1; this.carry--) {
         const side = R() < 0.5 ? -1 : 1, tail = R() < 0.55;
         const back = tail ? -2.9 : 1.3 - R() * 1.6, out = tail ? (R() - 0.5) * 1.1 : side * 1.15;
@@ -145,14 +154,30 @@ export class BoatView {
     }
     // Rooster tail: a tall fan of heavy drops that shows off speed and boost.
     if (wet > 0.05 && v > 24) {
-      this.dropCarry = (this.dropCarry || 0) + dt * wet * (b.boosting ? 210 : 90) * clamp((v - 24) / 26, 0, 1.3);
+      this.dropCarry = (this.dropCarry || 0) + dt * wet * (b.boosting ? 260 : 90) * clamp((v - 24) / 26, 0, 1.3);
       for (; this.dropCarry > 1; this.dropCarry--) {
         const s = R() * 2 - 1, w = s * (1.6 + 1.6 * R());
-        P.emit(t, b.x - fx * 3.3 + rx * s * 0.7, b.y + 0.1, b.z - fz * 3.3 + rz * s * 0.7, b.vx * 0.6 + rx * w, (6 + R() * 5.5) * (b.boosting ? 1.35 : 1) * (1 - Math.abs(s) * 0.35), b.vz * 0.6 + rz * w, 0.8 + R() * 0.5, 0.1 + R() * 0.13, DROP);
+        P.emit(t, b.x - fx * 3.3 + rx * s * 0.7, b.y + 0.1, b.z - fz * 3.3 + rz * s * 0.7, b.vx * 0.6 + rx * w, (6 + R() * 5.5) * (b.boosting ? 1.5 : 1) * (1 - Math.abs(s) * 0.35), b.vz * 0.6 + rz * w, 0.8 + R() * 0.5, 0.1 + R() * 0.13, DROP);
+      }
+    }
+    // Two thin sheets of water peel off the foil tips.
+    if (wet > 0.05 && v > 12 && this.model.deploy > 0.5) for (const side of [-1, 1]) {
+      this.foilCarry = (this.foilCarry || 0) + dt * wet * 70;
+      for (; this.foilCarry > 1; this.foilCarry--) {
+        P.emit(t, b.x + fx * 0.6 + rx * side * 2.2, b.y + 0.1, b.z + fz * 0.6 + rz * side * 2.2, b.vx * 0.72 + rx * side * (5 + R() * 4), 3.5 + R() * 3, b.vz * 0.72 + rz * side * (5 + R() * 4), 0.5 + R() * 0.35, 0.12 + R() * 0.14, DROP);
       }
     }
     if (b.boosting) for (const [jx, jy, jz] of this.model.jets) if (R() < dt * 55) {
-      P.emit(t, b.x + fx * jz - rx * jx, b.y + jy + 0.35, b.z + fz * jz - rz * jx, b.vx * 0.72 + (R() - 0.5) * 2, (R() - 0.2) * 2, b.vz * 0.72 + (R() - 0.5) * 2, 0.2 + R() * 0.2, 0.5 + R() * 0.35, FLAME);
+      P.emit(t, b.x + fx * jz - rx * jx, b.y + jy + 0.35 + this.model.lift, b.z + fz * jz - rz * jx, b.vx * 0.72 + (R() - 0.5) * 2, (R() - 0.2) * 2, b.vz * 0.72 + (R() - 0.5) * 2, 0.2 + R() * 0.2, 0.5 + R() * 0.35, FLAME);
+    }
+  }
+
+  /** A pickup bursts over the boat that took it. */
+  collect(t) {
+    const b = this.boat, P = this.world.particles;
+    for (let i = 0; i < 46; i++) {
+      const a = (i / 46) * Math.PI * 2, s = 4 + R() * 7, up = 1 + R() * 7;
+      P.emit(t, b.x + Math.cos(a) * 1.2, b.y + 1.2, b.z + Math.sin(a) * 1.2, b.vx * 0.95 + Math.cos(a) * s, up, b.vz * 0.95 + Math.sin(a) * s, 0.35 + R() * 0.4, 0.3 + R() * 0.45, SPARK);
     }
   }
 
@@ -170,8 +195,8 @@ export class BoatView {
   }
 
   dispose() {
-    this.world.scene.remove(this.model.group, this.wake, this.shadow, this.skirt, this.ring);
+    this.world.scene.remove(this.model.group, this.wake, this.shadow, this.skirt, this.ring, this.glow);
     this.model.dispose();
-    for (const m of [this.wake, this.shadow, this.skirt, this.ring]) { m.geometry.dispose(); m.material.dispose(); }
+    for (const m of [this.wake, this.shadow, this.skirt, this.ring, this.glow]) { m.geometry.dispose(); m.material.dispose(); }
   }
 }

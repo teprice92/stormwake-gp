@@ -80,9 +80,8 @@ export class Audio {
       case 'go': return this._blip(880, 0.55, 'square', 0.16);
       case 'land': return this._burst(0.35 + 0.35 * p, 1800, 0.25 + 0.4 * p);
       case 'hit': this._burst(0.2, 900, 0.5 * p + 0.15); return this._blip(110, 0.18, 'triangle', 0.3 * p, 45);
-      case 'boostStart': return this._burst(0.6, 5200, 0.4);
-      case 'nearMiss': return this._blip(900, 0.16, 'triangle', 0.16, 1700);
-      case 'clean': this._blip(660, 0.1, 'triangle', 0.13); return this._blip(990, 0.16, 'triangle', 0.13, 990, 0.08);
+      case 'boostStart': this._blip(90, 0.4, 'sawtooth', 0.14, 420); return this._burst(0.6, 5200, 0.4);      // the hull unfolding, then the burn
+      case 'pickup': this._blip(620, 0.09, 'square', 0.07, 930); return this._blip(1240, 0.24, 'triangle', 0.2, 1860, 0.06);
       case 'checkpoint': this._blip(740, 0.08, 'triangle', 0.14); return this._blip(1110, 0.14, 'triangle', 0.14, 1110, 0.07);
       case 'lap': case 'launch': [660, 830, 990].forEach((f, i) => this._blip(f, 0.14, 'triangle', 0.15, f, i * 0.08)); return;
       case 'finish': [523, 659, 784, 1046].forEach((f, i) => this._blip(f, 0.3, 'triangle', 0.18, f, i * 0.12)); return;

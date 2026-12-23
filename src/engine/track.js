@@ -131,7 +131,7 @@ export class Track {
   }
 
   _props(list) {
-    this.buoys = []; this.rocks = []; this.ramps = []; this.arches = [];
+    this.buoys = []; this.rocks = []; this.ramps = []; this.arches = []; this.boosts = [];
     this.solids = []; // circles: {x, z, r, top, kind, s, lat}
     for (const p of list) {
       const s = (((num(p.t, 0) % 1) + 1) % 1) * this.length;
@@ -148,6 +148,8 @@ export class Track {
       } else if (p.type === 'ramp') {
         this.ramps.push({ ...base, w: 10 * scale, l: 15 * scale, h: 3.3 * scale,
           fx: w.tx, fz: w.tz });
+      } else if (p.type === 'boost') {
+        this.boosts.push(base);                // authored pickups; pickups.js adds the automatic ones per race
       } else if (p.type === 'arch') {
         const o = { ...base, span: Math.max(14, (this.width + 4) * scale), height: 9 + 3 * scale,
           start: Math.min(s, this.length - s) < 15 };

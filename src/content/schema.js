@@ -60,7 +60,7 @@ export function validateTrack(track) {
   }
   if (Array.isArray(track?.props)) {
     for (const [i, prop] of track.props.entries()) {
-      check(prop, { type: choice('buoy', 'ramp', 'arch', 'rock'),
+      check(prop, { type: choice('buoy', 'ramp', 'arch', 'rock', 'boost'),
         t: unit, offset: number(-1, 1), scale: positive }, 'track.props[' + i + ']', errors)
     }
   }
@@ -82,8 +82,8 @@ export function validateRules(rules) {
   check(rules, {
     ...identity, laps, rubberBand: unit, aiCount: number(0, Infinity, true),
     collisions: v => typeof v === 'boolean' ? null : 'expected boolean',
-    boost: { airPerSec: number(0), nearMiss: number(0), startAmount: number(0),
-      drainPerSec: number(0), speedMult: number(1) }
+    boost: { startAmount: number(0), drainPerSec: number(0), speedMult: number(1),
+      pickupAmount: unit, pickupSpacing: positive, pickupRespawnSec: positive }
   }, 'rules', errors)
   return result(errors)
 }

@@ -23,6 +23,12 @@ Use validateBoat or validateRules for the other kinds. Fix each reported path, t
 
 Each [x,z] pair is in meters on the water plane. The engine closes the loop and derives checkpoints. Leave a straight near the start and give turns room for a 6 m boat. Width is positive in meters. Use 36–55 for racing. A prop's t follows the spline, with 0 and 1 at the same seam. Offset 0 is centered and ±1 are opposite edges. Scale 1 is normal size. Try paired buoys at ±0.9 and keep rocks near the edges.
 
+## Boost pickups
+
+After the starting charge, only collecting pickups refills the meter. Air time, near misses and clean driving grant nothing. Remove `airPerSec` and `nearMiss` from older rules before importing.
+
+The engine places clusters every `pickupSpacing` meters along the spline. Generated tracks rely on these clusters. For a specific racing line, add a prop such as `{"type":"boost","t":0.055,"offset":0.24,"scale":1}` before a ramp. Each pickup restores `pickupAmount` of the full meter (0.30 gives 30 points) and returns after `pickupRespawnSec` seconds. Spacing and respawn time must be positive.
+
 ## Seeded content
 
 Import generateTrack, generateBoat and generateRuleset from src/content/generate.js. Seeds are converted to text, so 42 and "42" replay the same stream.
@@ -42,7 +48,7 @@ All options are optional. Theme accepts a shipped track ID (mango-bay, blue-rift
 ```text
 Design a coastal powerboat race through volcanic islands. Return one strict JSON object only, no Markdown or extra fields. Use this exact shape and replace all sample values.
 {"id":"example","name":"Example","description":"One sentence.","theme":{"sky":"#ff9345","water":"#006578","fog":"#ffc799","sun":"#fffedd","waveAmp":0.7,"waveSpeed":1},"spline":[[0,-200],[180,-160],[260,0],[170,140],[0,200],[-150,160],[-240,0],[-170,-190]],"width":44,"lapsDefault":3,"props":[{"type":"arch","t":0,"offset":0,"scale":1}]}
-Use 12–18 distinct [x,z] points in meters around a smooth loop without crossings. Minimum 8. Never repeat the start. Include a fast straight and a sweeping S bend. Width 36–55, positive integer lapsDefault, nonnegative waveAmp and waveSpeed, #RRGGBB colors. Place 12–20 props of type buoy, arch, ramp or rock. Each has t in [0,1] around the loop, offset in [-1,1] across it and positive scale. Center arches, keep rocks at edges and leave clear water after ramps.
+Use 12–18 distinct [x,z] points in meters around a smooth loop without crossings. Minimum 8. Never repeat the start. Include a fast straight and a sweeping S bend. Width 36–55, positive integer lapsDefault, nonnegative waveAmp and waveSpeed, #RRGGBB colors. Place 12–20 props of type buoy, arch, ramp, rock or boost. Use boost props for collectible pickups only. Place one on a ramp approach. Each has t in [0,1] around the loop, offset in [-1,1] across it and positive scale. Center arches, keep rocks at edges and leave clear water after ramps.
 ```
 
 ### Boat
@@ -56,9 +62,9 @@ Choose mono, catamaran or hydro for hull. Use contrasting #RRGGBB colors. Each s
 ### Rules
 
 ```text
-Design a short race that rewards near misses. Return only one JSON object using these exact keys, replacing the sample values.
-{"id":"example","name":"Example","laps":3,"boost":{"airPerSec":18,"nearMiss":9,"startAmount":40,"drainPerSec":26,"speedMult":1.45},"rubberBand":0.45,"collisions":true,"aiCount":4}
-Use positive integer laps, nonnegative integer aiCount, boolean collisions and rubberBand in [0,1] where 0 disables catch-up. Assume a 100-point boost meter. Use nonnegative points per airborne second, points per near miss, initial points and points drained per second of boost. Set speedMult at least 1, where 1.5 means 50% faster.
+Design a short race with frequent collectible boost pickups. Return only one JSON object using these exact keys, replacing the sample values.
+{"id":"example","name":"Example","laps":3,"boost":{"startAmount":40,"drainPerSec":26,"speedMult":1.45,"pickupAmount":0.30,"pickupSpacing":180,"pickupRespawnSec":5},"rubberBand":0.45,"collisions":true,"aiCount":4}
+Use positive integer laps, nonnegative integer aiCount, boolean collisions and rubberBand in [0,1] where 0 disables catch-up. Assume a 100-point boost meter. Only pickups refill boost. Use nonnegative startAmount in points and drainPerSec in points per second. Choose pickupAmount in [0,1] as a fraction of the full meter, positive pickupSpacing in meters between automatic clusters and positive pickupRespawnSec in seconds. Set speedMult at least 1, where 1.5 means 50% faster.
 ```
 
 ## v0.2 design briefs
@@ -73,6 +79,6 @@ Swap the first sentence of the track prompt for one of these briefs to explore v
 
 Try Salt Shaker on the open ocean, Sidewinder in the canyon and Pocket Comet on the bay. Tug Life favors short bursts out of turns.
 
-Boost Brawl starts six opponents with collisions enabled, a full meter and strong catch-up. Endurance runs eight laps with just ten starting points and three per near miss. For a custom race, `generateRuleset(seed)` rolls 2–8 laps, 1–6 AI boats, collisions, catch-up and boost settings.
+Boost Brawl starts six opponents with collisions enabled, a full meter and strong catch-up. Endurance runs eight laps with just ten starting points and 20 points per pickup. For a custom race, `generateRuleset(seed)` rolls 2–8 laps, 1–6 AI boats, collisions, catch-up and pickup settings of 20–50% per pickup, 95–280 m between clusters and 2–9 s to respawn.
 
 The generator copies the selected theme and default lap count while building its own spline and props. Expanding the theme pool can change automatic selections for older seeds. Save the full JSON for exact replay across versions.

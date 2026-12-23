@@ -14,7 +14,7 @@ const TOOLS = [
   ['arch', 'ARCH', 'Click the course to put an arch over it'],
   ['rock', 'ROCK', 'Click the course to drop a rock'],
 ];
-const COLOR = { buoy: '#ff5a2a', ramp: '#ffc61a', arch: '#2fd4ff', rock: '#a99a8c' };
+const COLOR = { buoy: '#ff5a2a', ramp: '#ffc61a', arch: '#2fd4ff', rock: '#a99a8c', boost: '#b8ff2e' };
 const MIN_POINTS = 8, DRAFT = 'stormwake.draft';
 
 /** Top-down track editor. Edits a plain track JSON; the 3D game never sees a half-finished one. */

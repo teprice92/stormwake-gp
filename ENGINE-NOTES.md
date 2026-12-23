@@ -21,6 +21,12 @@ Add `&quality=high|medium|low|auto` to force a graphics tier without saving it. 
 - PWA install + offline: `manifest.webmanifest` (relative start_url/scope, so it works at a server root and under the GitHub Pages `/stormwake-gp/` subpath), real PNG icons in `assets/` (192/512, maskable variants, apple-touch-icon), and `sw.js` precaching the game for offline launch after the first visit. Title screen shows INSTALL APP when the browser fires `beforeinstallprompt`, or a dismissible Share → Add to Home Screen hint on iOS.
 - **Release step:** bump `VERSION` in `sw.js` on every release, and keep its `FILES` precache list in sync with shipped JS — `addAll` is all-or-nothing, one wrong path and the worker never installs. A new worker waits; `src/engine/pwa.js` applies it on the next page start so a running game never mixes versions. On localhost the worker is network-first so dev edits show on reload.
 
+## New in v0.3
+
+- Boost comes only from pickups placed around the course. See Boost below.
+- Boats transform while boosting: foils, wings, spoiler, burner bells, glow.
+- New files: `pickups.js` (simulation), `pickupView.js` (drawing). Both are in the `sw.js` precache list.
+
 ## Controls
 
 | | P1 | P2 | Gamepad |
@@ -56,12 +62,47 @@ Open it from the title screen or track select. EDIT THIS TRACK opens a saved tra
 
 ## Boost
 
-The ruleset's 0..100 values map to a 0..1 meter.
-- Air time pays `airPerSec` after the first 0.3 s.
-- Passing within 3.4 m of a buoy, rock, arch pillar or boat without touching pays `nearMiss`. It needs speed, and boats must be passing each other rather than cruising alongside.
-- Every 6 s of fast, on-course, contact-free driving pays 60% of `nearMiss`. The rules schema has no field for this, so it is derived.
-- Rocket start: press the throttle within about half a second before GO.
+Boost comes from pickups and nothing else. `Boat.collect()` is the only code that raises the meter. Air time, near misses and clean driving pay nothing, and that code is gone.
+
+- A race starts with `startAmount` in the meter. Rocket start (throttle within about half a second before GO) is still a shove forward, but no longer adds boost.
 - `boat.stats.boost` scales how much of `speedMult` a boat gets.
+- Everyone shares the same pickups. A collected one vanishes for all boats and returns after `pickupRespawnSec`. A boat with a full meter still takes it.
+
+### Ruleset contract
+
+`rules.boost`, read by `normalizeBoost` in `boat.js`:
+
+| Field | Meaning | If absent |
+|---|---|---|
+| `startAmount` | meter at the start, out of 100 | 40 |
+| `drainPerSec` | meter used per second of boost, out of 100 | 26 |
+| `speedMult` | top speed multiplier while boosting | 1.45 |
+| `pickupAmount` | meter per pickup, 0..1 | 0.3 |
+| `pickupSpacing` | metres between automatic clusters (25 at least) | 130 |
+| `pickupRespawnSec` | seconds until a collected pickup returns | 6 |
+
+The first two and `pickupAmount` are read by size: above 1 is out of 100, 1 or below is a fraction. So `startAmount: 1` is a full meter, not 1%. Old `airPerSec` and `nearMiss` fields are ignored.
+
+### Pickup placement (`pickups.js`)
+
+- `placePickups(track, spacing)` runs once per race, since spacing belongs to the ruleset. It works from the spline, so shipped, generated and editor tracks all get pickups. The layout is fixed for a given track id and spacing.
+- Clusters are spread evenly from 45 m after the line to 90 m before it, which keeps the grid clear. Each has one or two pickups on different lines, some at 80% of the half width near the edge markers, mirrored on alternate clusters.
+- A ramp near a cluster takes it over: one pickup hangs 13 m past the lip for whoever jumps, one sits on the water beside the ramp.
+- Automatic pickups keep clear of rocks, buoys, pillars, ramps and each other, and slide to a nearby spot if theirs is taken.
+- Track props `{ type: 'boost', t, offset, scale }` are added on top. `scale` sizes the pickup and its reach. One placed on a ramp floats above the deck.
+- Reach is 4.2 m from the hull's centre line.
+- AI drifts towards the nearest pickup ahead that it can reach without a hard turn. Ramps, solids and traffic take priority. It boosts above 28% meter (was 40%), about one pickup.
+
+`pickupView.js` draws them in three instanced meshes, however many there are. Lime is reserved for boost: pickups, meter, minimap dots and pop-ups.
+
+### Boost transformation (`boatModel.js`)
+
+- `kit(hullType)` builds hydrofoils, swept wings with upright tips, an upper spoiler and burner bells, positioned per hull type by `SIDE`. A new hull type needs an entry there.
+- Every part has a deployed and a folded pose, baked into one geometry per material (accent, metal, glow) with three morph targets: foils, wings, rear. A boosting boat costs three extra meshes and a glow patch on the water, and nothing when folded.
+- `update()` slides one value from 0 to 1 in 0.4 s and back in 0.5 s, with the three stages overlapping. Letting go halfway just reverses it.
+- The hull also rises 0.72 m, widens 10%, and its accent lights up in `glowColor(def)`. Dark accents borrow the hull colour.
+- It is visual only. `BoatView` adds the lift to the model and `Boat` never sees it.
+- The parts and flames are drawn for their first four frames while folded, so their shaders compile on the grid and not on the first boost.
 
 ## Architecture
 
@@ -69,12 +110,13 @@ Simulation, no Three.js, runs in plain Node:
 - `waves.js`: one wave table generates both `waveHeight(x,z,t)` and the GLSL, so physics and rendering match.
 - `track.js`: arc-length sampled spline, curvature, checkpoints, props as colliders, ramp surface.
 - `boat.js`: four-point buoyancy, thrust, grip, ramps, air, boost.
-- `ai.js`: racing line, braking for bends, avoidance, ramps, boost.
-- `race.js`: collisions, near misses, laps, ranking, rubber band. Boats push events (`land`, `hit`, `nearMiss`, `lap`...) that the presentation layer drains.
+- `pickups.js`: boost pickup placement, collection and respawn.
+- `ai.js`: racing line, braking for bends, avoidance, ramps, pickups, boost.
+- `race.js`: collisions, laps, ranking, rubber band. Boats push events (`land`, `hit`, `pickup`, `lap`...) that the presentation layer drains.
 
 Presentation:
 - `world.js` builds everything for a track. `resolveTheme` in `content.js` picks tropical, arctic, neon or storm scenery from the track's text and colours.
-- `water.js`, `sky.js`, `particles.js`, `boatModel.js`, `boatView.js` (wake, hull foam, landing ring, contact shadow, spray), `glsl.js`.
+- `water.js`, `sky.js`, `particles.js`, `boatModel.js`, `pickupView.js`, `boatView.js` (wake, hull foam, landing ring, contact shadow, spray), `glsl.js`.
 - `post.js`: graphics tiers and bloom.
 - `editor.js` (editor screen), `customTracks.js` (themes, checks beyond the schema, storage, JSON import and export).
 - `view.js` (split layouts, chase camera), `hud.js`, `menu.js`, `input.js`, `audio.js` (synthesised), `game.js` (screens, race lifecycle, render loop).
@@ -109,6 +151,13 @@ Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery fie
 
 ## Checked
 
+v0.3, in Node and headless Chromium with software GL, no page errors:
+- AI races on the 6 shipped and 6 generated tracks: all finish, winning times within 7 s of v0.2.1 using the v0.3 rulesets, pickups collected on the water and in the air, none overlapping a solid.
+- With pickups removed, no meter ever rises on any shipped track. Old, new and missing boost fields all load.
+- A player boat collecting, boosting, folding away, and the pickup returning. All 10 boats transformed. 4P split with three boats boosting.
+- An editor track raced with explicit `boost` props, and back to the editor. The service worker at 0.3.0, with an offline reload. Fullscreen.
+- Restarts do not grow GPU memory.
+
 v0.1 checks are below. For v0.2, in headless Chromium with software GL and no console errors:
 - 1P to 4P on each tier, 2P keyboard driving with separate boost, split swap, resizing, random track, and an editor track raced to the results screen with AI.
 - AUTO stepping down under simulated slow frames, and stable GPU memory over repeated track changes.
@@ -130,5 +179,7 @@ v0.1:
 - Bloom strength, the tier settings and the AUTO thresholds were tuned on software rendering. They need a look on real hardware, 4P HIGH first.
 - The editor was not tested with touch, and it needs a mouse or keyboard: a gamepad can only back out of it.
 - `vendor/addons/postprocessing/OutputPass.js` can't be imported because its `OutputShader.js` was never vendored. Nothing uses it.
+- Pickup spacing and amounts, and how strong the transformation looks, need a playtest on a real GPU.
+- The editor draws `boost` props but has no tool to place them.
 - No touch controls, music, online play or saved records.
 - Tuning lives in the `Boat` constructor (speed, grip, turn), the ramp launch line in `Boat.step`, and `Race.step` (rubber band).

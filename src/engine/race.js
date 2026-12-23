@@ -1,13 +1,14 @@
 import { Boat, normalizeBoost } from './boat.js';
 import { Driver } from './ai.js';
+import { Pickups } from './pickups.js';
 import { clamp, num, rng } from './util.js';
 
 const IDLE = { throttle: 0, brake: 0, steer: 0, boost: false, reset: false };
 const AI_NAMES = ['Riptide', 'Marlin', 'Vex', 'Coral', 'Bishop', 'Tempest', 'Juno', 'Kestrel', 'Otto', 'Nix'];
 export const COUNTDOWN = 3.6;
-const HULL_R = 1.55, HULL_OFF = 1.7, NEAR = 3.4;
+const HULL_R = 1.55, HULL_OFF = 1.7;
 
-/** Pure race simulation: boats, collisions, near misses, laps, order. */
+/** Pure race simulation: boats, collisions, boost pickups, laps, order. */
 export class Race {
   /** humans: array of boat defs (one per player); pool: boat defs for AI. */
   constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN }) {
@@ -20,6 +21,7 @@ export class Race {
     this.collisions = rules.collisions !== false;
     this.rubber = clamp(num(rules.rubberBand, 0.4), 0, 1);
     const boost = normalizeBoost(rules.boost);
+    this.pickups = new Pickups(track, boost);
     const aiCount = clamp(Math.round(num(rules.aiCount, 5)), 0, 12 - humans.length);
     this.entries = [];
     const first = Math.floor(this.random() * pool.length);
@@ -37,7 +39,6 @@ export class Race {
     this.humans = this.entries.filter((e) => e.player >= 0).sort((a, b) => a.player - b.player);
     this.order = [...this.entries].reverse();
     this.boats = this.entries.map((e) => e.boat);
-    this.near = new Map();
     this.finished = 0;
     this._rank();
   }
@@ -67,7 +68,7 @@ export class Race {
         inp = inputs[e.player] || IDLE;
         this._launch(e, inp, dt, live);
       } else {
-        inp = e.driver.update(dt, b, track, boats);
+        inp = e.driver.update(dt, b, track, boats, this.pickups);
         if (e.player >= 0) { b.pace = 0.8; }
         else {
           // Rubber band: chase when behind the best human, ease off when ahead.
@@ -82,6 +83,8 @@ export class Race {
     }
     this._solids();
     this._boats();
+    // Nothing is up for grabs before GO, or for boats coasting round after the flag.
+    if (live) this.pickups.step(this.time, this.entries.filter((e) => e.finishTime === null).map((e) => e.boat));
     for (const e of this.entries) this._progress(e, dt);
     this._rank();
   }
@@ -93,7 +96,7 @@ export class Race {
       if (e.launch > 0 && e.launch < 0.55) {
         const b = e.boat;
         b.vx += Math.sin(b.yaw) * 16; b.vz += Math.cos(b.yaw) * 16;
-        b.earn(0.15, 'launch');
+        b.events.push({ type: 'launch' });            // a shove, not a refill: the meter is pickups only
       }
       e.launch = -1;
     }
@@ -115,7 +118,7 @@ export class Race {
     for (const e of this.entries) {
       const b = e.boat;
       const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
-      this.track.solids.forEach((o, oi) => {
+      this.track.solids.forEach((o) => {
         const cx = o.x - b.x, cz = o.z - b.z, reach = o.r + 9;
         if (Math.abs(cx) > reach || Math.abs(cz) > reach) return;
         // Closest point on the hull's centre segment.
@@ -139,7 +142,6 @@ export class Race {
             }
           }
         }
-        this._near(e, `s${oi}`, gap, gap < 0 && !over, Math.abs(b.speed));
       });
     }
   }
@@ -169,26 +171,6 @@ export class Race {
           if (vn < -3) { a.hit(-vn); b.hit(-vn); }
         }
       }
-      const rel = Math.hypot(a.vx - b.vx, a.vz - b.vz);
-      // Boats must actually be passing each other, not cruising alongside.
-      this._near(A, `b${B.id}`, gap, touching, rel > 7 ? Math.abs(a.speed) : 0);
-      this._near(B, `b${A.id}`, gap, touching, rel > 7 ? Math.abs(b.speed) : 0);
-    }
-  }
-
-  // A near miss pays out on the way out of the danger zone, if nothing was touched.
-  _near(e, key, gap, touched, speed) {
-    const id = `${e.id}:${key}`;
-    let n = this.near.get(id);
-    if (gap < NEAR) {
-      if (!n) this.near.set(id, n = { in: false, bad: false, v: 0, until: -1 });
-      if (!n.in) { n.in = true; n.bad = this.time < n.until; n.v = 0; }
-      n.bad ||= touched;
-      n.v = Math.max(n.v, speed);
-    } else if (n?.in) {
-      n.in = false;
-      if (!n.bad && n.v > 24 && this.clock > 0) e.boat.earn(e.boat.boostRules.miss, 'nearMiss');
-      n.until = this.time + 2.5;
     }
   }
 

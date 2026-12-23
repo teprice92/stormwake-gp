@@ -2,7 +2,7 @@ import { clamp, wrapAngle } from './util.js';
 
 const P = {};
 
-/** Steers a boat round the course: racing line, braking, avoidance, ramps, boost. */
+/** Steers a boat round the course: racing line, braking, avoidance, ramps, pickups, boost. */
 export class Driver {
   constructor(random, skill = 0.9) {
     this.skill = skill;
@@ -15,7 +15,7 @@ export class Driver {
     this.input = { throttle: 1, brake: 0, steer: 0, boost: false, reset: false };
   }
 
-  update(dt, boat, track, boats) {
+  update(dt, boat, track, boats, pickups) {
     const inp = this.input, loc = boat.loc, v = Math.max(5, boat.speed);
     this.timer -= dt;
     if (this.timer < 0) {
@@ -29,8 +29,20 @@ export class Driver {
     const kAhead = track.k[track.index(loc.s + 25 + v * 0.7)];
     let lat = this.lane * track.half * 0.8 + clamp(kAhead * 90, -1, 1) * track.half * 0.35;
 
-    // Aim for a ramp if it is ahead and roughly in reach.
     const ahead = (s) => { let d = s - loc.s; if (d < -track.length / 2) d += track.length; if (d > track.length / 2) d -= track.length; return d; };
+
+    // Drift over to the next boost pickup if it is roughly in reach and there is room in the meter.
+    // Ramps, solids and traffic below can all overrule it.
+    if (boat.boost < 0.95) {
+      let near = 95;
+      for (const p of pickups.list) {
+        if (!p.active || p.air) continue;             // the high ones come with the ramp
+        const d = ahead(p.s);
+        if (d > 3 && d < near && Math.abs(p.lat - loc.lat) < 3 + d * 0.13) { near = d; lat = p.lat; }
+      }
+    }
+
+    // Aim for a ramp if it is ahead and roughly in reach.
     let ramping = false;
     for (const r of track.ramps) {
       const d = ahead(r.s);
@@ -84,7 +96,7 @@ export class Driver {
     inp.brake = excess > 4 ? clamp(excess / 12, 0.2, 1) : 0;
 
     const straight = limit > boat.vmax * 1.25 && Math.abs(err) < 0.2;
-    inp.boost = straight && (boat.boosting ? boat.boost > 0.05 : this.wantBoost && boat.boost > 0.4);
+    inp.boost = straight && (boat.boosting ? boat.boost > 0.05 : this.wantBoost && boat.boost > 0.28);
 
     // Wedged against something: ask for a respawn.
     this.stuck = Math.abs(boat.speed) < 3 || Math.abs(err) > 2 ? this.stuck + dt : 0;

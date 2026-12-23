@@ -20,7 +20,7 @@ export class Hud {
       <div class="h-lap"><span>LAP</span><b data-k="lap"></b><em data-k="time"></em><small data-k="best"></small></div>
       <canvas class="h-map" width="200" height="200"></canvas>
       <div class="h-speed"><div><b data-k="mph"></b><span>MPH</span></div>
-        <div class="h-boost"><i data-k="bar"></i><u></u></div><span class="h-bl" data-k="bl">BOOST</span></div>
+        <div class="h-boost" data-k="meter"><i data-k="bar"></i><u></u></div><span class="h-bl" data-k="bl">BOOST</span></div>
       <div class="h-msg" data-k="msg" aria-live="polite"></div><div class="h-pops" data-k="pops"></div>
       <div class="h-count" data-k="count"></div><div class="h-warn" data-k="warn"></div>`;
     this.k = {};
@@ -57,13 +57,13 @@ export class Hud {
     setTimeout(() => p.remove(), 1300);
   }
 
+  /** Kick the meter so a pickup registers without looking for the number. */
+  _gain() { const c = this.k.meter.classList; c.remove('got'); void this.k.meter.offsetWidth; c.add('got'); }
+
   event(ev) {
-    const pct = (a) => (a > 0.005 ? `  +${Math.round(a * 100)}` : '');
     switch (ev.type) {
-      case 'nearMiss': return this.pop(`NEAR MISS${pct(ev.amount)}`);
-      case 'clean': return this.pop(`CLEAN LINE${pct(ev.amount)}`);
+      case 'pickup': this._gain(); return this.pop(ev.amount > 0.005 ? `BOOST  +${Math.round(ev.amount * 100)}%` : 'BOOST FULL');
       case 'launch': return this.message('ROCKET START', '', 1.3);
-      case 'land': if (ev.air > 0.75) this.pop(`AIR ${ev.air.toFixed(1)}s  +${Math.round((ev.air - 0.3) * this.e.boat.boostRules.air * 100)}`); return;
       case 'checkpoint': return this.message('CHECKPOINT', ev.split > 0.005 ? `+${ev.split.toFixed(2)}` : 'FASTEST', 1.1);
       case 'lap': return this.message(ev.last ? 'FINAL LAP' : `LAP ${ev.lap}`, `${fmtTime(ev.time)}${ev.best ? '  BEST' : ''}`);
       case 'finish': return this.message(`${ev.rank}${ordinal(ev.rank)}`, `FINISHED  ${fmtTime(this.e.finishTime)}`, 1e9);
@@ -80,7 +80,7 @@ export class Hud {
     k.bar.style.transform = `scaleX(${b.boost.toFixed(3)})`;
     setClass(this.el, 'boosting', b.boosting);
     setClass(this.el, 'full', b.boost > 0.985);
-    setText(k.bl, b.boosting ? 'BOOSTING' : b.contact < 0.02 && b.airTime > 0.3 ? 'CHARGING' : 'BOOST');
+    setText(k.bl, b.boosting ? 'BOOSTING' : b.boost < 0.06 ? 'GRAB A PICKUP' : 'BOOST');
     const sl = clamp((Math.abs(b.speed) - 46) / 30, 0, 1);
     this.lines.style.opacity = (sl * 0.35 + (b.boosting ? 0.45 : 0)).toFixed(2);
     if (this.msgUntil && race.time > this.msgUntil) { k.msg.classList.remove('in'); this.msgUntil = 0; }
@@ -97,6 +97,7 @@ export class Hud {
     c.strokeStyle = 'rgba(3,10,28,.65)'; c.lineWidth = 13; c.stroke(this.path);
     c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 5; c.stroke(this.path);
     const t = this.race.track; c.fillStyle = '#ff6a1a'; c.fillRect(this.mx(t.x[0]) - 4, this.mz(t.z[0]) - 4, 8, 8);
+    c.fillStyle = '#b8ff2e'; for (const p of this.race.pickups.list) if (p.active) c.fillRect(this.mx(p.x) - 2.5, this.mz(p.z) - 2.5, 5, 5);
     for (let i = this.race.order.length - 1; i >= 0; i--) {
       const e = this.race.order[i], me = e === this.e;
       c.beginPath(); c.arc(this.mx(e.boat.x), this.mz(e.boat.z), me ? 9 : e.player >= 0 ? 7 : 5, 0, 7);

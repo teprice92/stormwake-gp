@@ -1,12 +1,17 @@
 // Stormwake GP service worker: offline play.
 // BUMP VERSION ON EVERY RELEASE. Installed copies keep the old files until this file changes.
-const VERSION = '0.2.1';
+const VERSION = '0.3.0';
 
 // Everything a first visit needs to start offline. addAll is all or nothing: one wrong path and the worker won't install.
 const FILES = `
 ./
 manifest.webmanifest
 assets/logo.b64.txt
+assets/apple-touch-icon.png.b64.txt
+assets/icon-192-maskable.png.b64.txt
+assets/icon-192.png.b64.txt
+assets/icon-512-maskable.png.b64.txt
+assets/icon-512.png.b64.txt
 src/content/boats.js
 src/content/generate.js
 src/content/rules.js
@@ -27,6 +32,8 @@ src/engine/hud.js
 src/engine/input.js
 src/engine/menu.js
 src/engine/particles.js
+src/engine/pickups.js
+src/engine/pickupView.js
 src/engine/post.js
 src/engine/pwa.js
 src/engine/race.js
@@ -82,6 +89,8 @@ self.addEventListener('fetch', (e) => {
   if (request.method !== 'GET' || url.origin !== SCOPE.origin) return;
   // The game page itself, whatever its query (?race=2&...).
   const page = request.mode === 'navigate' && [SCOPE.pathname, `${SCOPE.pathname}index.html`].includes(url.pathname);
+  // PWA icons ship as base64 text (the push tooling is text-only); decode on the fly.
+  if (/\/assets\/(icon-[^/]+|apple-touch-icon)\.png$/.test(url.pathname)) { e.respondWith(icon(url)); return; }
   if (page || GAME.some((p) => url.pathname.startsWith(p))) e.respondWith(answer(request, page ? SCOPE.href : url.origin + url.pathname));
 });
 
@@ -97,4 +106,17 @@ async function answer(request, key) {
     if (hit) return hit;
     throw err;
   }
+}
+
+async function icon(url) {
+  const cache = await caches.open(CACHE);
+  const hit = await cache.match(url.href);
+  if (hit && !DEV) return hit;
+  const txt = await (await answer(new Request(url.href + '.b64.txt'), url.href + '.b64.txt')).text();
+  const bin = atob(txt.replace(/\s/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const res = new Response(bytes, { headers: { 'Content-Type': 'image/png' } });
+  await cache.put(url.href, res.clone()).catch(() => {});
+  return res;
 }

@@ -58,11 +58,11 @@ test('invalid fields get precise paths', () => {
   boat.stats.boost = Infinity
   const rules = structuredClone(RULESETS[0])
   rules.laps = 1.5
-  rules.boost.nearMiss = -1
+  rules.boost.pickupAmount = -1
   for (const [report, paths] of [
     [validateTrack(track), ['track.spline[2]', 'track.props[0].offset', 'track.theme.sky']],
     [validateBoat(boat), ['boat.stats.boost']],
-    [validateRules(rules), ['rules.laps', 'rules.boost.nearMiss']]
+    [validateRules(rules), ['rules.laps', 'rules.boost.pickupAmount']]
   ]) {
     assert.equal(report.ok, false)
     for (const path of paths) assert.ok(report.errors.some(e => e.startsWith(path)))
@@ -75,5 +75,43 @@ test('every shipped theme can be selected by ID', () => {
     valid(validateTrack, track)
     assert.deepEqual(track.theme, preset.theme)
     assert.equal(track.lapsDefault, preset.lapsDefault)
+  }
+})
+
+test('legacy boost fields are unknown even with valid pickup settings', () => {
+  for (const key of ['airPerSec', 'nearMiss']) {
+    const rules = structuredClone(RULESETS[0])
+    rules.boost[key] = 9
+    assert.deepEqual(validateRules(rules).errors, ['rules.boost.' + key + ': unknown field'])
+  }
+})
+
+test('pickup settings are required and bounded', () => {
+  for (const [key, value] of [['pickupAmount', 1.1], ['pickupSpacing', 0], ['pickupRespawnSec', -1]]) {
+    const rules = structuredClone(RULESETS[0])
+    rules.boost[key] = value
+    assert.ok(validateRules(rules).errors[0].startsWith('rules.boost.' + key + ': expected'))
+    delete rules.boost[key]
+    assert.deepEqual(validateRules(rules).errors, ['rules.boost.' + key + ': required'])
+  }
+})
+
+test('authored pickups follow the intended racing lines', () => {
+  for (const [id, t, offset] of [
+    ['mango-bay', .055, .24], ['squall-line', .54, -.42], ['copper-cut', .405, -.72]
+  ]) {
+    const track = TRACKS.find(item => item.id === id)
+    valid(validateTrack, track)
+    assert.deepEqual(track.props.filter(p => p.type === 'boost'), [{ type: 'boost', t, offset, scale: 1 }])
+  }
+})
+
+test('seeded races use automatic clusters within pickup tuning ranges', () => {
+  for (let seed = 0; seed < 50; seed++) {
+    const { pickupAmount, pickupSpacing, pickupRespawnSec } = generateRuleset(seed).boost
+    assert.ok(pickupAmount >= .2 && pickupAmount <= .5)
+    assert.ok(pickupSpacing >= 95 && pickupSpacing <= 280)
+    assert.ok(pickupRespawnSec >= 2 && pickupRespawnSec <= 9)
+    assert.equal(generateTrack(seed).props.some(p => p.type === 'boost'), false)
   }
 })

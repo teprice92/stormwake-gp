@@ -3,6 +3,7 @@ import { Track } from './track.js';
 import { Race } from './race.js';
 import { World } from './world.js';
 import { BoatView } from './boatView.js';
+import { PickupView } from './pickupView.js';
 import { ChaseCamera, layout, columns, orbit } from './view.js';
 import { Hud } from './hud.js';
 import { Menu } from './menu.js';
@@ -198,11 +199,13 @@ export class Game {
   _clearRace() {
     for (const v of [...this.boatViews, ...this.showViews]) v.dispose();
     for (const h of this.huds) h.dispose();
+    this.pickupView?.dispose(); this.pickupView = null;
     this.boatViews = []; this.showViews = []; this.huds = []; this.cams = []; this.race = null;
   }
   _setRace(race) {
     this.race = race;
     this.boatViews = race.entries.map((e) => new BoatView(this.world, e.boat));
+    this.pickupView = new PickupView(this.world, race.pickups); this.pickupView.update(race.time);
     // Spray from the previous race would otherwise be reborn as the clock restarts.
     const d = this.world.particles.dat; d.array.fill(-1000); d.clearUpdateRanges(); d.needsUpdate = true;
   }
@@ -267,6 +270,7 @@ export class Game {
     if (dt > 0) for (let i = 0; i < n; i++) race.step(h, this.inputs);
     this.world.update(race.time, dt);
     race.entries.forEach((e, i) => { this._events(e, this.boatViews[i]); this.boatViews[i].update(dt, race.time); });
+    this.pickupView.update(race.time);
     this.world.particles.flush();
     if (this.state !== 'race' && this.state !== 'results') { this.audio.engines([]); return; }
     this.audio.engines(this.state === 'race' ? race.humans.map((e) => e.boat) : []);
@@ -284,11 +288,13 @@ export class Game {
     for (const ev of e.boat.events) {
       if (ev.type === 'land') view.splash(this.race.time, ev.power, true);
       else if (ev.type === 'hit') view.splash(this.race.time, ev.power * 0.4);
+      else if (ev.type === 'pickup') view.collect(this.race.time);
       if (!human) continue;
       this.huds[e.player]?.event(ev);
       if (this.state !== 'race') continue;
       this.audio.play(ev.type, ev.power);
       if (ev.type === 'land' || ev.type === 'hit') { this.cams[e.player]?.bump(ev.power * (ev.type === 'hit' ? 1 : 0.8)); this.input.rumble(e.player, this.players, ev.power); }
+      if (ev.type === 'pickup') this.input.rumble(e.player, this.players, 0.25);
       if (ev.type === 'boostStart') this.cams[e.player]?.bump(0.35);
       if (ev.type === 'respawn' && this.cams[e.player]) this.cams[e.player].ready = false;
     }
