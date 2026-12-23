@@ -34,7 +34,7 @@ export class Menu {
     rows.forEach((row, i) => row.forEach((b, j) => {
       // Only a mouse that really moves takes the cursor. Browsers also send events when the page scrolls or redraws under a
       // resting mouse. Buttons that act on being selected (tracks, rules) never react to hovering: they need a click.
-      if (!b.onselectitem) b.addEventListener('pointermove', (e) => { if (e.movementX || e.movementY) this._select(i, j); });
+      if (!b.onselectitem) b.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) this._select(i, j); });
       b.addEventListener('focus', () => { if (b.matches(':focus-visible')) this._select(i, j); });
     }));
     this._select(r, c);
@@ -47,6 +47,14 @@ export class Menu {
     const b = this.rows[this.r][this.c];
     b.classList.add('sel'); b.onselectitem?.();
     b.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+
+  /** Short screens lay a list out in two columns, filled downwards. Left and right then cross between them. */
+  _sideways(a, box, half, n) {
+    if ((a !== 'left' && a !== 'right') || this.r >= n || getComputedStyle(box).gridAutoFlow !== 'column') return false;
+    const to = this.r + (a === 'left' ? -half : half);
+    if (to >= 0 && to < n) { this._select(to, 0); this.game.audio.play('move'); }
+    return true;
   }
 
   nav(a) {
@@ -64,12 +72,32 @@ export class Menu {
   _gfx(cls) { const g = this.game; this.gfx = btn(cls, `GRAPHICS: ${g.qualityLabel}`, () => g.cycleQuality()); return this.gfx; }
   qualityChanged() { if (this.gfx?.isConnected) this.gfx.textContent = `GRAPHICS: ${this.game.qualityLabel}`; }
 
+  soundChanged() { if (this.snd?.isConnected) this.snd.textContent = `SOUND: ${this.game.audio.muted ? 'OFF' : 'ON'}${this._key('M')}`; }
+  /** A key hint for a button's label, left out on phones and tablets. */
+  _key(k) { return this.game.touch.likely ? '' : ` (${k})`; }
+  touchChanged() { if (this.tch?.isConnected) this.tch.textContent = `TOUCH CONTROLS: ${this.game.touch.mode.toUpperCase()}`; }
+  /** Volume row: left and right step it, OK steps up and wraps, a mouse or finger drags it. */
+  _slider(label, bus) {
+    const { audio } = this.game, b = btn('btn slider', ''), bar = el('span', 'bar'), fill = el('i'), val = el('em');
+    bar.append(fill); b.append(el('span', '', label), bar, val);
+    b.setAttribute('role', 'slider'); b.setAttribute('aria-label', `${label} volume`); b.setAttribute('aria-valuemin', 0); b.setAttribute('aria-valuemax', 10);
+    const show = () => { const v = audio.volume[bus]; fill.style.width = `${v * 10}%`; val.textContent = v || 'OFF'; b.setAttribute('aria-valuenow', v); };
+    b.step = (v) => { const old = audio.volume[bus]; audio.setVolume(bus, v); show(); if (audio.volume[bus] !== old) audio.play('move'); };
+    const drag = (e) => { const r = bar.getBoundingClientRect(); b.step(((e.clientX - r.left) / r.width) * 10); };
+    b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); this._select(this.rows.findIndex((r) => r[0] === b), 0); drag(e); });
+    b.addEventListener('pointermove', (e) => { if (b.hasPointerCapture(e.pointerId)) drag(e); });
+    b.addEventListener('click', (e) => { if (!e.detail) b.step((audio.volume[bus] + 1) % 11); });     // detail 0: keyboard or gamepad
+    b.nudge = (d) => b.step(audio.volume[bus] + d);
+    show();
+    return b;
+  }
+
   /** Null where the browser has no fullscreen, so there is never a dead button. */
   _full(cls) { this.fs = this.game.fullscreen.supported ? btn(cls, '', () => this.game.toggleFullscreen()) : null; this.fullscreenChanged(); return this.fs; }
   fullscreenChanged(refused = false) {
     if (!this.fs) return;
     const { on } = this.game.fullscreen;
-    this.fs.textContent = refused ? 'PRESS F ON THE KEYBOARD' : on ? 'EXIT FULLSCREEN (F)' : 'FULLSCREEN (F)';
+    this.fs.textContent = refused ? (this.game.touch.likely ? 'FULLSCREEN REFUSED' : 'PRESS F ON THE KEYBOARD') : `${on ? 'EXIT ' : ''}FULLSCREEN${this._key('F')}`;
   }
 
   /** Install button or iOS hint. It can come and go while the title is up, so it stays last in its row. */
@@ -95,14 +123,19 @@ export class Menu {
     const bs = opts.map(([a, b], i) => { const x = btn('choice', '', () => g.choosePlayers(i + 1)); x.append(el('b', '', a), el('span', '', b)); return x; });
     list.append(...bs);
     const keys = el('div', 'keys');
-    [['P1', 'W A S D', 'SHIFT to boost'], ['P2', 'ARROW KEYS', 'ENTER to boost'], ['PAD', 'RT / LT + STICK', 'X or RB to boost'],
-      ['KEYS', g.fullscreen.supported ? 'P pause   F fullscreen' : 'P pause', ''], ['BOOST', 'GRAB THE GREEN BOLTS', '']].forEach(([p, m, b], i) => {
+    const kb = [['P1', 'W A S D', 'SHIFT to boost'], ['P2', 'ARROW KEYS', 'ENTER to boost']], pad = ['PAD', 'RT / LT + STICK', 'X or RB to boost'];
+    const help = g.touch.offered ? [['TOUCH', 'LEFT THUMB steers', 'RIGHT THUMB gas, brake, boost'], null, pad, null]
+      : [...kb, pad, ['KEYS', g.fullscreen.supported ? 'P pause   M mute   F fullscreen' : 'P pause   M mute', '']];
+    [...help, ['BOOST', 'GRAB THE GREEN BOLTS', '']].forEach((row, i) => {
+      if (!row) return;
+      const [p, m, b] = row;
       const k = el('div'); k.style.setProperty('--p', ['#ff7a2b', '#2fd4ff', '#c9d6ea', '#c9d6ea', '#d4ff4a'][i]); k.append(el('b', '', p), el('span', '', m), el('span', '', b)); keys.append(k);
     });
     const extra = el('div', 'extras'), more = [btn('chip', 'TRACK EDITOR', () => g.toEditor()), this._gfx('chip'), this._full('chip'), this._install()].filter(Boolean);
     extra.append(...more);
     this._screen('title', logo, list, extra, keys);
     this._grid([...bs.map((b) => [b]), more], Math.max(0, g.players - 1));
+    this.move = (a) => this._sideways(a, list, 2, bs.length);
     this.extras = more; this.installChanged();
   }
 
@@ -113,7 +146,7 @@ export class Menu {
     const show = (i) => {                                    // the one place that marks the chosen track
       cards.forEach((c, j) => { c.classList.toggle('on', i === j); c.setAttribute('aria-pressed', String(i === j)); });
       const t = list[i];
-      pick.replaceChildren(el('b', '', t.def.name), el('span', '', t.random ? 'A new generated course. Press R to reroll.' : t.def.description || ''));
+      pick.replaceChildren(el('b', '', t.def.name), el('span', '', t.random ? `A new generated course. ${g.touch.likely ? 'Tap REROLL RANDOM for another.' : 'Press R to reroll.'}` : t.def.description || ''));
     };
     const cards = list.map((t, i) => {
       const c = btn('card', '');
@@ -203,7 +236,7 @@ export class Menu {
     const arrow = (dir, ch, name) => { const a = btn('arrow', ch, () => g.boatNav(p, dir)); a.setAttribute('aria-label', name); return a; };
     pick.append(arrow('left', '◀', 'Previous boat'), el('h2', '', b.name), arrow('right', '▶', 'Next boat'));
     const ok = p === 0 ? 'SHIFT / SPACE' : 'ENTER';
-    const ready = btn(`btn primary ready${g.ready[p] ? ' on' : ''}`, g.ready[p] ? 'READY' : `READY UP  (${p > 1 ? 'A BUTTON' : g.players === 1 ? 'ENTER' : ok})`, () => g.boatNav(p, 'ok'));
+    const ready = btn(`btn primary ready${g.ready[p] ? ' on' : ''}`, g.ready[p] ? 'READY' : p === 0 && g.touch.offered ? 'READY UP' : `READY UP  (${p > 1 ? 'A BUTTON' : g.players === 1 ? 'ENTER' : ok})`, () => g.boatNav(p, 'ok'));
     const box = el('div', 'pbox'); box.append(pick, el('p', '', b.description || ''), bars, ready);
     d.replaceChildren(head, box); d.classList.toggle('is-ready', g.ready[p]);
   }
@@ -212,12 +245,20 @@ export class Menu {
     const g = this.game, box = el('div', 'dialog');
     const b = [btn('btn primary', 'RESUME', () => g.resume()), btn('btn', 'RESTART RACE', () => g.startRace())];
     if (g.players === 2) b.push(btn('btn', `SPLIT: ${g.split === 'rows' ? 'TOP / BOTTOM' : 'SIDE BY SIDE'}`, (e) => { g.toggleSplit(); e.currentTarget.textContent = `SPLIT: ${g.split === 'rows' ? 'TOP / BOTTOM' : 'SIDE BY SIDE'}`; }));
-    b.push(btn('btn', `SOUND: ${g.audio.muted ? 'OFF' : 'ON'}`, (e) => { e.currentTarget.textContent = `SOUND: ${g.audio.toggle() ? 'OFF' : 'ON'}`; }),
+    this.snd = btn('btn', '', () => g.toggleMute());
+    b.push(this._slider('MUSIC', 'music'), this._slider('EFFECTS', 'sfx'), this.snd,
       btn('btn', 'CHANGE TRACK', () => g.toTracks()), btn('btn', 'QUIT TO TITLE', () => g.toTitle()));
-    b.splice(-2, 0, ...[this._gfx('btn'), this._full('btn')].filter(Boolean));
+    this.tch = btn('btn', '', () => { g.touch.cycle(); g.audio.play('move'); this.touchChanged(); });
+    b.splice(-2, 0, ...[this._gfx('btn'), this._full('btn'), this.tch].filter(Boolean));
     if (g.draft) b.splice(1, 0, btn('btn', 'BACK TO EDITOR', () => g.toEditor()));
+    const half = Math.ceil(b.length / 2); box.style.setProperty('--half', half);     // two columns on short screens
     box.append(el('h1', '', 'PAUSED'), ...b);
-    this._screen('pause', box); this._grid(b.map((x) => [x]));
+    this._screen('pause', box); this._grid(b.map((x) => [x])); this.soundChanged(); this.touchChanged();
+    this.move = (a) => {
+      const row = this.rows[this.r]?.[0];
+      if (row?.nudge && (a === 'left' || a === 'right')) { row.nudge(a === 'left' ? -1 : 1); return true; }
+      return this._sideways(a, box, half, b.length);
+    };
   }
 
   results(race) {

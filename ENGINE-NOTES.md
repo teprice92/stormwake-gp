@@ -4,7 +4,7 @@ Covers `index.html`, `src/main.js` and `src/engine/`. No build step.
 
     python3 -m http.server 8000     # from the repo root, then open http://localhost:8000
 
-Needs WebGL2. Three.js 0.170 and its addons are vendored in `vendor/`. The only network request is the Barlow Condensed font from Google Fonts, which is optional (offline, the browser logs one failed request and uses a fallback face).
+Needs WebGL2. Three.js 0.170 and its addons are vendored in `vendor/`. Apart from its own files, the game only requests the Barlow Condensed font from Google Fonts, which is optional (offline, the browser logs one failed request and uses a fallback face).
 
 Quick start for testing: `?race=2&track=mango-bay&rules=arcade&split=columns`, or `?race=1&track=random&seed=42`.
 Add `&quality=high|medium|low|auto` to force a graphics tier without saving it. `?editor` opens the track editor.
@@ -35,6 +35,15 @@ Add `&quality=high|medium|low|auto` to force a graphics tier without saving it. 
 - High jumps: four rendering faults fixed. See High jumps below.
 - New files: `boatGeo.js`, `boatShapes.js`, `boatLivery.js`, all in the `sw.js` precache list.
 
+## New in v0.5
+
+- Music system, announcer lines, separate music and effects volume, and new synthesised effects. See Audio and Audio assets below.
+- Announcer extras: the game's name on the first start press, the finishing place, and remarks on boost, big air and wrong way.
+- No audio files are in the repository yet. Without them the game plays effects only, as before, with synth horns and fanfares where the announcer and the results sting would be.
+- New files: `audioAssets.js`, `music.js`, `sfx.js`, `engineSound.js`, all in the `sw.js` precache list.
+- Touch controls for player 1, a rotate hint for phones held upright, and menus sized for thumbs. See Touch below. New file: `touch.js`, in the precache list.
+- **Release step:** also bump `AUDIO_VERSION` in `sw.js` when a file in `assets/audio/` is replaced. Adding a file doesn't need it.
+
 ## Controls
 
 | | P1 | P2 | Gamepad |
@@ -47,6 +56,20 @@ Add `&quality=high|medium|low|auto` to force a graphics tier without saving it. 
 
 With one player, both keyboard sets drive the same boat. Esc, P or Start pauses, V swaps the 2P split, M mutes, G cycles graphics (AUTO, HIGH, MEDIUM, LOW).
 Gamepads go to the last players: one pad in a 2P race drives P2, two pads drive P1 and P2. The keyboard always works for P1 and P2. P3 and P4 need pads.
+
+### Touch
+
+`touch.js` owns the on-screen controls. `Input.read()` merges `touch.state` into player 1's input, next to the keyboard and pads, so the simulation doesn't know about it.
+
+- Steering is an analog slider: 62 px from centre to full lock at 844x390, with a small dead zone and a gentle curve near the centre. A press on the pad reads the thumb's position, a press elsewhere in the lower left brings the pad to the thumb. Past full lock the pad is dragged along, so reversing needs no travel back.
+- GAS, BRAKE and BOOST belong to whichever pedal is nearest the thumb, so it can roll between them. BOOST also holds the gas, so an empty meter doesn't stop the boat. The ring around BOOST is the meter.
+- Shown in a race when TOUCH CONTROLS (pause menu, stored in `stormwake.touch`) is ON, or is AUTO and all of these hold: the main pointer is a finger, or the last pointer used was one; and no gamepad assigned to player 1 is in use. Connecting or using such a pad hides them, disconnecting it or touching the screen mid-race brings them back. In 2P with one pad the pad is P2's, so P1 keeps the controls.
+- OFF on a touch device leaves the pause button, or there would be no way back to the setting.
+- While they are up, `.hud.touch` moves the map to the top left and speed and boost to the bottom centre. Sizes come from `--k`, set from player 1's viewport in `place()`, down to 0.58 in split views.
+- `viewport-fit=cover` is on, so the page runs under notches. `--sl --st --sr --sb` on `:root` are the safe-area insets, `placeRect()` in `hud.js` gives each viewport `--il --it --ir --ib` for the screen edges it touches. New full-width UI must use them.
+- The page never pans or zooms (`touch-action: none`). A new list that scrolls must be added to the `pan-y` rule at the top of `style.css`.
+- Phones held upright get a full-screen rotate hint, and a race pauses. GO LANDSCAPE enters fullscreen and locks the orientation where the browser can (Android). iOS can't.
+- Sound unlocks on `pointerup`, `touchend` and `click` as well as `pointerdown`: for a finger, browsers count the lift as the gesture, not the press.
 
 ### Track editor
 
@@ -118,6 +141,79 @@ Boost comes from pickups and nothing else. `Boat.collect()` is the only code tha
 - The hull rises on its foils with speed, 0.14 m at rest up to 0.72 m. Looks only: `BoatView` adds the lift and `Boat` never sees it.
 - Kit, flames and landing ring are drawn for the first few frames while hidden, so their shaders compile on the grid.
 
+## Audio
+
+- `audio.js` is the only part the game talks to. It owns the volumes, the announcer and the mixing. The bus layout is at the top of the class.
+- `music.js` decides what plays. Crossfades take 0.35 to 1.4 s, and the old music carries on until the new file is ready, so a slow download is never a gap.
+- `audioAssets.js` fetches and decodes. A missing file (404) is remembered until reload, a network failure is tried again next time. The four most recently used pieces of music stay decoded (about 20 MB per minute of stereo).
+- `sfx.js` holds the one-shot effects, `engineSound.js` the engine, water and rocket sound for each human player. Heavy boats rumble and light ones buzz. Revs run away when the propeller leaves the water.
+- Final lap: starts when the first human player begins it. If the final-lap file is exactly as long as the race file it takes over at the same moment in the music, otherwise it starts from its beginning. With no file, the race music speeds up by 6%.
+- Announcer: speaks for the first human player to reach the final lap or the flag, everyone after that gets the synth jingle. Music drops to 35% and effects to 60% under a line. The countdown is either all voice or all horn if the lines are still downloading at "3".
+- Title call: `voice-title` plays when a player count is chosen on the title screen, and carries on over the next menus. A race cuts it off. Once per page load, not on later returns to the title: it is an opening moment, and players come back through the title often. TRACK EDITOR doesn't count as a start press, because the editor is silent. If the file takes over 2.5 s to be ready the call is skipped, and the next start press from the title tries again.
+- Priority: the title, countdown, final lap and finish lines always speak, and cut off whatever is being said. The remarks (`voice-boost`, `voice-big-air`, `voice-wrong-way`) speak only when nobody else is, are dropped rather than queued, and stay out for 1.5 to 2 s after a main moment even when that was a synth sound. An interrupted line fades out in 40 ms before the next starts, so two never overlap.
+- Remark limits, shared by all players: boost and big air every 20 s at most, wrong way every 12 s, and 5 s between any two except the warning. They reset each race. Numbers are at the top of `audio.js`; what counts as big air (0.9 s) and wrong way (2 s) is at the top of `game.js`.
+- Pausing muffles the music. The editor is silent, because M is not available there. A hidden tab suspends all sound.
+- Volume: MUSIC and EFFECTS in the pause menu, 0 to 10, left and right to change. The announcer follows EFFECTS. M still mutes everything. Stored in `stormwake.volume` and `stormwake.muted`.
+- Browsers block sound until the first key, click or tap. A gamepad button only counts in some browsers, so a pad-only player may need one key press.
+
+## Audio assets
+
+Put files in `assets/audio/` (create it). Names must match exactly, in lower case. There is no list to update: the game looks for each name when it needs it. Every file is optional.
+
+Each file ships as base64 text, `<name>.mp3.b64.txt`. For local tests a plain `<name>.mp3` works too. If both exist, the text one wins.
+
+| Name | Plays | If missing |
+|---|---|---|
+| `menu` | title, track select, boat select, after the results sting | silence |
+| `race-mango-bay` | Mango Bay | `race-default`, then `menu` |
+| `race-blue-rift` | Blue Rift | same |
+| `race-ion-quay` | Ion Quay | same |
+| `race-squall-line` | Squall Line | same |
+| `race-copper-cut` | Copper Cut | same |
+| `race-tokyo-daybreak` | Tokyo Daybreak | same |
+| `race-default` | generated and editor tracks | `menu` |
+| `race-<track id>-final`, for example `race-mango-bay-final` | that track's final lap | its race music, 6% faster |
+| `race-default-final` | final lap when `race-default` is playing | same |
+| `results` | results screen, once, then `menu` | synth fanfare over `menu` |
+| `voice-title` | first start press on the title screen, once per page load | silence (the menu blip still plays) |
+| `voice-three`, `voice-two`, `voice-one` (or `voice-3`, `voice-2`, `voice-1`) | countdown, one second apart | synth horn |
+| `voice-go` | GO | synth horn chord |
+| `voice-final-lap` | first player starts the final lap | synth jingle |
+| `voice-finish-1` to `voice-finish-10` | first player crosses the line, by place among all boats | `voice-finish` |
+| `voice-finish` | same, for a place with no file of its own (11th, 12th) | synth fanfare |
+| `voice-boost` | a player's empty meter gets its first pickup, so the rockets come out | silence (the pickup chime still plays) |
+| `voice-big-air` | a player has been in the air for 0.9 s | silence |
+| `voice-wrong-way` | a player has faced the wrong way for 2 s | silence (the HUD still warns) |
+
+If you can't do them all, start with `menu`, `race-default` and the countdown, `voice-go`, `voice-final-lap` and `voice-finish`. That covers every screen.
+
+| | Music | `results` | `voice-*` |
+|---|---|---|---|
+| Format | MP3, 44.1 kHz stereo, 128 kbps constant | same | MP3, 44.1 kHz mono, 96 kbps |
+| Length | 75 to 120 s, loops | 4 to 10 s, plays once | 3, 2, 1: under 0.9 s. go: under 1.2 s. The others: under 2.5 s |
+| Loudness | -14 LUFS integrated, peaks under -1 dBTP | same | -16 LUFS, peaks under -1 dBTP |
+| Size as base64 | about 1.3 MB per minute | under 0.25 MB | under 50 KB |
+
+- **Loops:** cut from the first beat of a bar to the first beat of a later bar, with no fade in or out. The length is bars x 4 x 60 / BPM seconds in 4/4. Suno songs usually have an intro and an ending, so cut a loop from the middle. Padding that MP3 encoders add at the ends is skipped automatically.
+- **Keeping an intro:** leave the file uncut and add its loop points to `LOOPS` at the top of `music.js`, for example `'race-mango-bay': [8.0, 104.0]`. The intro plays once, then that section repeats.
+- **Final-lap variants:** best is the same music with more on top, cut to the same start and length as the race file. Lengths must match within 0.1 s for the swap to stay on the beat.
+- **Style:** instrumental. Vocals fight with the announcer. Engines fill the range below about 250 Hz, so let drums and leads carry the track.
+- **Voice lines:** no silence before the word, or the count lags behind the numbers on screen.
+- **Download:** a player gets `menu`, the voice lines, and the race and final-lap music of tracks they actually play. Nothing is precached, so a track's music works offline only after it has been played online once.
+
+Preparing files (ffmpeg):
+
+    # measure: prints integrated loudness (I) and true peak
+    ffmpeg -hide_banner -i in.wav -af ebur128=peak=true -f null -
+    # music: cut the loop and set the level (here 2 dB down)
+    ffmpeg -ss 8.0 -to 104.0 -i in.wav -af volume=-2dB -ar 44100 -ac 2 -b:a 128k race-mango-bay.mp3
+    # voice: trim silence at both ends
+    ffmpeg -i in.wav -af "silenceremove=1:0:-45dB,areverse,silenceremove=1:0:-45dB,areverse" -ar 44100 -ac 1 -b:a 96k voice-go.mp3
+    # to text
+    base64 -w 0 race-mango-bay.mp3 > assets/audio/race-mango-bay.mp3.b64.txt
+
+A file that can't be decoded logs a warning and counts as missing. `STORMWAKE.audio.music.now` in the console names what is playing. Missing files show up in the console as 404s, which is expected.
+
 ## Boat models
 
 - `boatGeo.js`: the toolkit. `skin()` lofts a surface over cross-sections, smooth both ways, creased only where told (chines, sheer). `foil()` makes wings, fins and struts, `lathe()` nacelles and nozzles.
@@ -156,7 +252,7 @@ Presentation:
 - `water.js`, `sky.js`, `particles.js`, `boatModel.js` (with `boatGeo.js`, `boatShapes.js`, `boatLivery.js`), `pickupView.js`, `boatView.js` (wake, hull foam, landing ring, contact shadow, spray), `glsl.js`.
 - `post.js`: graphics tiers and bloom.
 - `editor.js` (editor screen), `customTracks.js` (themes, checks beyond the schema, storage, JSON import and export).
-- `view.js` (split layouts, chase camera), `hud.js`, `menu.js`, `input.js`, `audio.js` (synthesised), `game.js` (screens, race lifecycle, render loop).
+- `view.js` (split layouts, chase camera), `hud.js`, `menu.js`, `input.js`, `touch.js`, `audio.js` (with `audioAssets.js`, `music.js`, `sfx.js`, `engineSound.js`), `game.js` (screens, race lifecycle, render loop).
 
 Content loads only through `content.js`. It drops entries that fail `schema.js`, with a console warning, and falls back to `stubs.js` for any list that is missing. Delete `stubs.js` and its import once content is permanent.
 
@@ -183,10 +279,26 @@ Lap count comes from the ruleset. `track.lapsDefault` is only used if a ruleset 
 
 ### Custom track storage
 
-`localStorage` keys: `stormwake.tracks` (saved list), `stormwake.draft` (last valid editor state), `stormwake.quality`. If storage is blocked, saves last until the tab closes and the editor says so.
+`localStorage` keys: `stormwake.tracks` (saved list), `stormwake.draft` (last valid editor state), `stormwake.quality`, `stormwake.volume`, `stormwake.muted`, `stormwake.touch`. If storage is blocked, saves last until the tab closes and the editor says so.
 Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery field, so `resolveTheme` reads the biome from the id.
 
 ## Checked
+
+Touch controls, in headless Chromium with touch emulation and software GL, no page errors. Input came from simulated touch events, not real fingers:
+- Gas, brake to reverse, half and full steering both ways, steering with gas and boost at once, three fingers, look back, respawn, pause with the gas held.
+- AUTO, ON and OFF, saved. A simulated pad connecting, driving and disconnecting, in 1P and 2P. Desktop with a mouse: hidden by default.
+- By taps alone: title (with the announcer's title call), track, rules, boats, race, pause, results, and in the editor adding, deleting, saving and racing.
+- No control overlaps the HUD or is under 44 px at 844x390 with and without a notch, 640x360, 2P both ways and 4P.
+
+v0.5, in headless Chromium with software GL, no page errors:
+- The whole game with test tones as base64 MP3s, one pitch per file, identified by analysing the output: menu, race, final lap, results sting, back to menu, all six voice lines, ducking and its release. A loop seam showed no dip in level.
+- The same run with no audio files: horn countdown, engines and podium fanfare all sound, music stays silent.
+- Fallbacks: a missing file, an HTML page in place of a file, corrupt base64, a plain `.mp3`, a generated track, a voice line and race music still downloading at the countdown.
+- Volume by keyboard, mouse and a simulated pad press, saved settings, mute, pause, and quick switching between screens.
+- Service worker 0.5.0 under `/stormwake-gp/`: installs, plays music offline, and a new release keeps the downloaded music.
+- Title call and remarks, with the real voice files (a stand-in clip for `voice-wrong-way`): title by key and by mouse, on into the next menu, no repeat, missing file. Spoken countdown, remark limits, main lines cutting in, finish by place, and no two lines overlapping by their scheduled start and stop times.
+- Cost of sound for four boosting boats: about 2.4% of one core, against 2.0% in v0.4. Effect levels were measured, not judged by ear.
+- `tests/content.test.mjs`.
 
 v0.4, in Node and headless Chromium with software GL, no page errors:
 - All 10 boats, stock and in rocket form. 1P in all three meter states, and a 4P split.
@@ -219,13 +331,16 @@ v0.1:
 
 ## Not done, or not checked
 
+- v0.5 has not been heard by anyone. The character of the new effects, the balance of music, engines and announcer, and how tiring the engine gets over a long race need real speakers. Levels are in `LEVEL` (`sfx.js`) and `MUSIC`, `SFX`, `VOICE` (`audio.js`).
+- Sound on iPhone and Safari, and starting sound with only a gamepad, are untested.
 - v0.4 has not been run on a real GPU. Look first at a high jump on the track where the glitch was seen, 4P frame rate on HIGH with every boat in rocket form, paint and bloom brightness, and how readable the rocket form is in split-screen.
 - Not tested here with physical gamepads or a person driving. Frame rate, handling feel, AI difficulty and audio mix all need a playtest. Resolution drops automatically if a race runs slow.
 - Some keyboards block certain key combinations when two people share them. A pad for P2 avoids it.
 - Bloom strength, the tier settings and the AUTO thresholds were tuned on software rendering. They need a look on real hardware, 4P HIGH first.
-- The editor was not tested with touch, and it needs a mouse or keyboard: a gamepad can only back out of it.
+- Touch controls have not been on a real phone. Check thumb reach and steering feel, notch and home-bar clearance, frame rate, iPhone sound on the first tap, iOS edge swipes, and Android fullscreen with GO LANDSCAPE.
+- The editor works by tap, with buttons for zoom (no pinch) and little room on a phone. A gamepad can only back out of it.
 - `vendor/addons/postprocessing/OutputPass.js` can't be imported because its `OutputShader.js` was never vendored. Nothing uses it.
 - Pickup spacing and amounts, and how strong the transformation looks, need a playtest on a real GPU.
 - The editor draws `boost` props but has no tool to place them.
-- No touch controls, music, online play or saved records.
+- No online play or saved records.
 - Tuning lives in the `Boat` constructor (speed, grip, turn), the ramp launch line in `Boat.step`, and `Race.step` (rubber band).

@@ -1,0 +1,183 @@
+// One-shot effects, all synthesised. The complex ones are baked into short buffers once, so playing them is cheap.
+
+/** Build a buffer by filling each channel with fn(samples, sampleRate), then scale the peak to 0.9. */
+export function bake(c, seconds, fn, channels = 1) {
+  const buf = c.createBuffer(channels, Math.max(1, Math.round(c.sampleRate * seconds)), c.sampleRate);
+  for (let ch = 0; ch < channels; ch++) {
+    const d = buf.getChannelData(ch); fn(d, c.sampleRate);
+    let m = 1e-6; for (const v of d) m = Math.max(m, Math.abs(v));
+    for (let i = 0; i < d.length; i++) d[i] *= 0.9 / m;
+  }
+  return buf;
+}
+/** Add a decaying sine to `d` from sample `at`, wrapping at the end if asked. A two-term recurrence, far cheaper than sin and exp. */
+export function ring(d, sr, at, len, f, decay, amp, wrap = false) {
+  const r = Math.exp(-decay / sr), w = (2 * Math.PI * f) / sr, k = 2 * r * Math.cos(w), rr = r * r, n = d.length;
+  let y1 = 0, y0 = amp * r * Math.sin(w);
+  for (let i = 1; i < len; i++) {
+    const j = at + i; if (j >= n && !wrap) return;
+    d[j % n] += y0; const y = k * y0 - rr * y1; y1 = y0; y0 = y;
+  }
+}
+const rnd = () => Math.random() * 2 - 1;
+export const whiteNoise = (c) => bake(c, 2, (d) => { for (let i = 0; i < d.length; i++) d[i] = rnd(); });
+
+/** Water thrown up and falling back: a hiss that breaks into separate drops. */
+function splashBuffer(c) {
+  return bake(c, 1.3, (d, sr) => {
+    let lp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr;
+      lp += (rnd() - lp) * (0.75 - 0.45 * Math.min(1, t));
+      d[i] = lp * (Math.exp(-t * 9) + 0.42 * Math.exp(-(((t - 0.3) / 0.2) ** 2)) + 0.12 * Math.exp(-t * 2.5));
+    }
+    for (let k = 0; k < 46; k++) {
+      const at = Math.floor((0.12 + 1.05 * Math.random() ** 1.4) * sr), f = 700 + 2300 * Math.random(), len = Math.floor(sr * (0.008 + 0.02 * Math.random()));
+      const amp = 0.22 * Math.random() * (1.2 - at / d.length);
+      for (let i = 0, ph = 0; i < len && at + i < d.length; i++) { ph += (2 * Math.PI * f * (1 + 0.7 * i / len)) / sr; d[at + i] += Math.sin(ph) * amp * Math.sin((Math.PI * i) / len); }
+    }
+    for (let i = 1, n = sr * 0.08; i <= n; i++) d[d.length - i] *= i / n;
+  }, 2);
+}
+
+/** Hull on something hard: a crack, a few inharmonic rings, bits rattling. */
+function crashBuffer(c) {
+  const rings = [[196, 11, 0.8], [313, 14, 0.6], [487, 17, 0.5], [741, 22, 0.35], [1187, 30, 0.25], [1930, 40, 0.15]];
+  return bake(c, 0.6, (d, sr) => {
+    let grit = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr;
+      if (i % 9 === 0) grit = rnd();                                                // coarse steps sound like splintering
+      d[i] = (0.9 * grit + 0.5 * rnd()) * Math.exp(-t * 38);
+    }
+    for (const [f, k, a] of rings) ring(d, sr, 0, d.length, f, k, a);
+    for (let i = 0; i < d.length; i++) d[i] = Math.tanh(d[i] * 1.6);
+    for (let k = 0; k < 9; k++) {
+      const at = Math.floor((0.07 + 0.4 * Math.random()) * sr), amp = 0.35 * Math.random();
+      for (let i = 0; i < sr * 0.012 && at + i < d.length; i++) d[at + i] += rnd() * amp * Math.exp(-i / (sr * 0.003));
+    }
+    for (let i = 1, n = sr * 0.05; i <= n; i++) d[d.length - i] *= i / n;
+  });
+}
+
+const GAP = { hit: 0.07, land: 0.06, move: 0.03 };      // scraping a wall reports a hit on every physics step
+
+// Measured against an engine at full throttle, so the cues that matter stay above it.
+const LEVEL = { count: 3.8, go: 1.9, land: 0.72, pickup: 1.3, deploy: 2, stow: 1.8, boostStart: 1.7, checkpoint: 1.8, launch: 1.8, lap: 1.8, finish: 1.4 };
+
+export class Sfx {
+  constructor(ctx, out) {
+    this.c = ctx; this.out = out; this.last = {}; this.level = 1;
+    this.noise = whiteNoise(ctx); this.splash = splashBuffer(ctx); this.crash = crashBuffer(ctx);
+  }
+
+  _env(gain, dur, delay, attack) {
+    const g = this.c.createGain(), t = this.c.currentTime + delay;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain * this.level, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.connect(this.out);
+    return [g, t];
+  }
+  _filter(type, from, to, q, t, dur) {
+    const f = this.c.createBiquadFilter(); f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    return f;
+  }
+  /** An oscillator sliding from `f` to `to`. `cut` adds a lowpass. */
+  _tone(f, to, dur, gain, { type = 'sine', delay = 0, attack = 0.004, cut = 0, cutTo = cut } = {}) {
+    const [g, t] = this._env(gain, dur, delay, attack), o = this.c.createOscillator();
+    o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    if (cut) { const lp = this._filter('lowpass', cut, cutTo, 1, t, dur); o.connect(lp); lp.connect(g); } else o.connect(g);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  /** Filtered noise sweeping from `f` to `to`. */
+  _air(type, f, to, dur, gain, { q = 0.8, delay = 0, attack = 0.005 } = {}) {
+    const [g, t] = this._env(gain, dur, delay, attack), n = this.c.createBufferSource(), flt = this._filter(type, f, to, q, t, dur);
+    n.buffer = this.noise; n.loop = true; n.connect(flt); flt.connect(g); n.start(t, Math.random()); n.stop(t + dur + 0.02);
+  }
+  /** Struck glass: one sine bending another, brightest at the start. */
+  _bell(f, dur, gain, { delay = 0, ratio = 3.01, bright = 2 } = {}) {
+    const [g, t] = this._env(gain, dur, delay, 0.003), o = this.c.createOscillator(), m = this.c.createOscillator(), depth = this.c.createGain();
+    o.frequency.value = f; m.frequency.value = f * ratio;
+    depth.gain.setValueAtTime(f * bright, t); depth.gain.exponentialRampToValueAtTime(f * 0.02, t + dur * 0.6);
+    m.connect(depth); depth.connect(o.frequency); o.connect(g);
+    o.start(t); m.start(t); o.stop(t + dur + 0.02); m.stop(t + dur + 0.02);
+  }
+  /** Two saws a hair apart behind an opening filter: air horns and brass. */
+  _brass(f, dur, gain, delay = 0, cut = 2600) {
+    for (const d of [0.996, 1.004]) this._tone(f * d, f * d, dur, gain, { type: 'sawtooth', delay, attack: 0.025, cut, cutTo: cut * 0.45 });
+  }
+  _sample(buffer, rate, gain, cut) {
+    const c = this.c, s = c.createBufferSource(), g = c.createGain(), lp = c.createBiquadFilter();
+    s.buffer = buffer; s.playbackRate.value = rate; g.gain.value = gain * this.level; lp.frequency.value = cut;
+    s.connect(lp); lp.connect(g); g.connect(this.out); s.start();
+  }
+
+  /** `p` is how hard, 0 to 1. */
+  play(name, p = 1) {
+    const now = this.c.currentTime;
+    if (now - (this.last[name] ?? -1) < (GAP[name] || 0)) return;
+    this.last[name] = now; this.level = LEVEL[name] ?? 1;
+    const vary = 0.92 + 0.16 * Math.random();
+    switch (name) {
+      // Menus: drops of water.
+      case 'move': return this._tone(620, 980, 0.055, 0.1);
+      case 'ok': this._tone(520, 800, 0.07, 0.14); return this._bell(1175, 0.22, 0.08, { delay: 0.05, bright: 1 });
+      case 'back': return this._tone(640, 300, 0.12, 0.14);
+
+      // Start lights: a harbour horn, then the full chord.
+      case 'count': this._brass(220, 0.34, 0.1, 0, 2400); return this._tone(110, 104, 0.3, 0.22);
+      case 'go': [440, 554, 659].forEach((f) => this._brass(f, 0.95, 0.055, 0, 3800)); this._tone(160, 45, 0.5, 0.4); return this._air('highpass', 2500, 6000, 0.5, 0.08);
+
+      case 'land':
+        this._sample(this.splash, vary * (1.3 - 0.45 * p), 0.2 + 0.6 * p, 2600 + 7000 * p);
+        this._tone((170 - 40 * p) * vary, 42, 0.13 + 0.2 * p, 0.25 + 0.5 * p);                      // the hull taking it
+        return this._air('bandpass', 1500, 500, 0.07, 0.2 + 0.3 * p, { q: 0.7 });
+      case 'hit':
+        this._sample(this.crash, vary * (1.4 - 0.55 * p), 0.16 + 0.6 * p, 1800 + 8000 * p);
+        return this._tone(130 * vary, 38, 0.16 + 0.14 * p, 0.15 + 0.5 * p);
+
+      // Sucked in, then three rising chimes.
+      case 'pickup':
+        this._air('bandpass', 700, 5200, 0.16, 0.22, { q: 2.5, attack: 0.1 });
+        this._tone(90, 180, 0.16, 0.25);
+        return [784, 1175, 1568].forEach((f, i) => this._bell(f, 0.28 + 0.1 * i, 0.13, { delay: 0.06 + 0.055 * i }));
+
+      // Rocket form unfolding: servo, latch, pilot flames.
+      case 'deploy':
+        this._tone(140, 390, 0.3, 0.09, { type: 'sawtooth', delay: 0.1, attack: 0.05, cut: 900, cutTo: 2400 });
+        this._bell(233, 0.16, 0.16, { delay: 0.38, ratio: 2.76, bright: 4 });
+        return this._air('lowpass', 300, 1500, 0.4, 0.22, { delay: 0.42, attack: 0.06 });
+      case 'stow':
+        this._air('lowpass', 1600, 180, 0.3, 0.16);
+        this._tone(360, 120, 0.28, 0.06, { type: 'sawtooth', delay: 0.06, attack: 0.04, cut: 1800, cutTo: 500 });
+        return this._bell(196, 0.12, 0.1, { delay: 0.34, ratio: 2.76, bright: 4 });
+
+      // Ignition: a punch, fuel catching, then the climb. EngineVoice carries the burn itself.
+      case 'boostStart':
+        this._tone(150, 34, 0.55, 0.6);
+        this._air('lowpass', 500, 6500, 0.4, 0.4, { q: 2, attack: 0.05 });
+        this._tone(180, 1250, 0.6, 0.07, { type: 'sawtooth', attack: 0.12, cut: 900, cutTo: 5000 });
+        for (let i = 0; i < 4; i++) this._air('bandpass', 2600, 1400, 0.03, 0.3, { delay: 0.05 + 0.06 * i + 0.04 * Math.random(), q: 1.5, attack: 0.002 });
+        return;
+
+      // Through the gate: a rush of air and two notes.
+      case 'checkpoint':
+        this._air('bandpass', 900, 2600, 0.3, 0.12, { q: 1.2, attack: 0.1 });
+        this._bell(880, 0.3, 0.13, { ratio: 2, bright: 1.4 }); return this._bell(1319, 0.5, 0.13, { delay: 0.09, ratio: 2, bright: 1.4 });
+      case 'launch':
+        this._air('lowpass', 400, 4200, 0.5, 0.35, { q: 1.5, attack: 0.08 });
+        this._tone(75, 210, 0.5, 0.16, { type: 'sawtooth', attack: 0.05, cut: 700, cutTo: 2600 });
+        return this._bell(1175, 0.35, 0.1, { delay: 0.12 });
+      case 'lap': return [587, 880, 1175].forEach((f, i) => { this._bell(f, 0.4, 0.13, { delay: i * 0.09, ratio: 2, bright: 1.6 }); this._brass(f / 2, 0.18, 0.035, i * 0.09); });
+      case 'finish':
+        [[392, 0, 0.16], [523, 0.14, 0.16], [659, 0.28, 0.16], [784, 0.42, 0.8]].forEach(([f, at, len]) => this._brass(f, len, 0.075, at, 3600));
+        this._brass(523, 0.8, 0.045, 0.42); this._bell(1568, 0.9, 0.08, { delay: 0.42 });
+        return this._air('highpass', 3000, 7000, 0.9, 0.07, { delay: 0.42 });
+      // Results screen, when there is no sting file.
+      case 'podium':
+        [[[262, 392, 523], 0, 0.3], [[262, 392, 523], 0.36, 0.14], [[294, 440, 587], 0.54, 0.3], [[330, 494, 659, 988], 0.9, 1.5]]
+          .forEach(([chord, at, len]) => { chord.forEach((f) => this._brass(f, len, 0.045, at, 3200)); this._tone(chord[0] / 2, chord[0] / 4, 0.3, 0.3, { delay: at }); });
+        return this._air('highpass', 4000, 8000, 1.4, 0.07, { delay: 0.9 });
+    }
+  }
+}

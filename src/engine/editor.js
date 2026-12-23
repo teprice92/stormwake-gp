@@ -242,7 +242,8 @@ export class Editor {
     ui.checks.replaceChildren(...check.errors.slice(0, 6).map((e) => item('bad', this._plain(e))), ...check.warnings.map((w) => item('warn', w)), ...(check.errors.length || check.warnings.length ? [] : [item('good', 'Ready to race')]));
     ui.race.classList.toggle('off', !!check.errors.length); ui.save.classList.toggle('off', !!check.errors.length);
     ui.save.textContent = this.saved ? 'SAVED' : 'SAVE';
-    ui.hint.textContent = this.tool === 'point' ? 'Click water to add a point. Drag points to shape the course. Right-click deletes.' : `Click the course to place a ${this.tool}. Drag to move it. Right-click deletes.`;
+    const [tap, del] = this.game.touch.likely ? ['Tap', 'To delete, select it and use the side panel.'] : ['Click', 'Right-click deletes.'];
+    ui.hint.textContent = this.tool === 'point' ? `${tap} water to add a point. Drag points to shape the course. ${del}` : `${tap} the course to place a ${this.tool}. Drag to move it. ${del}`;
   }
 
   toast(text) { const t = this.ui.toast; t.textContent = text; t.classList.add('in'); clearTimeout(this.toastTimer); this.toastTimer = setTimeout(() => t.classList.remove('in'), 3600); }

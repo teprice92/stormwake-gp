@@ -16,6 +16,7 @@ Hydro Thunder Hurricane formula. No install, no build step.
 - Seeded procedural track generator (in-game "random track"), deterministic per seed
 - 6 tracks, 10 boats, 5 rulesets, plus an in-game track editor
 - **Fullscreen (F) and installable PWA** — works offline once loaded
+- **Touch controls** — race on a phone or tablet in landscape, no gamepad needed
 
 ## Controls
 | | P1 | P2 | Gamepad |
@@ -24,6 +25,16 @@ Hydro Thunder Hurricane formula. No install, no build step.
 | Steer | A D | ← → | Left stick |
 | Boost | Shift / Space | Enter | X / RB |
 | Respawn | R | Backspace | View |
+
+**Touch (P1)** — hold the phone sideways. They appear on phones and tablets and hide while a gamepad drives P1.
+
+| Thumb | Control |
+|---|---|
+| Left | Slide to steer, further is sharper. Starts wherever you press in the lower left |
+| Right | GAS, BRAKE (hold to reverse), BOOST. BOOST also holds the gas; roll between them without lifting |
+| Top buttons | LOOK (hold to look back), pause, RESET (respawn) |
+
+Pause menu → TOUCH CONTROLS: AUTO / ON / OFF, remembered on the device.
 
 Esc/P pause · V swap split layout · M mute. Rocket start: throttle just before GO.
 

@@ -8,6 +8,7 @@ import { ChaseCamera, layout, columns, orbit } from './view.js';
 import { Hud } from './hud.js';
 import { Menu } from './menu.js';
 import { Input } from './input.js';
+import { Touch } from './touch.js';
 import { Audio } from './audio.js';
 import { waveSample } from './waves.js';
 import { damp, clamp } from './util.js';
@@ -18,6 +19,8 @@ import { Fullscreen } from './fullscreen.js';
 import { install } from './pwa.js';
 
 const STEP = 1 / 120;
+const BIG_AIR = 0.9;        // seconds. Waves give under 0.8, ramps 1.5 to 2, so this is called in mid-flight
+const WRONG_WAY = 2;        // seconds before the announcer steps in; the HUD warns sooner
 export const QUALITY = ['auto', ...TIER_ORDER];
 
 /** Owns the renderer, the current screen and the current race. */
@@ -45,6 +48,7 @@ export class Game {
     this.fullscreen = new Fullscreen(app, (on, asked) => this._fullscreenChanged(on, asked));
     this.install = install; install.onChange = () => this.menu.installChanged();
     this.input = new Input((a, src, rep) => this.onNav(a, src, rep));
+    this.touch = this.input.touch = new Touch(app.querySelector('#touch'), app.querySelector('#rotate'), this);
     this.editor = new Editor(app.querySelector('#editor'), this);
     this.menuCam = new THREE.PerspectiveCamera(45, 1, 0.3, 4000);
     this.views = []; this.showViews = []; this.huds = []; this.boatViews = []; this.cams = [];
@@ -83,12 +87,14 @@ export class Game {
     this.trackIndex = clamp(this.trackIndex, 0, list.length - 1);
     return list[this.trackIndex].def;
   }
+  /** Shipped tracks have their own music. Generated and editor tracks share the default. */
+  get musicId() { const { id } = this.trackDef; return this.content.tracks.some((t) => t.id === id) ? id : null; }
   get rules() { return this.content.rules[this.rulesIndex]; }
 
   // ---- screens ----
   toEditor(def = null) {
     clearTimeout(this.swap); clearTimeout(this.go);
-    this.state = 'editor'; this.audio.engines([]);
+    this.state = 'editor'; this.audio.editorScene();
     this._clearRace(); this.draft = null; this.menu.hide(); this.input.muted = true;
     this.editor.open(def);
   }
@@ -106,9 +112,9 @@ export class Game {
     this.draft = def; this.startRace();
   }
 
-  toTitle() { this.draft = null; this.state = 'title'; this._attract(); this.menu.title(); }
-  choosePlayers(n) { this.players = n; this.toTracks(); }
-  toTracks() { this.draft = null; this.state = 'tracks'; this._attract(); this.menu.tracks(); }
+  toTitle() { this.draft = null; this.state = 'title'; this.audio.menuScene(); this._attract(); this.menu.title(); }
+  choosePlayers(n) { this.players = n; this.toTracks(); this.audio.title(); }
+  toTracks() { this.draft = null; this.state = 'tracks'; this.audio.menuScene(); this._attract(); this.menu.tracks(); }
   pickTrack(i) {
     if (i === this.trackIndex) return;
     this.trackIndex = i;
@@ -126,6 +132,7 @@ export class Game {
   toBoats() {
     clearTimeout(this.swap);
     this.state = 'boats'; this.ready.fill(false);
+    this.audio.menuScene(); this.audio.prepareRace(this.musicId);
     this._clearRace(); this._world();
     // Show boats on calm-ish open water, far enough apart to stay out of each other's shot.
     this.show = Array.from({ length: this.players }, (_, p) => {
@@ -160,10 +167,11 @@ export class Game {
 
   onNav(a, src, repeat) {
     const s = this.state;
+    if (src.pad !== undefined) this.audio.unlock();         // where the browser lets a pad press start sound
     if (s === 'editor') { if (a === 'back') this.leaveEditor(); return; }   // gamepad only; the editor has its own keys
     if (a === 'fullscreen') { this.toggleFullscreen(); return; }
     if (a === 'graphics') { this.cycleQuality(); return; }
-    if (a === 'mute') { this.audio.toggle(); return; }
+    if (a === 'mute') { this.toggleMute(); return; }
     if (a === 'blur') { if (s === 'race' && !document.hasFocus()) this.pause(); return; }
     if (s === 'race') {
       if (a === 'esc' || a === 'pause') this.pause();
@@ -228,16 +236,22 @@ export class Game {
     this.cams = humans.map(() => new ChaseCamera());
     this.huds = this.race.humans.map((e) => new Hud(this.hudRoot, e, this.race, humans.length === 1));
     this._layout();
-    this.count = ''; this.doneAt = null; this.slow = 0;
-    this.state = 'race';
+    this.count = ''; this.doneAt = null; this.slow = 0; this.lastLapCalled = this.finishCalled = this.armed = false;
+    this.state = 'race'; this.audio.raceScene(this.musicId);
   }
   toggleSplit() { this.split = this.split === 'rows' ? 'columns' : 'rows'; this._layout(); }
   _layout() {
     this.rects = layout(this.players, this.split);
     this.huds.forEach((h, i) => h.place(this.rects[i]));
+    this.touch.place(this.rects[0], this.w, this.h);
   }
-  pause() { if (this.state !== 'race') return; this.state = 'pause'; this.audio.engines([]); this.audio.play('back'); this.menu.pause(); }
-  resume() { if (this.state !== 'pause') return; this.state = 'race'; this.input.down.clear(); this.menu.hide(); }
+  pause() { if (this.state !== 'race') return; this.state = 'pause'; this.audio.pause(true); this.audio.play('back'); this.menu.pause(); }
+  resume() { if (this.state !== 'pause') return; this.state = 'race'; this.audio.pause(false); this.input.down.clear(); this.menu.hide(); }
+
+  toggleMute() {
+    const off = this.audio.toggle();
+    this.menu.soundChanged(); this.huds.forEach((h) => h.pop(off ? 'SOUND OFF' : 'SOUND ON'));
+  }
 
   // ---- fullscreen ----
   async toggleFullscreen() {
@@ -246,6 +260,7 @@ export class Game {
   }
   _fullscreenChanged(on, asked) {
     this.resized = true; this.menu.fullscreenChanged();
+    if (on) this.touch.lockLandscape();
     // The browser keeps the Esc that leaves fullscreen to itself. Whoever pressed it mid-race wanted to stop.
     if (!on && !asked) this.pause();
   }
@@ -254,6 +269,7 @@ export class Game {
   frame(dt) {
     this.time += dt;
     if (this.resized) this._size();
+    this.touch.update();                           // may pause
     const s = this.state;
     if (s === 'editor') return;                    // it covers the whole window
     if (s === 'boats') this._boatsFrame(dt);
@@ -276,10 +292,11 @@ export class Game {
     if (this.state !== 'race' && this.state !== 'results') { this.audio.engines([]); return; }
     this.audio.engines(this.state === 'race' ? race.humans.map((e) => e.boat) : []);
     const c = race.clock < -3 ? '' : race.clock < 0 ? String(Math.ceil(-race.clock)) : 'GO';
-    if (c !== this.count) { this.count = c; if (c) this.audio.play(c === 'GO' ? 'go' : 'count'); }
+    if (c !== this.count) { this.count = c; if (c) this.audio.countdown(c); }
+    if (this.state === 'race') this._remarks(race);
     if (this.state === 'race' && race.humansDone) {
       this.doneAt ??= race.time;
-      if (race.time - this.doneAt > 3.2) { this.state = 'results'; this.resultsAt = this.time; this.menu.results(race); }
+      if (race.time - this.doneAt > 3.2) { this.state = 'results'; this.resultsAt = this.time; this.menu.results(race); this.audio.resultsScene(); }
     }
     if (this.state === 'results' && Math.floor(this.time) !== this.tick) { this.tick = Math.floor(this.time); this.menu.refresh?.(); }
   }
@@ -293,13 +310,30 @@ export class Game {
       if (!human) continue;
       this.huds[e.player]?.event(ev);
       if (this.state !== 'race') continue;
-      this.audio.play(ev.type, ev.power);
+      this._sound(ev);
       if (ev.type === 'land' || ev.type === 'hit') { this.cams[e.player]?.bump(ev.power * (ev.type === 'hit' ? 1 : 0.8)); this.input.rumble(e.player, this.players, ev.power); }
       if (ev.type === 'pickup') this.input.rumble(e.player, this.players, 0.25);
       if (ev.type === 'boostStart') this.cams[e.player]?.bump(0.35);
       if (ev.type === 'respawn' && this.cams[e.player]) this.cams[e.player].ready = false;
     }
     e.boat.events.length = 0;
+  }
+
+  /** After the events, so a final lap or finish in the same frame goes first. The audio side does the throttling. */
+  _remarks(race) {
+    const racing = race.clock > 0 ? race.humans.filter((e) => e.finishTime === null) : [];
+    if (racing.some((e) => e.wrongWay > WRONG_WAY)) this.audio.remark('wrong-way');
+    if (racing.some((e) => e.boat.airTime > BIG_AIR)) this.audio.remark('big-air');
+    if (this.armed) this.audio.remark('boost');
+    this.armed = false;
+  }
+
+  /** The announcer speaks for the first player to get there. The rest get their own jingle. */
+  _sound(ev) {
+    if (ev.type === 'lap' && ev.last && !this.lastLapCalled) { this.lastLapCalled = true; this.audio.finalLap(); }
+    else if (ev.type === 'finish' && !this.finishCalled) { this.finishCalled = true; this.audio.finish(ev.rank); }
+    else this.audio.play(ev.type, ev.power);
+    if (ev.type === 'pickup' && ev.fresh) this.armed = true;
   }
 
   _attractView(dt) {
@@ -375,6 +409,7 @@ export class Game {
     this.w = this.app.clientWidth || innerWidth; this.h = this.app.clientHeight || innerHeight;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75) * this.pixelScale);
     this.renderer.setSize(this.w, this.h);
+    if (this.rects) this.touch.place(this.rects[0], this.w, this.h);
   }
 
   // ---- graphics quality ----

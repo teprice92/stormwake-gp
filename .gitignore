@@ -1,2 +1,5 @@
 .claude/
 *.log
+
+# Audio ships as base64 text; local MP3s are build inputs
+assets/audio/*.mp3

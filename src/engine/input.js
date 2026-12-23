@@ -12,12 +12,13 @@ const MENU = {
 const GAME_KEYS = new Set([...Object.values(KEYS).flatMap((k) => Object.values(k).flat()), 'Tab']);
 const dz = (v) => (Math.abs(v) < 0.14 ? 0 : (v - Math.sign(v) * 0.14) / 0.86);
 
-/** Keyboard plus standard-mapping gamepads, for driving and for menus. */
+/** Keyboard, standard-mapping gamepads and the on-screen controls (touch.js), for driving and for menus. */
 export class Input {
   constructor(onNav) {
     this.down = new Set(); this.muted = false;
     this.onNav = onNav;             // (action, source) where source is {kb: 0|1|-1} or {pad: i}
     this.padState = new Map();
+    this.touch = null;              // on-screen controls for player 1, set by the game
     addEventListener('keydown', (e) => {
       if (this.muted || e.target.closest?.('input, textarea, select')) return;   // someone is typing
       if (e.metaKey || e.altKey || (e.ctrlKey && e.code !== 'ControlRight' && !e.code.startsWith('Arrow'))) return;
@@ -35,9 +36,15 @@ export class Input {
   /** Pads go to the last players, so the keyboard is always there for the first ones. */
   padPlayer(j, players, pads = this.pads().length) { return Math.max(0, players - pads) + j; }
 
+  /** The pad driving `player`, if any, and whether it is being used right now. */
+  playerPad(player, players) {
+    const all = this.pads(), pad = all.find((p, j) => this.padPlayer(j, players, all.length) === player);
+    return pad && { pad, active: pad.buttons.some((b) => b.pressed || b.value > 0.5) || pad.axes.slice(0, 2).some((v) => Math.abs(v) > 0.5) };
+  }
+
   label(player, players) {
     const n = this.pads().length, j = player - Math.max(0, players - n);
-    const kb = players === 1 ? 'WASD / ARROWS + SHIFT' : player === 0 ? 'WASD + SHIFT' : player === 1 ? 'ARROWS + ENTER' : null;
+    const kb = player === 0 && this.touch?.offered ? 'TOUCH' : players === 1 ? 'WASD / ARROWS + SHIFT' : player === 0 ? 'WASD + SHIFT' : player === 1 ? 'ARROWS + ENTER' : null;
     if (j >= 0 && j < n) return kb ? `GAMEPAD or ${kb}` : 'GAMEPAD';
     return kb || 'CONNECT A GAMEPAD';
   }
@@ -51,6 +58,11 @@ export class Input {
       if (on(k.down)) o.brake = 1;
       o.steer += (on(k.right) ? 1 : 0) - (on(k.left) ? 1 : 0);
       o.boost ||= on(k.boost); o.reset ||= on(k.reset); o.back ||= on(k.back);
+    }
+    if (player === 0 && this.touch) {              // all zero while the controls are hidden
+      const t = this.touch.state;
+      o.throttle = Math.max(o.throttle, t.throttle); o.brake = Math.max(o.brake, t.brake); o.steer += t.steer;
+      o.boost ||= t.boost; o.reset ||= t.reset; o.back ||= t.back;
     }
     this.pads().forEach((p, j, all) => {
       if (this.padPlayer(j, players, all.length) !== player) return;

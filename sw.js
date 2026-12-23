@@ -1,7 +1,10 @@
 // Stormwake GP service worker: offline play.
 // BUMP VERSION ON EVERY RELEASE. Installed copies keep the old files until this file changes.
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
+// Music is megabytes, so it has its own cache that survives releases. Bump this only when a file in assets/audio/ is replaced.
+const AUDIO_VERSION = '1';
 
+// Files in assets/audio/ are not listed: each is cached the first time it plays.
 // Everything a first visit needs to start offline. addAll is all or nothing: one wrong path and the worker won't install.
 const FILES = `
 ./
@@ -19,6 +22,7 @@ src/content/schema.js
 src/content/tracks.js
 src/engine/ai.js
 src/engine/audio.js
+src/engine/audioAssets.js
 src/engine/boat.js
 src/engine/boatGeo.js
 src/engine/boatLivery.js
@@ -28,21 +32,25 @@ src/engine/boatView.js
 src/engine/content.js
 src/engine/customTracks.js
 src/engine/editor.js
+src/engine/engineSound.js
 src/engine/fullscreen.js
 src/engine/game.js
 src/engine/glsl.js
 src/engine/hud.js
 src/engine/input.js
 src/engine/menu.js
+src/engine/music.js
 src/engine/particles.js
 src/engine/pickups.js
 src/engine/pickupView.js
 src/engine/post.js
 src/engine/pwa.js
 src/engine/race.js
+src/engine/sfx.js
 src/engine/sky.js
 src/engine/stubs.js
 src/engine/style.css
+src/engine/touch.js
 src/engine/track.js
 src/engine/util.js
 src/engine/view.js
@@ -66,7 +74,7 @@ vendor/three.module.js
 const SCOPE = new URL(self.registration.scope);
 // Cache storage is shared by every site on the origin (all of <user>.github.io), so the name carries the scope.
 const PREFIX = `stormwake-gp:${SCOPE.pathname}:`;
-const CACHE = PREFIX + VERSION;
+const CACHE = PREFIX + VERSION, AUDIO = `${PREFIX}audio-${AUDIO_VERSION}`;
 // While developing, edits must show up on reload: try the network first there.
 const DEV = ['localhost', '127.0.0.1', '[::1]'].includes(SCOPE.hostname);
 const GAME = ['src/', 'vendor/', 'assets/', 'manifest.webmanifest'].map((p) => SCOPE.pathname + p);
@@ -78,7 +86,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    const old = (await caches.keys()).filter((k) => k.startsWith(PREFIX) && k !== CACHE);
+    const old = (await caches.keys()).filter((k) => k.startsWith(PREFIX) && k !== CACHE && k !== AUDIO);
     await Promise.all(old.map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
@@ -94,14 +102,16 @@ self.addEventListener('fetch', (e) => {
   const page = request.mode === 'navigate' && [SCOPE.pathname, `${SCOPE.pathname}index.html`].includes(url.pathname);
   // PWA icons ship as base64 text (the push tooling is text-only); decode on the fly.
   if (/\/assets\/(icon-[^/]+|apple-touch-icon)\.png$/.test(url.pathname)) { e.respondWith(icon(url)); return; }
+  if (url.pathname.startsWith(`${SCOPE.pathname}assets/audio/`)) { e.respondWith(answer(request, url.origin + url.pathname, AUDIO)); return; }
   if (page || GAME.some((p) => url.pathname.startsWith(p))) e.respondWith(answer(request, page ? SCOPE.href : url.origin + url.pathname));
 });
 
-async function answer(request, key) {
-  const cache = await caches.open(CACHE);
+async function answer(request, key, name = CACHE) {
+  const cache = await caches.open(name);
   if (!DEV) { const hit = await cache.match(key); if (hit) return hit; }
   try {
-    const res = await fetch(request);
+    // Music outlives releases, so check it with the server instead of trusting the browser's own cache.
+    const res = await fetch(request, name === AUDIO ? { cache: 'no-cache' } : undefined);
     if (res.status === 200 && !res.redirected) await cache.put(key, res.clone()).catch(() => {});
     return res;
   } catch (err) {

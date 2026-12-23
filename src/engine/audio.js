@@ -1,90 +1,197 @@
 import { clamp } from './util.js';
+import { readStore, writeStore } from './customTracks.js';
+import { AudioAssets } from './audioAssets.js';
+import { Music } from './music.js';
+import { Sfx } from './sfx.js';
+import { EngineVoice, engineLoops } from './engineSound.js';
 
-/** Small WebAudio synth: engines, water rush, boost and UI blips. No samples. */
+// Announcer lines. MAIN ones always get through. CHATTER only speaks into silence, and is cut off by a main line.
+const MAIN = ['3', '2', '1', 'go', 'final-lap', 'finish'];
+const COUNT = MAIN.slice(0, 4);
+const PLACES = Array.from({ length: 10 }, (_, i) => `finish-${i + 1}`);
+const CHATTER = { boost: 20, 'big-air': 20, 'wrong-way': 12 };      // seconds before the same one may be heard again
+const CHATTER_GAP = 5;                                              // and between any two, except the warning
+const TITLE_WAIT = 2500;                                            // ms after the press; later than this it would come out of nowhere
+const CUT = 0.04;                                                   // seconds to fade out an interrupted line
+const WORDS = { 3: 'three', 2: 'two', 1: 'one' };
+/** File names for a line, best first: the count can be spelled either way. */
+const files = (line) => (WORDS[line] ? [`voice-${WORDS[line]}`, `voice-${line}`] : [`voice-${line}`]);
+const DEFAULTS = { music: 7, sfx: 8 };          // out of 10
+const level = (v, at) => (v / at) ** 2;         // 1 at the default setting
+const MUSIC = 0.6, SFX = 0.5, VOICE = 0.9;
+
+/**
+ * Everything audible. Effects are synthesised; music and announcer lines are files that may or may not exist
+ * (see audioAssets.js), and every one of them has something to fall back on.
+ *
+ *   effects, engines -> duck -\
+ *   announcer ----------------> sfx volume -> compressor -> master -> limiter -> out
+ *   music -> muffle -> duck --> music volume --------------/
+ */
 export class Audio {
   constructor() {
-    this.muted = false; this.voices = [];
+    this.muted = false; this.voices = []; this.line = null; this.paused = false; this.engineAt = 0;
+    this.titleCalled = false; this.titleWait = null; this.said = {}; this.busyUntil = 0;
     try { this.muted = localStorage.getItem('stormwake.muted') === '1'; } catch { /* storage blocked */ }
-    const start = () => this._start();
-    addEventListener('pointerdown', start); addEventListener('keydown', start);
-  }
-
-  _start() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; }
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    const c = (this.ctx = new AC());
-    this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.5;
-    const comp = c.createDynamicsCompressor(); this.master.connect(comp); comp.connect(c.destination);
-    const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    this.noise = buf;
-  }
-
-  toggle() {
-    this.muted = !this.muted;
-    if (this.master) this.master.gain.value = this.muted ? 0 : 0.5;
-    try { localStorage.setItem('stormwake.muted', this.muted ? '1' : '0'); } catch { /* storage blocked */ }
-    return this.muted;
-  }
-
-  _voice() {
-    const c = this.ctx, out = c.createGain(), lp = c.createBiquadFilter(), a = c.createOscillator(), b = c.createOscillator();
-    out.gain.value = 0; lp.type = 'lowpass'; a.type = 'sawtooth'; b.type = 'square';
-    a.connect(lp); b.connect(lp); lp.connect(out); out.connect(this.master); a.start(); b.start();
-    const n = c.createBufferSource(), bp = c.createBiquadFilter(), ng = c.createGain();
-    n.buffer = this.noise; n.loop = true; bp.type = 'bandpass'; bp.Q.value = 0.6; ng.gain.value = 0;
-    n.connect(bp); bp.connect(ng); ng.connect(this.master); n.start();
-    return { out, lp, a, b, bp, ng };
-  }
-
-  /** Continuous sound for the human boats; pass [] to go quiet. */
-  engines(boats) {
-    if (!this.ctx) return;
-    while (this.voices.length < boats.length) this.voices.push(this._voice());
-    const t = this.ctx.currentTime;
-    this.voices.forEach((v, i) => {
-      const b = boats[i], set = (p, x) => p.setTargetAtTime(x, t, 0.06);
-      if (!b) { set(v.out.gain, 0); set(v.ng.gain, 0); return; }
-      const k = clamp(Math.abs(b.speed) / 60, 0, 1.4), air = b.contact < 0.02 ? 1 : 0, share = 1 / Math.sqrt(boats.length);
-      const f = 42 + 78 * k + 22 * b.throttle + air * 30 + (b.boosting ? 26 : 0) + i * 5;
-      set(v.a.frequency, f); set(v.b.frequency, f * 0.502);
-      set(v.lp.frequency, 260 + 900 * k + (b.boosting ? 900 : 0));
-      set(v.out.gain, (0.05 + 0.07 * b.throttle + 0.03 * k) * share);
-      set(v.bp.frequency, b.boosting ? 1500 : 500 + 700 * k);
-      set(v.ng.gain, ((air ? 0.02 : 0.11 * k) + (b.boosting ? 0.16 : 0)) * share);
+    const v = readStore('stormwake.volume');
+    this.volume = Object.fromEntries(Object.entries(DEFAULTS).map(([k, d]) => [k, Number.isFinite(v?.[k]) ? clamp(Math.round(v[k]), 0, 10) : d]));
+    this.assets = new AudioAssets(new Promise((r) => { this._ready = r; }));
+    this.music = new Music(this.assets);
+    const start = () => this.unlock();
+    // For a finger, browsers count the lift as the gesture and not the press, so listen to both.
+    for (const t of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(t, start, true);
+    // Music would otherwise play on in a hidden tab or a pocketed phone.
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return;
+      if (document.hidden) this.ctx.suspend().catch(() => {}); else this._resume();
     });
   }
 
-  _blip(freq, dur, type = 'square', gain = 0.12, to = freq, delay = 0) {
-    if (!this.ctx || this.muted) return;
-    const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
-    o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
-    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
+  /** Browsers only allow sound after a key, click or (in some) gamepad button. */
+  unlock() {
+    if (this.ctx) { if (this.ctx.state !== 'running') this._resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) this._build(new AC());
   }
-  _burst(dur, freq, gain) {
-    if (!this.ctx || this.muted) return;
-    const c = this.ctx, t = c.currentTime, n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-    n.buffer = this.noise; f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(120, t + dur);
-    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    n.connect(f); f.connect(g); g.connect(this.master); n.start(t, Math.random()); n.stop(t + dur);
+  _resume() { this.grace = performance.now() + 400; this.ctx.resume().catch(() => {}); }
+
+  _build(c) {
+    this.ctx = c; this.grace = performance.now() + 400;
+    const gain = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; };
+    const limit = c.createDynamicsCompressor(); limit.connect(c.destination);
+    limit.threshold.value = -6; limit.knee.value = 4; limit.ratio.value = 14; limit.attack.value = 0.002; limit.release.value = 0.12;
+    this.master = gain(this.muted ? 0 : 1, limit);
+    // Effects have their own compressor, so a crash doesn't make the music pump.
+    const comp = c.createDynamicsCompressor(); comp.connect(this.master);
+    this.sfxVol = gain(SFX * level(this.volume.sfx, DEFAULTS.sfx), comp);
+    this.fxDuck = gain(1, this.sfxVol); this.voiceBus = gain(VOICE, this.sfxVol);
+    this.musicVol = gain(MUSIC * level(this.volume.music, DEFAULTS.music), this.master);
+    this.musicDuck = gain(1, this.musicVol);
+    this.muffle = c.createBiquadFilter(); this.muffle.type = 'lowpass'; this.muffle.frequency.value = 20000; this.muffle.connect(this.musicDuck);
+    this.sfx = new Sfx(c, this.fxDuck);
+    this.music.connect(c, this.muffle);
+    this._muffle();
+    this._ready(c);
   }
 
-  play(name, p = 1) {
-    switch (name) {
-      case 'move': return this._blip(520, 0.05, 'square', 0.05);
-      case 'ok': this._blip(520, 0.08, 'square', 0.08); return this._blip(780, 0.12, 'square', 0.08, 780, 0.06);
-      case 'back': return this._blip(420, 0.1, 'square', 0.07, 260);
-      case 'count': return this._blip(440, 0.22, 'square', 0.14);
-      case 'go': return this._blip(880, 0.55, 'square', 0.16);
-      case 'land': return this._burst(0.35 + 0.35 * p, 1800, 0.25 + 0.4 * p);
-      case 'hit': this._burst(0.2, 900, 0.5 * p + 0.15); return this._blip(110, 0.18, 'triangle', 0.3 * p, 45);
-      case 'boostStart': this._blip(90, 0.4, 'sawtooth', 0.14, 420); return this._burst(0.6, 5200, 0.4);      // the hull unfolding, then the burn
-      case 'pickup': this._blip(620, 0.09, 'square', 0.07, 930); return this._blip(1240, 0.24, 'triangle', 0.2, 1860, 0.06);
-      case 'checkpoint': this._blip(740, 0.08, 'triangle', 0.14); return this._blip(1110, 0.14, 'triangle', 0.14, 1110, 0.07);
-      case 'lap': case 'launch': [660, 830, 990].forEach((f, i) => this._blip(f, 0.14, 'triangle', 0.15, f, i * 0.08)); return;
-      case 'finish': [523, 659, 784, 1046].forEach((f, i) => this._blip(f, 0.3, 'triangle', 0.18, f, i * 0.12)); return;
+  // A suspended context stands still: sounds sent to it pile up and all go off together when it wakes.
+  get _live() { return !!this.ctx && !this.muted && (this.ctx.state === 'running' || performance.now() < this.grace); }
+
+  // ---- volume ----
+  toggle() {
+    this.muted = !this.muted;
+    this.master?.gain.setTargetAtTime(this.muted ? 0 : 1, this.ctx.currentTime, 0.015);
+    try { localStorage.setItem('stormwake.muted', this.muted ? '1' : '0'); } catch { /* storage blocked */ }
+    return this.muted;
+  }
+  /** `bus` is 'music' or 'sfx', `v` is 0 to 10. */
+  setVolume(bus, v) {
+    this.volume[bus] = clamp(Math.round(v), 0, 10); writeStore('stormwake.volume', this.volume);
+    if (!this.ctx) return;
+    const [node, base] = bus === 'music' ? [this.musicVol, MUSIC] : [this.sfxVol, SFX];
+    node.gain.setTargetAtTime(base * level(this.volume[bus], DEFAULTS[bus]), this.ctx.currentTime, 0.02);
+  }
+
+  // ---- what is going on in the game ----
+  menuScene() {
+    this._scene(true);
+    if (!this.titleCalled) this._load(['title']);
+    this.music.menu();
+  }
+  editorScene() { this._scene(); this.music.stop(); this._load(MAIN); }
+  /** Start downloading once a track is chosen, so its music is there for the countdown. */
+  prepareRace(id) { this._load(MAIN); this.music.prepare(id); this._load(PLACES); this._load(Object.keys(CHATTER)); }
+  raceScene(id) {
+    this._scene(); this.said = {}; this.busyUntil = 0;
+    this._load(MAIN); this.music.race(id); this._load(PLACES); this._load(Object.keys(CHATTER));    // most urgent first
+    this._bakeEngines();
+  }
+  async resultsScene() { this._scene(); if (!(await this.music.results())) this.play('podium'); }
+  pause(on) { this.paused = on; this._muffle(); this._hush(); this.engines([]); }
+
+  // Left until the first race, whose loading hides the few milliseconds it takes.
+  _bakeEngines() { if (this.ctx) this.loops ??= engineLoops(this.ctx); }
+
+  /** `menu`: the title call may run on from one menu screen to the next. */
+  _scene(menu = false) {
+    this.paused = false; this._muffle(); this.engines([]);
+    if (!menu) this.titleWait = null;
+    if (!menu || this.line?.name !== 'title') this._hush();
+  }
+  _muffle() { if (this.ctx) this.muffle.frequency.setTargetAtTime(this.paused ? 700 : 20000, this.ctx.currentTime, 0.08); }
+
+  // ---- announcer ----
+  _load(lines) { for (const f of lines.flatMap(files)) this.assets.get(f); }
+  _buffer(line) { for (const f of files(line)) { const b = this.assets.peek(f); if (b) return b; } return null; }
+
+  /** Speak a line if its file is loaded, cutting off any other. False means the caller should make a sound instead. */
+  say(line) {
+    const buffer = this._buffer(line);
+    if (!buffer || !this.ctx) return false;
+    if (!this._live) return true;
+    const c = this.ctx, t = c.currentTime + (this._hush() ? CUT : 0), src = c.createBufferSource(), g = c.createGain();
+    src.buffer = buffer; src.connect(g); g.connect(this.voiceBus); src.start(t);
+    this.line = { name: line, src, g };
+    src.onended = () => { g.disconnect(); if (this.line?.src === src) this.line = null; };
+    for (const [duck, low] of [[this.musicDuck, 0.35], [this.fxDuck, 0.6]]) {
+      duck.gain.cancelScheduledValues(t); duck.gain.setTargetAtTime(low, t, 0.03); duck.gain.setTargetAtTime(1, t + buffer.duration, 0.2);
     }
+    return true;
+  }
+  /** Cut off the line being spoken, if there is one. */
+  _hush() {
+    if (!this.line) return false;
+    const t = this.ctx.currentTime, { src, g } = this.line; this.line = null;
+    g.gain.setTargetAtTime(0, t, CUT / 5); src.stop(t + CUT);
+    for (const duck of [this.musicDuck, this.fxDuck]) { duck.gain.cancelScheduledValues(t); duck.gain.setTargetAtTime(1, t, 0.15); }
+    return true;
+  }
+
+  /** The game's name, on the first start press from the title. Once per page load; without a file, just the menu blip. */
+  title() {
+    if (this.titleCalled) return;
+    // That press is often the one that unlocks sound, so the line may still need a moment to decode.
+    const by = performance.now() + TITLE_WAIT, wait = (this.titleWait = {});
+    this.assets.get('voice-title').then(() => {
+      if (this.titleWait !== wait) return;                  // already racing or editing
+      this.titleWait = null;
+      if (performance.now() < by) this.titleCalled = this.say('title');
+    });
+  }
+
+  /** Remarks during a race: 'boost', 'big-air' or 'wrong-way'. Safe to call every frame. Dropped, never queued. */
+  remark(line) {
+    if (!this._live || this.paused || this.line || !this._buffer(line)) return;
+    const t = this.ctx.currentTime, since = (l) => t - (this.said[l] ?? -Infinity);
+    if (t < this.busyUntil || since(line) < CHATTER[line]) return;
+    if (line !== 'wrong-way' && Object.keys(CHATTER).some((l) => since(l) < CHATTER_GAP)) return;
+    this.said[line] = t; this.say(line);
+  }
+  /** A main moment: whether it is spoken or a synth sound, remarks stay out of it. */
+  _main(seconds) { if (this.ctx) { this.busyUntil = this.ctx.currentTime + seconds; } }
+
+  /** `n` is '3', '2', '1' or 'GO'. */
+  countdown(n) {
+    this._main(1.5);
+    // Files still arriving at "3" would switch from horn to voice halfway. Decide once per race.
+    if (n === '3') this.spoken = COUNT.every((l) => this._buffer(l) || files(l).every((f) => this.assets.settled(f)));
+    if (!(this.spoken && this.say(n.toLowerCase()))) this.play(n === 'GO' ? 'go' : 'count');
+  }
+  finalLap() { this._main(2); this.music.finalLap(); if (!this.say('final-lap')) this.play('lap'); }
+  /** `place` is where the player came in, counting everyone. */
+  finish(place) { this._main(2); if (!this.say(`finish-${place}`) && !this.say('finish')) this.play('finish'); }
+
+  // ---- effects ----
+  play(name, p = 1) { if (this._live) this.sfx.play(name, p); }
+
+  /** Continuous sound for the human boats, called every frame; pass [] to go quiet. */
+  engines(boats) {
+    if (!this.ctx) return;
+    while (this.voices.length > boats.length) this.voices.pop().stop();
+    if (!boats.length || this.ctx.currentTime - this.engineAt < 0.025) return;
+    this.engineAt = this.ctx.currentTime; this._bakeEngines();
+    while (this.voices.length < boats.length) this.voices.push(new EngineVoice(this.ctx, this.fxDuck, this.loops, this.sfx.noise));
+    const share = 1 / Math.sqrt(boats.length);
+    boats.forEach((b, i) => { const change = this.voices[i].update(b, share, 1 + 0.05 * i); if (change) this.play(change); });
   }
 }

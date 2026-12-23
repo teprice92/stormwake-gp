@@ -64,7 +64,7 @@ export class Boat {
   collect(amount) {
     const before = this.boost;
     this.boost = Math.min(1, this.boost + amount);
-    this.events.push({ type: 'pickup', amount: this.boost - before });
+    this.events.push({ type: 'pickup', amount: this.boost - before, fresh: before === 0 });
   }
 
   step(dt, t, input, track) {

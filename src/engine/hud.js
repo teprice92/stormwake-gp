@@ -6,6 +6,13 @@ export const playerColor = (p) => PCOL[p % PCOL.length];
 const setText = (el, v) => { if (el._t !== v) { el._t = v; el.textContent = v; } };
 const setClass = (el, c, on) => { if (el[`_c${c}`] !== on) { el[`_c${c}`] = on; el.classList.toggle(c, on); } };
 
+/** Position an element over one viewport (0..1). --il, --it, --ir, --ib keep its contents clear of notches on the screen's own edges. */
+export function placeRect(el, [x, y, w, h]) {
+  Object.assign(el.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` });
+  const edges = { l: x === 0, t: y === 0, r: x + w > 0.99, b: y + h > 0.99 };
+  for (const k in edges) el.style.setProperty(`--i${k}`, edges[k] ? `var(--s${k})` : '0px');
+}
+
 /** HUD for one viewport. Pure DOM, sized with container units so it fits any split. */
 export class Hud {
   constructor(root, entry, race, solo) {
@@ -32,7 +39,9 @@ export class Hud {
     this.msgUntil = 0; this.lastCount = '';
   }
 
-  place([x, y, w, h]) { Object.assign(this.el.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` }); }
+  place(rect) { placeRect(this.el, rect); }
+  /** Make room for the on-screen controls: map to the top, speed and boost to the middle. */
+  touch(on) { setClass(this.el, 'touch', on); }
 
   _mapPath(t) {
     const b = t.bounds, s = 172 / Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
