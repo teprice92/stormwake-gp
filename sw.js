@@ -1,6 +1,6 @@
 // Stormwake GP service worker: offline play.
 // BUMP VERSION ON EVERY RELEASE. Installed copies keep the old files until this file changes.
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 
 // Everything a first visit needs to start offline. addAll is all or nothing: one wrong path and the worker won't install.
 const FILES = `
@@ -20,7 +20,10 @@ src/content/tracks.js
 src/engine/ai.js
 src/engine/audio.js
 src/engine/boat.js
+src/engine/boatGeo.js
+src/engine/boatLivery.js
 src/engine/boatModel.js
+src/engine/boatShapes.js
 src/engine/boatView.js
 src/engine/content.js
 src/engine/customTracks.js

@@ -22,18 +22,20 @@ export class Menu {
   constructor(root, game) { this.root = root; this.game = game; this.rows = []; this.r = 0; this.c = 0; this.name = null; }
 
   _screen(name, ...nodes) {
-    this.name = name; this.rows = []; this.r = this.c = 0;
+    this.name = name; this.sizer?.disconnect(); this.sizer = null; this.move = null; this.rows = []; this.r = this.c = 0;
     const s = el('section', `screen ${name}`); s.append(...nodes);
     this.root.replaceChildren(s); this.root.hidden = false;
     return s;
   }
-  hide() { this.name = null; this.root.replaceChildren(); this.root.hidden = true; }
+  hide() { this.name = null; this.sizer?.disconnect(); this.sizer = null; this.root.replaceChildren(); this.root.hidden = true; }
 
   _grid(rows, r = 0, c = 0) {
     this.rows = rows;
     rows.forEach((row, i) => row.forEach((b, j) => {
-      b.addEventListener('pointerenter', () => this._select(i, j));
-      b.addEventListener('focus', () => this._select(i, j));
+      // Only a mouse that really moves takes the cursor. Browsers also send events when the page scrolls or redraws under a
+      // resting mouse. Buttons that act on being selected (tracks, rules) never react to hovering: they need a click.
+      if (!b.onselectitem) b.addEventListener('pointermove', (e) => { if (e.movementX || e.movementY) this._select(i, j); });
+      b.addEventListener('focus', () => { if (b.matches(':focus-visible')) this._select(i, j); });
     }));
     this._select(r, c);
   }
@@ -49,6 +51,7 @@ export class Menu {
 
   nav(a) {
     const { audio } = this.game;
+    if (this.move?.(a)) return;
     if (a === 'ok') { const b = this.rows[this.r]?.[this.c]; if (b) { audio.play('ok'); b.click(); } return; }
     let { r, c } = this;
     if (a === 'up') r--; else if (a === 'down') r++; else if (a === 'left') c--; else if (a === 'right') c++; else return;
@@ -103,46 +106,79 @@ export class Menu {
     this.extras = more; this.installChanged();
   }
 
-  tracks() {
-    const g = this.game, grid = el('div', 'cards');
-    const cards = g.trackList().map((t, i) => {
-      const c = btn('card', '', () => { g.pickTrack(i); g.toBoats(); });
+  /** `cursor` is the footer button to stay on, for actions that redraw this screen. */
+  tracks(cursor = null) {
+    const g = this.game, grid = el('div', 'cards'), pick = el('p', 'pick-line'), list = g.trackList();
+    grid.tabIndex = -1;
+    const show = (i) => {                                    // the one place that marks the chosen track
+      cards.forEach((c, j) => { c.classList.toggle('on', i === j); c.setAttribute('aria-pressed', String(i === j)); });
+      const t = list[i];
+      pick.replaceChildren(el('b', '', t.def.name), el('span', '', t.random ? 'A new generated course. Press R to reroll.' : t.def.description || ''));
+    };
+    const cards = list.map((t, i) => {
+      const c = btn('card', '');
       const th = t.def.theme || {};
       const css = (v, d) => (typeof v === 'string' ? v : d);
       const art = el('div', 'art'); art.style.background = `linear-gradient(${css(th.sky, '#4a86c8')}, ${css(th.fog, '#bcd6e6')} 55%, ${css(th.water, '#0e6c86')} 56%)`;
       try { art.append(trackSvg(t.def)); } catch (e) { console.warn(`[stormwake] no preview for ${t.def.id}`, e); }
       if (t.custom) art.append(el('span', 'badge custom', 'CUSTOM'));
       if (t.random) art.append(el('span', 'badge', 'RANDOM'));
-      c.append(art, el('b', '', t.def.name), el('p', '', t.random ? 'A new generated course. Press R to reroll.' : t.def.description || ''));
-      c.onselectitem = () => g.pickTrack(i);
-      if (i === g.trackIndex) c.classList.add('on');
+      c.append(art, el('b', '', t.def.name));
+      c.onselectitem = () => { g.pickTrack(i); show(i); };
+      // First click chooses, so the footer (and EDIT THIS TRACK) can act on it. A click on the chosen track goes on.
+      // Enter and gamepad A arrive as clicks without a pointer, always on the chosen one.
+      c.addEventListener('click', () => { if (i === g.trackIndex) g.toBoats(); else { g.audio.play('move'); this._select(0, i); } });
       return c;
     });
     grid.append(...cards);
     const rules = el('div', 'chips'), info = el('p', 'hint');
-    const chips = g.content.rules.map((r, i) => {
-      const b = btn('chip', r.name, () => set(i));
-      return b;
-    });
+    const chips = g.content.rules.map((r, i) => btn('chip', r.name, () => this._select(1, i)));
     const set = (i) => {
       g.rulesIndex = i;
       chips.forEach((b, j) => { b.classList.toggle('on', i === j); b.setAttribute('aria-pressed', String(i === j)); });
       const r = g.content.rules[i];
       info.textContent = `${r.laps} laps, ${num(r.aiCount, 0) || 'no'} AI rivals, ${num(r.boost?.speedMult, 1.4)}x boost, collisions ${r.collisions === false ? 'off' : 'on'}`;
     };
+    chips.forEach((b, i) => { b.onselectitem = () => set(i); });
     rules.append(el('span', 'lbl', 'RULES'), ...chips, info);
     set(g.rulesIndex);
     const foot = el('div', 'foot');
     const back = btn('btn', 'BACK', () => g.toTitle()), next = btn('btn primary', 'CHOOSE BOATS', () => g.toBoats());
     const bottom = [back];
-    foot.append(back);
-    if (g.content.randomTrack) { const re = btn('btn', 'REROLL RANDOM', () => g.reroll()); foot.append(re); bottom.push(re); }
-    const ed = btn('btn', 'TRACK EDITOR', () => g.toEditor()), edit = btn('btn', 'EDIT THIS TRACK', () => g.editSelected());
-    foot.append(ed, edit, next); bottom.push(ed, edit, next);
-    const h = el('h1', '', 'CHOOSE YOUR WATER');
-    this._screen('tracks', h, grid, rules, foot);
-    this._grid([cards, chips, bottom], 0, g.trackIndex);
-    chips.forEach((b, i) => { b.onselectitem = () => set(i); });
+    if (g.content.randomTrack) bottom.push(btn('btn', 'REROLL RANDOM', () => g.reroll(true)));
+    bottom.push(btn('btn', 'TRACK EDITOR', () => g.toEditor()), btn('btn', 'EDIT THIS TRACK', () => g.editSelected()), next);
+    foot.append(...bottom);
+    this._screen('tracks', el('h1', '', 'CHOOSE YOUR WATER'), grid, pick, rules, foot);
+    show(g.trackIndex);
+    this._grid([cards, chips, bottom], cursor ? 2 : 0, cursor ? Math.max(0, bottom.findIndex((b) => b.textContent === cursor)) : g.trackIndex);
+
+    // Cards fill the space between the title and the footer. Pick the column count that shows every track as large as
+    // possible; past the point where they would be unreadable, this grid alone scrolls and keeps the cursor in view.
+    const fit = () => {
+      const n = cards.length, W = grid.clientWidth, H = grid.clientHeight, short = innerHeight <= 480, gap = short ? 8 : 12, least = short ? 76 : 104;
+      if (!W || !H) return;
+      let best = null;
+      for (let cols = 1; cols <= n; cols++) {
+        const w = (W - gap * (cols - 1)) / cols, rows = Math.ceil(n / cols), room = (H - gap * (rows - 1)) / rows;
+        if (w < 128 && cols > 1) break;
+        const h = Math.min(Math.max(room, least), w * 0.95), over = rows * (h + gap) - gap > H + 1;
+        const size = Math.min(w, h * 1.5) - (over ? 1e4 - cols : 0);
+        if (!best || size > best.size) best = { cols, h, size };
+      }
+      this.cols = best.cols;
+      grid.style.setProperty('--cols', best.cols); grid.style.setProperty('--h', `${Math.floor(best.h)}px`);
+      grid.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+    };
+    this.sizer = new ResizeObserver(fit); this.sizer.observe(grid); fit();
+    // The cards wrap, so up and down move by what is on screen.
+    this.move = (a) => {
+      if (this.r !== 0 || (a !== 'up' && a !== 'down')) return false;
+      const n = cards.length, row = Math.floor(this.c / this.cols), rows = Math.ceil(n / this.cols);
+      if (a === 'down' && row === rows - 1) return false;     // on to the rules
+      if (a === 'up' && row === 0) return true;
+      this._select(0, Math.min(n - 1, this.c + (a === 'down' ? this.cols : -this.cols))); g.audio.play('move');
+      return true;
+    };
   }
 
   boats() {

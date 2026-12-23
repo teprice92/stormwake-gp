@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { waveHeight } from './waves.js';
 import { FLOAT } from './pickups.js';
 import { clamp, smooth } from './util.js';
+import { softNear, shyInstances } from './glsl.js';
 
 // Lime is used by nothing else on the water: buoys are orange, ramps amber or pink, arches cyan, checkpoints mint.
 const LIME = new THREE.Color(0.62, 1.9, 0.06);
@@ -32,14 +33,14 @@ export class PickupView {
   constructor(world, pickups) {
     this.world = world; this.list = pickups.list;
     const n = this.list.length, g = geometry();
-    const mesh = (geo, o, order = 0) => {
-      const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial(o), Math.max(1, n));
+    const mesh = (geo, o, near, order = 0) => {
+      const m = new THREE.InstancedMesh(geo, near(new THREE.MeshBasicMaterial(o)), Math.max(1, n));
       m.count = n; m.frustumCulled = false; m.renderOrder = order; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       world.scene.add(m); return m;
     };
-    this.core = mesh(g.core, { color: new THREE.Color(1.0, 1.55, 0.03), fog: false });
-    this.ring = mesh(g.ring, { color: LIME, fog: false });
-    this.beam = mesh(g.beam, { color: LIME, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }, 5);
+    this.core = mesh(g.core, { color: new THREE.Color(1.0, 1.55, 0.03), fog: false }, shyInstances(2, 6));
+    this.ring = mesh(g.ring, { color: LIME, fog: false }, shyInstances(2, 6));
+    this.beam = mesh(g.beam, { color: LIME, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }, softNear(4, 16), 5);
   }
 
   update(time) {

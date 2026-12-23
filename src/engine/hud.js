@@ -80,7 +80,7 @@ export class Hud {
     k.bar.style.transform = `scaleX(${b.boost.toFixed(3)})`;
     setClass(this.el, 'boosting', b.boosting);
     setClass(this.el, 'full', b.boost > 0.985);
-    setText(k.bl, b.boosting ? 'BOOSTING' : b.boost < 0.06 ? 'GRAB A PICKUP' : 'BOOST');
+    setText(k.bl, b.boosting ? 'BOOSTING' : b.boost > 0 ? 'ROCKETS READY' : 'GRAB A PICKUP');
     const sl = clamp((Math.abs(b.speed) - 46) / 30, 0, 1);
     this.lines.style.opacity = (sl * 0.35 + (b.boosting ? 0.45 : 0)).toFixed(2);
     if (this.msgUntil && race.time > this.msgUntil) { k.msg.classList.remove('in'); this.msgUntil = 0; }

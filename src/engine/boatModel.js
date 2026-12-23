@@ -1,206 +1,81 @@
 import * as THREE from 'three';
-import { canvasTexture } from './glsl.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { liveryTexture } from './boatLivery.js';
+import { boatShape, upright, sides } from './boatShapes.js';
+import { foil, lathe, skin, oval, finish, LAMP } from './boatGeo.js';
+import { OUTPUT_GLSL, plainDepth } from './glsl.js';
+import { clamp, smooth } from './util.js';
 
-// Boats face +Z, y = 0 is the waterline, about 6 m long. Everything is lofted
-// or built from primitives, then merged into one mesh per material.
-
-const SUB = 5;
-/** Skin between cross-sections (rings of [x, y] at z). Curves are smoothed along the
- *  length while ring corners stay hard, so hulls get clean highlights and crisp chines. */
-function loft(sections) {
-  const n = sections[0].ring.length, last = sections.length - 1;
-  const slope = (f, k) => { const a = sections[Math.max(0, k - 1)], b = sections[Math.min(last, k + 1)]; return (f(b) - f(a)) / (b.z - a.z); };
-  const rows = [];
-  for (let k = 0; k <= last; k++) for (let q = 0; q < (k < last ? SUB : 1); q++) {
-    const A = sections[k], B = sections[Math.min(last, k + 1)], t = q / SUB, d = B.z - A.z;
-    const h = (f) => (t ? f(A) * (1 + 2 * t) * (1 - t) ** 2 + f(B) * t * t * (3 - 2 * t) + d * (slope(f, k) * t * (1 - t) ** 2 - slope(f, k + 1) * t * t * (1 - t)) : f(A));
-    rows.push(A.ring.map((_, i) => [h((s) => s.ring[i][0]), h((s) => s.ring[i][1]), A.z + d * t]));
-  }
-  const pos = [], nor = [], m = rows.length - 1;
-  const normal = (r, i, at) => {               // of strip i, at ring point `at`
-    const a = rows[r][i], b = rows[r][(i + 1) % n], c = rows[Math.max(0, r - 1)][at], e = rows[Math.min(m, r + 1)][at];
-    const ux = b[0] - a[0], uy = b[1] - a[1], vx = e[0] - c[0], vy = e[1] - c[1], vz = e[2] - c[2];
-    const x = uy * vz, y = -ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1;
-    return [x / l, y / l, z / l];
-  };
-  for (let r = 0; r < m; r++) for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    for (const [q, at] of [[r, i], [r, j], [r + 1, i], [r, j], [r + 1, j], [r + 1, i]]) { pos.push(...rows[q][at]); nor.push(...normal(q, i, at)); }
-  }
-  for (const [row, z] of [[rows[0], -1], [rows[m], 1]]) for (let i = 1; i < n - 1; i++) {
-    const [b, c] = z < 0 ? [i + 1, i] : [i, i + 1];
-    pos.push(...row[0], ...row[b], ...row[c]); nor.push(0, 0, z, 0, 0, z, 0, 0, z);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  return g;
-}
-// Hull section: keel, chines, gunwales; counter-clockwise seen from +Z.
-const sec = (z, keel, chineX, chineY, deckX, deckY, cx = 0) => ({ z,
-  ring: [[cx, keel], [cx + chineX, chineY], [cx + deckX, deckY], [cx - deckX, deckY], [cx - chineX, chineY]] });
-const box = (w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => {
-  const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.deleteAttribute('uv');
-  g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)); return g;
-};
-const prim = (g, x, y, z, rx = 0, sx = 1, sy = 1, sz = 1) => {
-  g = g.toNonIndexed(); g.deleteAttribute('uv');
-  g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, 0)), new THREE.Vector3(sx, sy, sz)));
-  return g;
-};
-const mirror = (f) => [f(1), f(-1)];
-
-function parts(type) {
-  const P = { hull: [], accent: [], dark: [], glass: [], metal: [], tail: [], jets: [] };
-  const tube = (r, len, x, y, z, rx = Math.PI / 2) => prim(new THREE.CylinderGeometry(r, r, len, 10), x, y, z, rx);
-  const seat = (y, z) => {
-    P.dark.push(box(0.8, 0.5, 0.18, 0, y + 0.2, z - 0.55, -0.2));
-    P.accent.push(prim(new THREE.SphereGeometry(0.27, 12, 8), 0, y + 0.55, z - 0.1));
-    P.dark.push(box(0.4, 0.14, 0.2, 0, y + 0.56, z + 0.1), box(0.62, 0.5, 0.4, 0, y + 0.1, z - 0.15),
-      box(0.13, 0.13, 0.55, 0.27, y + 0.2, z + 0.2, 0.25, -0.2), box(0.13, 0.13, 0.55, -0.27, y + 0.2, z + 0.2, 0.25, 0.2));   // arms
-    P.metal.push(prim(new THREE.TorusGeometry(0.2, 0.03, 6, 16), 0, y + 0.18, z + 0.5, -0.4));                          // wheel
-  };
-  if (type === 'catamaran') {
-    for (const s of [1, -1]) {
-      P.hull.push(loft([sec(-2.9, -0.35, 0.38, -0.05, 0.42, 0.5, s * 1.0), sec(0.4, -0.42, 0.4, -0.02, 0.44, 0.56, s * 1.0),
-        sec(2.2, -0.15, 0.28, 0.12, 0.32, 0.58, s * 0.98), sec(3.35, 0.38, 0.03, 0.42, 0.06, 0.56, s * 0.9)]));
-      P.accent.push(box(0.06, 0.16, 4.4, s * 1.45, 0.34, -0.6), box(0.3, 0.05, 2.4, s * 1.0, 0.6, 1.1, 0.02));
-      P.dark.push(box(0.5, 0.55, 0.5, s * 1.0, 0.35, -3.0));
-      P.accent.push(box(0.1, 0.95, 0.7, s * 1.15, 0.95, -2.5, -0.25));
-      P.metal.push(tube(0.17, 0.3, s * 1.0, 0.25, -3.3), tube(0.045, 2.6, s * 1.4, 0.62, 0.4), box(0.1, 0.5, 0.1, s * 1.0, -0.1, -3.2));
-      P.dark.push(box(0.34, 0.22, 0.7, s * 0.72, 0.86, -1.9, 0.1), box(0.52, 0.05, 0.9, s * 1.0, 0.585, -2.2));   // scoops, engine hatches
-      P.tail.push(box(0.36, 0.07, 0.04, s * 1.0, 0.56, -3.27));
-      P.jets.push([s * 1.0, 0.25, -3.3]);
-    }
-    P.hull.push(loft([sec(-2.7, 0.3, 0.9, 0.35, 1.1, 0.72), sec(0.6, 0.3, 0.9, 0.35, 1.0, 0.78), sec(2.3, 0.42, 0.7, 0.45, 0.72, 0.6)]));
-    P.hull.push(loft([sec(-1.9, 0.6, 0.6, 0.65, 0.42, 1.15), sec(-0.4, 0.6, 0.62, 0.65, 0.4, 1.0), sec(1.6, 0.6, 0.4, 0.62, 0.2, 0.68)]));
-    P.glass.push(loft([sec(-0.1, 0.8, 0.5, 0.82, 0.36, 1.32), sec(1.0, 0.7, 0.42, 0.72, 0.26, 0.86)]));
-    P.accent.push(box(2.5, 0.08, 0.62, 0, 1.45, -2.65, -0.12));
-    P.plate = [2.5, 1.56, -2.98];
-    seat(0.95, -0.6);
-  } else if (type === 'hydro') {
-    P.hull.push(loft([sec(-3.1, 0.0, 0.42, 0.08, 0.5, 0.48), sec(-0.6, -0.02, 0.6, 0.08, 0.72, 0.62), sec(1.4, 0.08, 0.5, 0.16, 0.55, 0.6), sec(3.6, 0.3, 0.06, 0.32, 0.1, 0.42)]));
-    for (const s of [1, -1]) {
-      P.hull.push(loft([sec(-0.7, -0.28, 0.36, -0.02, 0.4, 0.42, s * 1.35), sec(1.2, -0.3, 0.38, -0.02, 0.4, 0.48, s * 1.35), sec(2.7, 0.18, 0.08, 0.24, 0.1, 0.38, s * 1.2)]));
-      P.hull.push(box(0.95, 0.12, 1.9, s * 0.85, 0.42, 0.4));
-      P.accent.push(box(0.42, 0.05, 1.5, s * 1.35, 0.5, 0.6, 0.02), box(0.09, 1.15, 0.8, s * 0.95, 1.0, -2.75, -0.2));
-      P.dark.push(prim(new THREE.CylinderGeometry(0.2, 0.26, 1.9, 10), s * 0.42, 0.85, -1.9, Math.PI / 2));
-      P.metal.push(tube(0.28, 0.12, s * 0.42, 0.85, -2.86), tube(0.27, 0.1, s * 0.42, 0.85, -1.05), tube(0.04, 1.6, s * 1.35, 0.55, 0.6));
-      P.dark.push(box(0.05, 0.3, 1.1, s * 1.74, 0.2, 0.4), box(0.14, 0.4, 0.3, s * 0.25, -0.12, -3.0));
-      P.tail.push(box(0.24, 0.07, 0.04, s * 0.36, 0.38, -3.12));
-      P.jets.push([s * 0.42, 0.85, -2.95]);
-    }
-    P.accent.push(box(2.7, 0.07, 0.85, 0, 1.6, -2.85, -0.14));
-    P.plate = [2.7, 1.69, -3.29];
-    P.accent.push(box(0.22, 0.05, 2.6, 0, 0.56, 2.0, 0.075));
-    P.glass.push(prim(new THREE.SphereGeometry(0.5, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0, 0.6, 0.15, 0, 0.95, 1.1, 1.9));
-    seat(0.62, -0.75);
-  } else { // mono
-    P.hull.push(loft([sec(-2.9, -0.42, 0.95, 0.02, 1.12, 0.62), sec(-0.4, -0.45, 0.98, 0.05, 1.18, 0.7), sec(1.6, -0.2, 0.62, 0.26, 0.86, 0.8), sec(2.8, 0.2, 0.2, 0.5, 0.36, 0.86), sec(3.5, 0.62, 0.02, 0.72, 0.05, 0.88)]));
-    P.hull.push(loft([sec(-1.5, 0.6, 0.72, 0.68, 0.6, 1.1), sec(-0.2, 0.6, 0.72, 0.68, 0.52, 1.08), sec(2.2, 0.7, 0.3, 0.76, 0.1, 0.86)]));
-    P.glass.push(loft([sec(-0.1, 0.9, 0.56, 0.95, 0.46, 1.42), sec(0.75, 0.8, 0.46, 0.9, 0.3, 1.0)]));
-    for (const s of [1, -1]) {
-      P.accent.push(box(0.05, 0.2, 4.0, s * 1.16, 0.5, -0.85, 0, 0.0), box(0.2, 0.05, 2.4, s * 0.3, 0.93, 1.35, 0.085));
-      P.dark.push(box(0.46, 0.75, 0.55, s * 0.45, 0.5, -3.05), box(0.12, 0.7, 0.2, s * 0.45, -0.1, -3.1));
-      P.accent.push(box(0.48, 0.12, 0.57, s * 0.45, 0.9, -3.05), box(0.08, 0.7, 0.5, s * 1.0, 1.05, -2.45, -0.3));
-      P.metal.push(tube(0.13, 0.35, s * 0.45, 0.2, -3.38), tube(0.07, 0.8, s * 0.36, 1.05, -2.05), tube(0.035, 2.0, s * 0.92, 0.9, 0.3));
-      P.dark.push(box(0.1, 0.09, 5.2, s * 1.15, 0.67, -0.35, 0.0, s * 0.02));                       // rub rail
-      P.tail.push(box(0.3, 0.08, 0.04, s * 0.88, 0.45, -2.92));
-      P.jets.push([s * 0.45, 0.2, -3.4]);
-    }
-    P.accent.push(box(2.2, 0.08, 0.55, 0, 1.42, -2.6, -0.1));
-    P.plate = [2.2, 1.53, -2.89];
-    P.dark.push(box(1.1, 0.35, 0.9, 0, 0.8, -1.95));
-    seat(0.95, -0.7);
-  }
-  return P;
-}
-
-const KINDS = ['hull', 'accent', 'dark', 'glass', 'metal', 'tail'];
-const cache = new Map();
-function geometry(type) {
-  if (!cache.has(type)) {
-    const p = parts(type), out = { jets: p.jets, plate: p.plate };
-    for (const k of KINDS) out[k] = p[k].length ? mergeGeometries(p[k]) : null;
-    out.kit = kit(type, p.jets);
-    cache.set(type, out);
-  }
-  return cache.get(type);
-}
-
-// ---- boost transformation: hydrofoils, wings, upper spoiler, burner bells ----
-// Each part is modelled deployed, plus a folded pose tucked inside the hull. The two are baked into one mesh per
-// material with a morph target per stage, so ten boats transforming cost a few draw calls each and no per-part nodes.
-const SIDE = {                       // where the hull side, foil struts and stock wing sit on each hull type
-  catamaran: { x: 1.4, y: 0.42, foil: 1.0, keel: -0.3, wing: [1.45, -2.65, 2.5] },
-  hydro: { x: 1.7, y: 0.36, foil: 1.35, keel: -0.2, wing: [1.6, -2.85, 2.7] },
-  mono: { x: 1.12, y: 0.58, foil: 0.85, keel: -0.3, wing: [1.42, -2.6, 2.2] },
-};
+// ---- boost form: hydrofoils, swept wings, raised spoiler and two rocket pods ----
+// Each part is modelled deployed, plus a folded pose tucked inside the hull. All of it is baked into one mesh with a
+// morph target per stage, so a boat transforming costs one draw call and no per-part nodes.
 const FOILS = 0, WINGS = 1, REAR = 2;
-/** Flat plate from an [x, z] outline. */
-const plate = (pts, thick, x, y, z, rz = 0) => {
-  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))), { depth: thick, bevelEnabled: false }).rotateX(Math.PI / 2);
-  g.deleteAttribute('uv'); g.rotateZ(rz); g.translate(x, y, z); return g;
-};
 
-function kit(type, jets) {
-  const c = SIDE[type], out = { accent: [], metal: [], glow: [] };
+function kit({ mount: c, m, fit }) {
+  const list = [], glow = finish('#000000', 0, 1, 0, LAMP), metal = finish('#39434f', 0.85, 0.3, 0.5), dark = finish('#0a0d12', 0.2, 0.7);
   // Part, stage, then the folded pose: a turn about Z and a squash around a pivot.
-  const add = (kind, stage, geo, pivot, turn = 0, squash = [0.1, 0.1, 0.1]) => out[kind].push({ geo, stage, pivot, turn, squash });
-  for (const s of [1, -1]) {
+  const add = (stage, geo, pivot, turn = 0, squash = [0.1, 0.1, 0.1]) => list.push({ geo: geo.applyMatrix4(fit), stage, pivot: new THREE.Vector3(...pivot).applyMatrix4(fit), turn, squash });
+  const [rx, ry, rz] = c.rocket, jets = [];
+  sides((s) => {
     // Foils: struts swing down from the keel with a swept blade reaching outboard.
-    const p = [s * c.foil, c.keel + 0.25, 0.9], cant = s * 0.2;
-    add('metal', FOILS, box(0.13, 1.35, 0.55, s * (c.foil + 0.12), c.keel - 0.45, 0.9, 0.12, 0, cant), p, -s * 1.5);
-    add('accent', FOILS, plate([[-s * 0.5, 0.35], [s * 1.35, -0.25], [s * 1.35, -0.55], [-s * 0.5, -0.35]], 0.09, s * (c.foil + 0.25), c.keel - 1.05, 0.9, s * 0.12), p, -s * 1.5);
-    add('glow', FOILS, box(1.75, 0.07, 0.09, s * (c.foil + 0.68), c.keel - 1.02, 0.47, 0, s * 0.11, s * 0.12), p, -s * 1.5);
-    const q = [s * c.foil * 0.8, c.keel + 0.25, -2.5];
-    add('metal', FOILS, box(0.13, 1.25, 0.42, s * c.foil * 0.8, c.keel - 0.42, -2.5, 0.15), q, -s * 1.2);
+    const p = [s * c.foil, c.keel + 0.25, 0.9], x0 = s * (c.foil - 0.3), x1 = s * (c.foil + 1.4), y0 = c.keel - 1.05;
+    add(FOILS, upright(s * (c.foil + 0.16), c.keel - 1.05, c.keel + 0.3, 1.2, 0.42, 0.62, -0.15, 0.17, metal, -s * 0.2), p, -s * 1.5);
+    add(FOILS, foil([{ x: x0, y: y0, z: 1.3, chord: 0.66 }, { x: (x0 + x1) / 2, y: y0 + 0.06, z: 1.08, chord: 0.52 }, { x: x1, y: y0 + 0.26, z: 0.7, chord: 0.24 }], 0.13, m.accent), p, -s * 1.5);
+    add(FOILS, foil([{ x: x0, y: y0, z: 0.66, chord: 0.07 }, { x: x1, y: y0 + 0.26, z: 0.48, chord: 0.06 }], 0.9, glow), p, -s * 1.5);
+    add(FOILS, upright(s * c.foil * 0.8, c.keel - 1.03, c.keel + 0.25, -2.3, 0.34, 0.5, -0.12, 0.17, metal), [s * c.foil * 0.8, c.keel + 0.25, -2.5], -s * 1.2);
     // Wings: swept deltas off the hull sides with upright tips, wide enough to change the outline from behind.
-    const r = [s * c.x, c.y, -0.8], up = s * 0.3, tip = 1.75, tx = s * (c.x + tip * Math.cos(up)), ty = c.y + tip * Math.sin(0.3);
-    add('accent', WINGS, plate([[-s * 0.15, 1.2], [s * tip, -1.45], [s * tip, -2.35], [-s * 0.15, -1.75]], 0.1, s * c.x, c.y + 0.05, 0, up), r, -s * 1.7);
-    add('metal', WINGS, box(0.07, 0.95, 0.85, tx, ty + 0.25, -1.95, -0.35, 0, -s * 0.12), r, -s * 1.7);
-    add('glow', WINGS, plate([[0, 1.3], [s * tip, -1.4], [s * tip, -1.56], [0, 1.06]], 0.14, s * c.x, c.y + 0.07, 0, up), r, -s * 1.7);
-    add('glow', WINGS, box(0.11, 0.98, 0.1, tx, ty + 0.27, -2.4, -0.35, 0, -s * 0.12), r, -s * 1.7);
-    add('glow', WINGS, plate([[0, -1.7], [s * tip, -2.3], [s * tip, -2.42], [0, -1.84]], 0.13, s * c.x, c.y + 0.07, 0, up), r, -s * 1.7);
-  }
-  add('metal', FOILS, box(c.foil * 1.6 + 1.3, 0.08, 0.42, 0, c.keel - 1.02, -2.62), [0, c.keel + 0.25, -2.5]);
+    const r = [s * c.x, c.y, -0.8], tip = 1.7, up = 0.3, tx = c.x + tip * Math.cos(up), ty = c.y + tip * Math.sin(up), fold = -s * 1.7;
+    const st = (k, z, chord) => ({ x: s * (c.x - 0.15 + (tx - c.x + 0.15) * k), y: c.y + (ty - c.y) * k, z, chord });
+    add(WINGS, foil([st(0, 1.0, 2.7), st(0.35, 0.1, 1.95), st(1, -1.4, 0.95)], 0.055, m.accent), r, fold);
+    add(WINGS, foil([st(0.02, 1.07, 0.13), st(0.35, 0.18, 0.12), st(1, -1.33, 0.1)], 0.5, glow), r, fold);
+    add(WINGS, foil([st(0.1, -1.62, 0.1), st(1, -2.32, 0.08)], 0.45, glow), r, fold);
+    add(WINGS, upright(s * tx, ty - 0.22, ty + 0.78, -1.35, 1.05, 0.6, 0.42, 0.075, m.hull, s * 0.1), r, fold);
+    add(WINGS, upright(s * tx, ty - 0.2, ty + 0.76, -2.4, 0.09, 0.07, 0, 0.5, glow, s * 0.1), r, fold);
+    // Rocket pods swing up out of the engine deck on pylons.
+    const x = s * rx, at = [s * rx * 0.55, 0.5, rz], small = [0.35, 0.3, 0.45], turn = s * 1.1, R = 0.25;
+    add(REAR, lathe([[R * 0.86, -1.02], [R, -0.94], [R * 1.04, -0.2], [R, 0.5], [R * 0.78, 0.86], [R * 0.42, 1.1], [0, 1.2]], m.hull, x, ry, rz, 18), at, turn, small);
+    for (const q of [-0.62, 0.36]) add(REAR, lathe([[R * 1.02, q - 0.11], [R * 1.1, q - 0.09], [R * 1.1, q + 0.09], [R * 1.02, q + 0.11]], q > 0 ? m.accent : metal, x, ry, rz, 18), at, turn, small);
+    add(REAR, lathe([[R * 1.1, -0.38], [R * 1.13, -0.36], [R * 1.13, -0.31], [R * 1.1, -0.29]], glow, x, ry, rz, 18), at, turn, small);
+    add(REAR, lathe([[R * 1.36, -1.6], [R * 1.3, -1.56], [R * 1.05, -1.36], [R * 0.72, -1.12], [R * 0.8, -1.0]], m.chrome, x, ry, rz, 20), at, turn, small);
+    add(REAR, lathe([[R * 0.7, -1.12], [R * 0.95, -1.36], [R * 1.28, -1.58]], m.burnt, x, ry, rz, 18), at, turn, small);
+    add(REAR, lathe([[R * 1.28, -1.6], [R * 1.38, -1.62], [R * 1.4, -1.57], [R * 1.34, -1.55]], glow, x, ry, rz, 20), at, turn, small);
+    add(REAR, lathe([[0, -1.1], [R * 0.72, -1.1]], glow, x, ry, rz, 12), at, turn, small);
+    add(REAR, skin([oval(rz - 0.7, 0.1, 0.62, x * 0.86, ry - 0.42, 0.7, 8), oval(rz + 0.45, 0.13, 0.62, x * 0.86, ry - 0.42, 0.7, 8)], dark, { along: 1, around: 1 }), at, turn, small);
+    for (const a of [0.5, 2.1]) add(REAR, upright(x + s * Math.sin(a) * R, ry + Math.cos(a) * R, ry + Math.cos(a) * R * 2.2, rz - 0.55, 0.5, 0.26, 0.26, 0.08, m.accent, s * Math.sin(a) * R * 1.2), at, turn, small);
+    jets.push(new THREE.Vector3(x, ry, rz - 1.45).applyMatrix4(fit).toArray());
+  });
+  add(FOILS, foil([{ x: -c.foil * 0.8 - 0.65, y: c.keel - 1.0, z: -2.42, chord: 0.36 }, { x: 0, y: c.keel - 1.04, z: -2.3, chord: 0.5 }, { x: c.foil * 0.8 + 0.65, y: c.keel - 1.0, z: -2.42, chord: 0.36 }], 0.13, metal), [0, c.keel + 0.25, -2.5]);
   // Upper spoiler: rises off the stock wing on two struts.
-  const [wy, wz, span] = c.wing, w = span * 1.32, pivot = [0, wy, wz], flat = [0.72, 0.04, 0.7];
-  add('accent', REAR, box(w, 0.09, 0.72, 0, wy + 0.88, wz - 0.3, -0.24), pivot, 0, flat);
-  add('glow', REAR, box(w, 0.1, 0.08, 0, wy + 0.79, wz - 0.67, -0.24), pivot, 0, flat);
-  for (const s of [1, -1]) {
-    add('metal', REAR, box(0.08, 0.95, 0.4, s * span * 0.3, wy + 0.44, wz - 0.15, -0.3), pivot, 0, flat);
-    add('accent', REAR, box(0.07, 0.62, 0.95, (s * w) / 2, wy + 0.82, wz - 0.3, -0.24), pivot, 0, flat);
-  }
-  // Burner bells slide out of the exhausts.
-  for (const [x, y, z] of jets) {
-    const at = [x, y, z + 0.5], small = [0.4, 0.4, 0.1];
-    add('metal', REAR, prim(new THREE.CylinderGeometry(0.27, 0.42, 0.62, 14, 1, true), x, y, z - 0.2, Math.PI / 2), at, 0, small);
-    add('glow', REAR, prim(new THREE.TorusGeometry(0.42, 0.05, 6, 18), x, y, z - 0.5), at, 0, small);
-  }
-  for (const k in out) out[k] = morph(out[k]);
-  return out;
+  const [wy, wz, span] = c.wing, w = span * 0.62, pivot = [0, wy, wz], flat = [0.72, 0.04, 0.7], q = (x, d = 0, chord = 0.68) => ({ x, y: wy + 0.84 + 0.05 * (x / w) ** 2, z: wz + 0.24 + d - 0.12 * Math.abs(x / w), chord });
+  add(REAR, foil([q(-w), q(0), q(w)], 0.1, m.accent), pivot, 0, flat);
+  add(REAR, foil([q(-w, -0.66, 0.09), q(0, -0.66, 0.09), q(w, -0.66, 0.09)], 0.6, glow), pivot, 0, flat);
+  sides((s) => {
+    add(REAR, upright(s * span * 0.27, wy, wy + 0.84, wz + 0.22, 0.44, 0.32, 0.14, 0.12, metal), pivot, 0, flat);
+    add(REAR, upright(s * (w + 0.02), wy + 0.56, wy + 1.22, wz + 0.3, 0.95, 0.6, 0.3, 0.05, m.hull), pivot, 0, flat);
+  });
+  return { geo: morph(list), jets };
 }
 
 /** Bake parts into one geometry: base positions folded, one relative morph target per stage that deploys them. */
 function morph(list) {
   const count = list.reduce((n, p) => n + p.geo.attributes.position.count, 0), blank = () => new Float32Array(count * 3);
-  const pos = blank(), nor = blank(), dp = [blank(), blank(), blank()], dn = [blank(), blank(), blank()];
+  const pos = blank(), nor = blank(), col = blank(), mat = new Float32Array(count * 4), uv = new Float32Array(count * 2), dp = [blank(), blank(), blank()], dn = [blank(), blank(), blank()], idx = [];
   const v = new THREE.Vector3(), n = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
   let at = 0;
-  for (const { geo, stage, pivot, turn, squash } of list) {
-    const P = geo.attributes.position, N = geo.attributes.normal, c = new THREE.Vector3(...pivot), k = new THREE.Vector3(...squash);
-    for (let i = 0; i < P.count; i++, at += 3) {
+  for (const { geo, stage, pivot: c, turn, squash } of list) {
+    const P = geo.attributes.position, N = geo.attributes.normal, k = new THREE.Vector3(...squash);
+    col.set(geo.attributes.color.array, at * 3); mat.set(geo.attributes.aMat.array, at * 4); uv.set(geo.attributes.uv.array, at * 2);
+    for (const i of geo.index.array) idx.push(at + i);
+    for (let i = 0; i < P.count; i++, at++) {
       v.fromBufferAttribute(P, i).sub(c).multiply(k).applyAxisAngle(Z, turn).add(c); n.fromBufferAttribute(N, i).applyAxisAngle(Z, turn);
-      v.toArray(pos, at); n.toArray(nor, at);
-      dp[stage].set([P.getX(i) - v.x, P.getY(i) - v.y, P.getZ(i) - v.z], at);
-      dn[stage].set([N.getX(i) - n.x, N.getY(i) - n.y, N.getZ(i) - n.z], at);
+      v.toArray(pos, at * 3); n.toArray(nor, at * 3);
+      dp[stage].set([P.getX(i) - v.x, P.getY(i) - v.y, P.getZ(i) - v.z], at * 3);
+      dn[stage].set([N.getX(i) - n.x, N.getY(i) - n.y, N.getZ(i) - n.z], at * 3);
     }
     geo.dispose();
   }
-  const g = new THREE.BufferGeometry(), attr = (a) => new THREE.BufferAttribute(a, 3);
-  g.setAttribute('position', attr(pos)); g.setAttribute('normal', attr(nor));
-  g.morphAttributes.position = dp.map(attr); g.morphAttributes.normal = dn.map(attr); g.morphTargetsRelative = true;
+  const g = new THREE.BufferGeometry(), attr = (a, s = 3) => new THREE.BufferAttribute(a, s);
+  g.setAttribute('position', attr(pos)); g.setAttribute('normal', attr(nor)); g.setAttribute('uv', attr(uv, 2)); g.setAttribute('color', attr(col)); g.setAttribute('aMat', attr(mat, 4)); g.setIndex(idx);
+  g.morphAttributes.position = dp.map((a) => attr(a)); g.morphAttributes.normal = dn.map((a) => attr(a)); g.morphTargetsRelative = true;
   return g;
 }
 
@@ -214,78 +89,116 @@ export function glowColor(def) {
   return c.setHSL(h.h, 1, 0.55);
 }
 
-// Name board on the trailing edge of the wing, where the chase camera can read it.
-function boardTexture(def, number, label) {
-  return canvasTexture(512, 72, (c, W, H) => {
-    c.fillStyle = '#0b111c'; c.fillRect(0, 0, W, H);
-    c.fillStyle = def.colors.accent; c.fillRect(0, 0, 118, H); c.fillRect(0, H - 7, W, 7);
-    c.textBaseline = 'middle'; c.textAlign = 'center'; c.font = 'italic 800 64px "Barlow Condensed", Impact, sans-serif';
-    const a = new THREE.Color(def.colors.accent), pale = a.r * 0.3 + a.g * 0.59 + a.b * 0.11 > 0.3;
-    c.fillStyle = pale ? '#0b111c' : '#fff'; c.fillText(number, 58, H / 2 + 2); c.fillStyle = '#fff';
-    c.font = 'italic 800 52px "Barlow Condensed", Impact, sans-serif'; c.fillText(label.toUpperCase(), 315, H / 2 + 1, 370);
-  });
+/** Clearcoat paint whose finish comes from the aMat vertex attribute (see boatGeo.js). */
+function bodyMaterial(map, light, board) {
+  const u = { uLamp: { value: new THREE.Color() }, uBoost: { value: light.clone() }, uGlow: { value: 0 }, uBoard: { value: board } };
+  const m = new THREE.MeshPhysicalMaterial({ map, vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.07, envMapIntensity: 1.25 });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMat; varying vec4 vMat;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMat; uniform vec3 uLamp; uniform vec3 uBoost; uniform float uGlow; uniform float uBoard;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vMat.y;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.x;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vMat.w < -0.5 ? uLamp : vMat.w > 1.5 ? diffuseColor.rgb * uBoard : uBoost * uGlow * vMat.w;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= vMat.z;');
+  };
+  m.customProgramCacheKey = () => 'stormwake-body';
+  m.uniforms = u; return m;
 }
 
-let flameGeo;
+// ---- rocket flames ----
+const RINGS = 14, SEG = 12;
+let flameMat;
+/** All of a boat's exhausts in one mesh: `aFlame` is the nozzle it leaves from, `position` is (angle x, angle y, 0 nozzle .. 1 tip). */
+function flameGeometry(jets) {
+  const pos = [], from = [], kind = [], idx = [];
+  for (const j of jets) for (const core of [0, 1]) {
+    const base = pos.length / 3;
+    for (let r = 0; r <= RINGS; r++) for (let i = 0; i <= SEG; i++) { const a = (i / SEG) * Math.PI * 2; pos.push(Math.cos(a), Math.sin(a), r / RINGS); from.push(...j); kind.push(core); }
+    for (let r = 0; r < RINGS; r++) for (let i = 0; i < SEG; i++) { const a = base + r * (SEG + 1) + i, b = a + SEG + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aFlame', new THREE.Float32BufferAttribute(from, 3)); g.setAttribute('aCore', new THREE.Float32BufferAttribute(kind, 1)); g.setIndex(idx);
+  return g;
+}
+function flameMaterial(light) {
+  flameMat ||= new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uBurn: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Color() } },
+    vertexShader: /* glsl */ `
+      attribute vec3 aFlame; attribute float aCore; uniform float uBurn; uniform float uTime;
+      varying float vT; varying float vCore; varying vec3 vN; varying vec3 vP; varying vec3 vAxis;
+      void main() {
+        float t = position.z, core = aCore; vT = t; vCore = core;
+        float len = (0.5 + 5.2 * uBurn) * mix(1.0, 0.5, core) * (1.0 + 0.09 * sin(uTime * 61.0 + aFlame.x * 9.0) + 0.06 * sin(uTime * 97.0));
+        // Swells out of the bell, then necks down to a point.
+        float w = mix(0.27, 0.15, core) * (0.62 + 0.38 * uBurn) * (1.0 + 0.35 * sin(min(t * 4.0, 1.0) * 3.14159)) * pow(max(1.0 - t, 0.0), 0.75);
+        w *= 1.0 + 0.1 * uBurn * sin(t * 30.0 - uTime * 80.0) * (1.0 - t);
+        vec4 mv = modelViewMatrix * vec4(aFlame + vec3(position.xy * w, -len * t), 1.0);
+        vN = normalMatrix * vec3(position.xy, 0.0); vAxis = normalMatrix * vec3(0.0, 0.0, 1.0); vP = mv.xyz;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uBurn; uniform float uTime; uniform vec3 uTint; varying float vT; varying float vCore; varying vec3 vN; varying vec3 vP; varying vec3 vAxis;
+      void main() {
+        // Dense where you look through the middle, nothing at the rim: no hard cone edges.
+        // Measured across the flame, so it stays as bright from the chase camera, which looks almost along it.
+        vec3 ax = normalize(vAxis), across = normalize(vP - ax * dot(vP, ax));
+        float body = pow(abs(dot(normalize(vN), across)), mix(1.6, 1.1, vCore));
+        float diamonds = 0.75 + 0.45 * uBurn * pow(0.5 + 0.5 * cos(vT * 26.0 - 1.0), 3.0);
+        vec3 c = mix(mix(vec3(0.16, 0.5, 1.6), uTint * 1.1, smoothstep(0.15, 0.9, vT)), vec3(1.7, 1.85, 2.1) * diamonds, vCore);
+        // Thin out next to the lens, so a flame can never fill the screen.
+        float a = body * pow(1.0 - vT, 1.3) * mix(0.75, 1.0, vCore) * smoothstep(1.0, 5.0, length(vP));
+        gl_FragColor = vec4(c * a * (0.5 + 1.0 * uBurn), a);
+        ${OUTPUT_GLSL}
+      }`,
+  });
+  const m = flameMat.clone(); m.uniforms.uTint.value.copy(light); return m;
+}
+
+const BODY_DEPTH = plainDepth(), KIT_DEPTH = plainDepth(THREE.DoubleSide);   // apart, because sharing one between morphing and plain meshes makes three.js swap programs
+const kits = new WeakMap();
+
 export function createBoatModel(def, { number = 1, label = def.name, night = false } = {}) {
-  const g = geometry(def.hull), group = new THREE.Group();
+  const shape = boatShape(def), group = new THREE.Group();
+  if (!kits.has(shape)) { const k = kit(shape); kits.set(shape, { ...k, flames: flameGeometry(k.jets) }); }
+  const boost = kits.get(shape), jets = boost.jets, light = glowColor(def);
   group.rotation.order = 'YXZ';
-  const std = (o) => new THREE.MeshStandardMaterial(o);
-  const mats = {
-    hull: new THREE.MeshPhysicalMaterial({ color: def.colors.hull, metalness: 0.2, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08 }),
-    accent: std({ color: def.colors.accent, metalness: 0.2, roughness: 0.4 }),
-    dark: std({ color: '#14181f', metalness: 0.6, roughness: 0.45 }),
-    glass: std({ color: '#0c1c2b', metalness: 0.9, roughness: 0.08, transparent: true, opacity: 0.72 }),
-    metal: std({ color: '#c8d2dc', metalness: 0.95, roughness: 0.22 }),
-    tail: new THREE.MeshBasicMaterial(),
-  };
+  const map = liveryTexture(def, shape.style.design, String(number), label), board = night ? 0.7 : 0.25;
+  const paint = bodyMaterial(map, light, board), moving = bodyMaterial(map, light, board);
+  const body = new THREE.Mesh(shape.body, paint); body.castShadow = body.receiveShadow = true; body.customDepthMaterial = BODY_DEPTH;
+  const parts = new THREE.Mesh(boost.geo, moving); parts.castShadow = parts.receiveShadow = true; parts.customDepthMaterial = KIT_DEPTH;
+  parts.frustumCulled = false;                   // its bounds are those of the folded pose
+  const flame = new THREE.Mesh(boost.flames, flameMaterial(light)); flame.frustumCulled = false; flame.renderOrder = 7;
+  group.add(body, parts, flame);
+  const glass = shape.glass && new THREE.MeshPhysicalMaterial({ color: '#071019', metalness: 0.3, roughness: 0.06, clearcoat: 1, envMapIntensity: 1.1, transparent: true, opacity: 0.8 });
+  if (glass) group.add(new THREE.Mesh(shape.glass, glass));
   const idle = new THREE.Color('#ff2010').multiplyScalar(night ? 2.4 : 1.1), hot = new THREE.Color('#ff8a3c').multiplyScalar(5);
-  for (const k in mats) if (g[k]) { const m = new THREE.Mesh(g[k], mats[k]); m.castShadow = k !== 'tail'; m.receiveShadow = k !== 'tail' && k !== 'glass'; group.add(m); }
-  const map = boardTexture(def, number, label), [bw, by, bz] = g.plate;
-  const board = new THREE.Mesh(mergeGeometries([new THREE.PlaneGeometry(bw, bw * 0.14).rotateY(Math.PI), new THREE.PlaneGeometry(bw, bw * 0.14).translate(0, 0, 0.03)]), new THREE.MeshStandardMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: night ? 0.7 : 0.25, roughness: 0.5 }));
-  board.position.set(0, by, bz); group.add(board);
-  flameGeo ||= new THREE.ConeGeometry(0.24, 1, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.5);
-  const outer = new THREE.MeshBasicMaterial({ color: new THREE.Color('#2f9dff').multiplyScalar(2), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const inner = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff1c9').multiplyScalar(2.6), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
-  const flames = g.jets.map(([x, y, z]) => {
-    const f = new THREE.Group(); f.position.set(x, y, z);
-    const a = new THREE.Mesh(flameGeo, outer), b = new THREE.Mesh(flameGeo, inner);
-    b.scale.set(0.5, 0.5, 0.6); f.add(a, b); f.visible = false; group.add(f); return f;
-  });
-  // Transformation parts. Own materials, because sharing one between morphing and plain meshes makes three.js swap programs.
-  const light = glowColor(def), moving = { accent: mats.accent.clone(), metal: std({ color: '#39434f', metalness: 0.85, roughness: 0.3, side: THREE.DoubleSide }), glow: new THREE.MeshBasicMaterial() };
-  const lit = [mats.accent, moving.accent]; for (const m of lit) m.emissive.copy(light);
-  const parts = Object.keys(moving).map((k) => {
-    const m = new THREE.Mesh(g.kit[k], moving[k]);
-    m.castShadow = m.receiveShadow = k !== 'glow'; group.add(m); return m;
-  });
   const stage = (a, b) => { const x = Math.min(1, Math.max(0, (t - a) / (b - a))) - 1; return 1 + 2.4 * x * x * x + 1.4 * x * x; };   // eases out with a small overshoot
-  let burn = 0, t = 0, flash = 0, was = false, frames = 0;
+  let burn = 0, t = 0, flash = 0, was = false, lit = false, frames = 0, ride = 0;
   return {
-    group, jets: g.jets, light, lift: 0, deploy: 0,
-    update(dt, boosting, time) {
+    group, jets, light, lift: 0, deploy: 0, burn: 0,
+    /** `armed`: there is boost in the meter, so wear the rocket form. `boosting`: the rockets are firing. */
+    update(dt, armed, boosting, time, speed = 0) {
       burn += ((boosting ? 1 : 0) - burn) * Math.min(1, dt * 10);
-      mats.tail.color.copy(idle).lerp(hot, burn);
-      // Deploy in 0.4 s, fold away in 0.5. `t` only ever slides, so a tap of the button reverses mid-move without a jump.
-      if (boosting && !was) flash = 1;
-      was = boosting; flash = Math.max(0, flash - dt * 2.6);
-      t = Math.min(1, Math.max(0, t + (boosting ? dt / 0.4 : -dt / 0.5)));
-      const down = stage(0, 0.65), out = stage(0.15, 0.85), rear = stage(0.35, 1), glow = t * (0.85 + 0.15 * Math.sin(time * 23)) + flash * 0.8;
-      this.deploy = t; this.lift = 0.72 * down;
-      group.scale.set(1 + 0.1 * out, 1, 1 + 0.04 * out);          // the hull itself squats wider
-      for (const m of parts) {
-        // Drawn for the first few frames even when folded, so the shaders compile on the grid and not on the first boost.
-        m.visible = t > 0 || frames < 4;
-        m.morphTargetInfluences[FOILS] = down; m.morphTargetInfluences[WINGS] = out; m.morphTargetInfluences[REAR] = rear;
-      }
-      for (const m of lit) m.emissiveIntensity = glow * 0.55;
-      moving.glow.color.copy(light).multiplyScalar(0.4 + glow * 2.4);
-      flames.forEach((f, i) => {
-        f.visible = burn > 0.03 || frames < 4;
-        f.scale.set(0.6 + burn * 1.05, 0.6 + burn * 1.05, burn * (4.4 + flash * 2.5 + 0.8 * Math.sin(time * 61 + i * 2) + 0.5 * Math.sin(time * 97)));
-      });
+      paint.uniforms.uLamp.value.copy(idle).lerp(hot, burn);
+      // Deploy in 0.4 s, fold away in 0.5. `t` only ever slides, so a change of mind reverses mid-move without a jump.
+      if ((armed && !was) || (boosting && !lit)) flash = 1;
+      was = armed; lit = boosting; flash = Math.max(0, flash - dt * 2.6);
+      t = Math.min(1, Math.max(0, t + (armed ? dt / 0.4 : -dt / 0.5)));
+      const down = stage(0, 0.65), out = stage(0.15, 0.85), rear = stage(0.35, 1);
+      const glow = t * (0.3 + burn * (0.6 + 0.15 * Math.sin(time * 23))) + flash * 0.8;
+      ride += (smooth(4, 22, Math.abs(speed)) - ride) * Math.min(1, dt * 3);      // foils only carry the hull at speed
+      this.deploy = t; this.burn = burn * t; this.lift = down * (0.2 + 0.52 * ride);
+      group.scale.set(1 + 0.05 * out, 1, 1 + 0.02 * out);
+      // Drawn for the first few frames even when folded, so the shaders compile on the grid and not on the first pickup.
+      parts.visible = flame.visible = t > 0 || frames < 4;
+      parts.morphTargetInfluences[FOILS] = down; parts.morphTargetInfluences[WINGS] = out; parts.morphTargetInfluences[REAR] = rear;
+      paint.uniforms.uGlow.value = moving.uniforms.uGlow.value = glow * 0.35;
+      moving.uniforms.uLamp.value.copy(light).multiplyScalar(0.5 + glow * 2.2);
+      // A pilot flame shows the rockets are ready; the button opens them up.
+      const f = flame.material.uniforms; f.uTime.value = time; f.uBurn.value = clamp(rear, 0, 1) * (burn * (1 + flash * 0.35)); f.uTint.value.copy(light).multiplyScalar(clamp(rear, 0, 1) * (0.5 + 0.5 * burn));
       frames++;
     },
-    dispose() { for (const o of [mats, moving]) for (const k in o) o[k].dispose(); outer.dispose(); inner.dispose(); board.geometry.dispose(); board.material.dispose(); map.dispose(); },
+    dispose() { for (const m of [paint, moving, glass, flame.material]) m?.dispose(); map.dispose(); },
   };
 }

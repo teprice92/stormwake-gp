@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { WAVE_GLSL } from './waves.js';
 import { SKY_GLSL, FOG_GLSL, SHADOW_GLSL, OUTPUT_GLSL } from './glsl.js';
 
-// Camera-following grid: ~1.1 m cells near the middle, growing to the horizon.
-const CORE = 48, OUTER = 60, CELL = 1.1, GROW = 1.075;
+// Camera-following grid: ~1.1 m cells near the middle, growing to the horizon. Growth is gentle because the grid slides
+// with the camera: where cells are coarse next to the waves the surface pops at every step, and from a high jump
+// that part of the water is in plain view.
+const CORE = 48, OUTER = 96, CELL = 1.1, GROW = 1.04;
 function gridAxis() {
   const pos = [0];
   for (let i = 1, step = CELL; i <= CORE + OUTER; i++) { if (i > CORE) step *= GROW; pos.push(pos[i - 1] + step); }

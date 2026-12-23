@@ -7,11 +7,12 @@ const K_BUOY = 62, K_DAMP = 9.5; // heave spring / damping (per unit mass)
 
 /** Ruleset boost block to engine units. The meter runs 0..1. Rulesets write startAmount and drainPerSec out of 100
  *  and pickupAmount as 0..1; values are read by size, so either style works for any of them. Every field is optional,
- *  and fields from before v0.3 (airPerSec, nearMiss) are ignored: only pickups fill the meter. */
+ *  and fields from before v0.3 (airPerSec, nearMiss) are ignored: only pickups fill the meter.
+ *  startAmount is ignored too, since v0.4: every boat starts empty. */
 export function normalizeBoost(b) {
   b = b || {};
   const part = (v, d) => { v = num(v, d); return v > 1 ? v / 100 : v; };
-  return { start: clamp(part(b.startAmount, 40), 0, 1), drain: Math.max(0.02, part(b.drainPerSec, 26)), mult: clamp(num(b.speedMult, 1.45), 1, 2.5),
+  return { drain: Math.max(0.02, part(b.drainPerSec, 26)), mult: clamp(num(b.speedMult, 1.45), 1, 2.5),
     pickup: clamp(part(b.pickupAmount, 0.3), 0, 1), spacing: clamp(num(b.pickupSpacing, 130), 25, 2000), respawn: clamp(num(b.pickupRespawnSec, 6), 0.5, 600) };
 }
 
@@ -37,7 +38,7 @@ export class Boat {
     this.x = this.y = this.z = this.vx = this.vy = this.vz = 0;
     this.yaw = this.pitch = this.roll = this.yawRate = this.pitchRate = this.rollRate = 0;
     this.steer = 0;
-    this.boost = boostRules.start;
+    this.boost = 0;            // everyone starts empty; above 0 the boat wears its rocket form
     this.boosting = false;
     this.contact = 1;
     this.airTime = 0;
@@ -76,7 +77,7 @@ export class Boat {
     this.throttle = input.throttle;
 
     // --- boost ---
-    if (input.boost && this.boost > (this.boosting ? 0 : 0.06)) {
+    if (input.boost && this.boost > 0) {
       if (!this.boosting) this.events.push({ type: 'boostStart' });
       this.boosting = true;
       this.boost = Math.max(0, this.boost - this.boostRules.drain * dt);

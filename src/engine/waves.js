@@ -60,7 +60,7 @@ export function waveSample(x, z, t, out = {}) {
 const f = (n) => { const s = n.toFixed(7); return s.includes('.') ? s : s + '.0'; };
 
 // vec3 stormWave(p) -> (height, dh/dx, dh/dz). Short waves fade out far from the
-// view centre, where the water mesh is too coarse to carry them.
+// view centre, before the water mesh gets too coarse to carry them.
 export const WAVE_GLSL = /* glsl */ `
 uniform float uTime;
 uniform float uAmp;
@@ -71,7 +71,7 @@ vec3 stormWave(vec2 p) {
   float ts = uTime * uWaveSpeed;
   float dist = length(p - uCenter);
   float ph, s, g, a;
-${WAVES.map((w) => `  a = ${f(w.a)} * (1.0 - smoothstep(${f(w.l * 6)}, ${f(w.l * 16)}, dist));
+${WAVES.map((w) => `  a = ${f(w.a)} * (1.0 - smoothstep(${f(30 + w.l * 3)}, ${f(60 + w.l * 6)}, dist));
   ph = ${f(w.kx)} * p.x + ${f(w.kz)} * p.y - ${f(w.w)} * ts + ${f(w.p)};
   s = 0.5 + 0.5 * sin(ph); g = 2.0 * a * s * cos(ph);
   r += vec3(a * (2.0 * s * s - 0.75), g * ${f(w.kx)}, g * ${f(w.kz)});`).join('\n')}

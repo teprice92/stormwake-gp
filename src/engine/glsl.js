@@ -36,10 +36,16 @@ float stormShadow(vec3 p) {
   vec2 e = abs(c.xy - 0.5) * 2.0;
   float edge = 1.0 - smoothstep(0.8, 0.98, max(e.x, e.y));
   if (edge <= 0.0 || c.z >= 1.0) return 1.0;
+  // Nine taps with smooth (quadratic) weights. Equal weights leave texel-sized steps, plain to see
+  // when a boat is in the air and its shadow lies alone on the water.
+  vec2 uv = c.xy / uShadowTexel, cell = floor(uv), f = uv - cell - 0.5;
+  vec2 wa = 0.5 * (0.5 - f) * (0.5 - f), wb = 0.75 - f * f, wc = 0.5 * (0.5 + f) * (0.5 + f);
   float z = c.z - 0.0012, s = 0.0;
-  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
-    s += step(z, unpackRGBAToDepth(texture2D(uShadowMap, c.xy + vec2(float(i), float(j)) * uShadowTexel * 1.3)));
-  return mix(1.0, s / 9.0, edge);
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+    vec2 w = vec2(i < 0 ? wa.x : i > 0 ? wc.x : wb.x, j < 0 ? wa.y : j > 0 ? wc.y : wb.y);
+    s += w.x * w.y * step(z, unpackRGBAToDepth(texture2D(uShadowMap, (cell + 0.5 + vec2(float(i), float(j))) * uShadowTexel)));
+  }
+  return mix(1.0, s, edge);
 }
 `;
 export const OUTPUT_GLSL = '#include <tonemapping_fragment>\n#include <colorspace_fragment>';
@@ -85,3 +91,30 @@ export function canvasTexture(w, h, draw) {
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
+
+/** Shadow-pass material that never takes a colour map. Three's shared one remembers the last caster's map and re-uploads it
+ *  after that map was disposed, leaking a texture per track change. None of our casters are cut-outs, so none needs it. */
+export function plainDepth(side = THREE.FrontSide) {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side });
+  Object.defineProperty(m, 'map', { get: () => null, set: () => {} });
+  return m;
+}
+/** Fades light shafts out next to the lens. A camera flying through one would otherwise have it fill the screen. */
+export const softNear = (near, far) => (m) => {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vEye;').replace('#include <project_vertex>', '#include <project_vertex>\nvEye = mvPosition.xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vEye;')
+      .replace('#include <opaque_fragment>', `diffuseColor.a *= smoothstep(${near.toFixed(1)}, ${far.toFixed(1)}, length(vEye));\n#include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => `soft-near-${near}-${far}`;
+  return m;
+};
+/** Shrinks instanced props away as the lens reaches them, instead of slicing them open on the near plane. */
+export const shyInstances = (near, far) => (m) => {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      transformed *= smoothstep(${near.toFixed(1)}, ${far.toFixed(1)}, distance(cameraPosition, (modelMatrix * instanceMatrix[3]).xyz));`);
+  };
+  m.customProgramCacheKey = () => `shy-${near}-${far}`;
+  return m;
+};

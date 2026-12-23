@@ -116,11 +116,12 @@ export class Game {
     clearTimeout(this.swap);
     this.swap = setTimeout(() => { if (this.state === 'tracks') this._attract(); }, 220);
   }
-  reroll() {
+  /** `button`: asked for by its button, which keeps the cursor. */
+  reroll(button = false) {
     if (!this.content.randomTrack) return;
     this.seed = Math.floor(Math.random() * 1e6);
     this.trackIndex = this.trackList().length - 1;   // the random course is always last
-    this._attract(); this.menu.tracks(); this.audio.play('ok');
+    this._attract(); this.menu.tracks(button ? 'REROLL RANDOM' : null); this.audio.play('ok');
   }
   toBoats() {
     clearTimeout(this.swap);
@@ -129,7 +130,7 @@ export class Game {
     // Show boats on calm-ish open water, far enough apart to stay out of each other's shot.
     this.show = Array.from({ length: this.players }, (_, p) => {
       const s = this.world.track.at(60 + p * 90, 0);
-      return { x: s.x, z: s.z, yaw: s.yaw, y: 0, pitch: 0, roll: 0, speed: 0, steer: 0, contact: 1, airTime: 0, vx: 0, vz: 0, boosting: false };
+      return { x: s.x, z: s.z, yaw: s.yaw, y: 0, pitch: 0, roll: 0, speed: 0, steer: 0, contact: 1, airTime: 0, vx: 0, vz: 0, boost: 0, boosting: false };
     });
     this.showViews = [];
     for (let p = 0; p < this.players; p++) this._showBoat(p);
@@ -331,7 +332,7 @@ export class Game {
       b.y = w.h - 0.2;
       const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
       b.pitch = Math.atan(w.dx * fx + w.dz * fz) * 0.8; b.roll = Math.atan(w.dx * fz - w.dz * fx) * 0.6;
-      b.boosting = this.ready[p];
+      b.boosting = this.ready[p]; b.boost = this.ready[p] ? 1 : 0;
       this.showViews[p].update(dt, t);
       const aspect = (this.w / this.players) / this.h;
       const near = aspect < 0.6 ? 17 : aspect < 1 ? 14 : 10.5;

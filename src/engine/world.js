@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { configureWaves, waveHeight, waveSample, waveState } from './waves.js';
-import { makeNoiseTexture, canvasTexture } from './glsl.js';
+import { makeNoiseTexture, canvasTexture, plainDepth, softNear, shyInstances } from './glsl.js';
 import { createWater, bakeShore } from './water.js';
 import { createSky } from './sky.js';
 import { Particles } from './particles.js';
@@ -15,11 +15,7 @@ const BIOMES = {
   neon: { low: '#1b1d2e', mid: '#23263b', high: '#2c3050', rock: '#161826', plants: 'city', elev: 0.4 },
   storm: { low: '#4d4a47', mid: '#4e5a46', high: '#394636', rock: '#3c3b3d', plants: 'pine', elev: 0.45 },
 };
-// Three's shared depth material remembers the last caster's colour map and re-uploads it after
-// that map was disposed, leaking a texture per track change. None of our casters are cut-outs,
-// so they use one that never takes a map.
-const DEPTH = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-Object.defineProperty(DEPTH, 'map', { get: () => null, set: () => {} });
+const DEPTH = plainDepth();
 let noiseTex;
 const SPAN = 78; // half-width of the area covered by sun shadows, metres
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler();
@@ -329,7 +325,7 @@ export class World {
       if (clear(tmp.x, tmp.z)) spots.push({ x: tmp.x, z: tmp.z, m: M.identity().clone(), c: (i % 2 ? cols[1] : cols[0]).clone().multiplyScalar(th.night ? 1.6 : 1) });
     }
     const g = mergeGeometries([new THREE.SphereGeometry(0.85, 12, 8).toNonIndexed(), new THREE.ConeGeometry(0.5, 1.5, 10).translate(0, 1.2, 0).toNonIndexed()]);
-    const m = th.night ? new THREE.MeshBasicMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.4 });
+    const m = shyInstances(1.8, 5)(th.night ? new THREE.MeshBasicMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.4 }));
     const mesh = this._instances(g, m, spots);
     if (mesh) { mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.edge = { mesh, spots }; }
 
@@ -339,11 +335,12 @@ export class World {
       track.at(i * track.checkpointLength, side * (track.half + 1.5), tmp);
       if (clear(tmp.x, tmp.z)) py.push({ m: mat4(tmp.x, 3.6, tmp.z, 0, 1).clone(), c: C('#28f0c0').multiplyScalar(1.5) });
     }
-    this._instances(new THREE.CylinderGeometry(0.28, 0.45, 9, 8), new THREE.MeshBasicMaterial(), py);
+    this._instances(new THREE.CylinderGeometry(0.28, 0.45, 9, 8), shyInstances(2.5, 7)(new THREE.MeshBasicMaterial()), py);
+    // Jumps that cut a corner put the camera right through these, so they melt away as it gets close.
     this._instances(new THREE.CylinderGeometry(1.1, 1.1, 46, 12, 1, true).translate(0, 20, 0),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.2, map: canvasTexture(4, 128, (c, W, H) => {
+      softNear(5, 26)(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.2, map: canvasTexture(4, 128, (c, W, H) => {
         const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#000'); g.addColorStop(1, '#fff'); c.fillStyle = g; c.fillRect(0, 0, W, H);
-      }), blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), py);
+      }), blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })), py);
 
     // Chevron boards facing oncoming boats on the outside of bends.
     const board = (dir) => canvasTexture(256, 96, (c, W, H) => {

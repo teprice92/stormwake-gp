@@ -9,12 +9,23 @@ Playtest verdict (v0.2, real GPU): likes it a lot for a first iteration. Physics
 4. **Soundtrack** — none currently; add music.
 5. **Sound effects a little generic** — replace/improve SFX with less generic, more characterful ones.
 
-## In progress (v0.2.1, uncommitted Dec 22, 2026)
-- Fullscreen toggle (button + F key, in-race/pause) and PWA install/offline — Claude session stormwake-fullscreen-pwa finished; files in working tree, NOT committed/pushed at last check. Taylor Dec 22, 2026: finish the fullscreen/PWA integration first, then roll into v0.3.
+## Shipped Dec 22, 2026
+- v0.2.1: fullscreen toggle (button + F key, in-race/pause) and PWA install/offline, pushed to GitHub main.
+- v0.3: boost pickups only (no earn-by-driving), visible boost transformation, base64 PWA icons; tests 13/13; pushed to GitHub main (079cfc2) at Taylor's word.
 
 ## Pending
 - GitHub Pages enablement (Taylor's switch, Settings -> Pages -> deploy from main).
+- v0.3 real-GPU playtest: pickup economy feel, transformation readability in split-screen, 4P frame rate on HIGH.
 - Real-GPU editor canvas check (looked dark headless in v0.2).
+- v0.5 soundtrack + SFX — Taylor has a Suno subscription for in-game music and an ElevenLabs account (Dec 23, 2026); Suno via browser sign-in, ElevenLabs not yet connected on Lando's machine.
 
 ## Icon shipping (Taylor's pick, Dec 22, 2026)
 - Ship PWA icons as base64 text + service-worker shim (logo-style trick) so install works on GitHub Pages, since PNGs cannot go through the text-only snapshot push. Done during v0.3 integration Dec 22, 2026: icons ship as assets/*.png.b64.txt, sw.js decodes and serves them as image/png (verified headless: 200, PNG magic bytes).
+
+## v0.4 (Taylor, Dec 22, 2026, after v0.3 shipped 079cfc2)
+- BUG: rendering messes up a little when jumping high on a map.
+- Boost transformation semantics change: boat is in boost/rocket form whenever boost is AVAILABLE (meter > 0), reverts to non-boost form when meter is empty. Boats start at 0 boost.
+- BUG: map/track selection screen goes off screen, selection gets messed up.
+- Boat models still look like rough polygons — improve to good-looking boats (this was the planned v0.4).
+
+Shipped Dec 23, 2026 at Taylor's word: v0.4 — smooth hulls/canopies/engines/liveries for all 10 boats, rocket form whenever meter > 0 (start at 0), track-select fits screen (hover no longer changes selection), high-jump fixes (checkpoint light-shaft washout, water popping, blocky shadows, mid-race shader stutter); tests 13/13. Real-GPU checks left: high jump, 4P HIGH frame rate in rocket form, paint/glow readability, physical gamepads. Note: ruleset startAmount is now inert (content docs may want updating).

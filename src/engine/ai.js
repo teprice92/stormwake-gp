@@ -96,7 +96,7 @@ export class Driver {
     inp.brake = excess > 4 ? clamp(excess / 12, 0.2, 1) : 0;
 
     const straight = limit > boat.vmax * 1.25 && Math.abs(err) < 0.2;
-    inp.boost = straight && (boat.boosting ? boat.boost > 0.05 : this.wantBoost && boat.boost > 0.28);
+    inp.boost = straight && (boat.boosting || (this.wantBoost && boat.boost > 0.28));
 
     // Wedged against something: ask for a respawn.
     this.stuck = Math.abs(boat.speed) < 3 || Math.abs(err) > 2 ? this.stuck + dt : 0;

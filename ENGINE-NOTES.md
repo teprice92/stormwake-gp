@@ -27,6 +27,14 @@ Add `&quality=high|medium|low|auto` to force a graphics tier without saving it. 
 - Boats transform while boosting: foils, wings, spoiler, burner bells, glow.
 - New files: `pickups.js` (simulation), `pickupView.js` (drawing). Both are in the `sw.js` precache list.
 
+## New in v0.4
+
+- New boats: smooth lofted hulls, painted liveries, canopies, outboards and turbines, and a different body for each of the ten. See Boat models below.
+- Rocket form follows the meter: on whenever there is any boost, off at zero. Everyone starts a race at zero.
+- Track select fits the window. Hovering no longer changes the track or the rules.
+- High jumps: four rendering faults fixed. See High jumps below.
+- New files: `boatGeo.js`, `boatShapes.js`, `boatLivery.js`, all in the `sw.js` precache list.
+
 ## Controls
 
 | | P1 | P2 | Gamepad |
@@ -64,7 +72,8 @@ Open it from the title screen or track select. EDIT THIS TRACK opens a saved tra
 
 Boost comes from pickups and nothing else. `Boat.collect()` is the only code that raises the meter. Air time, near misses and clean driving pay nothing, and that code is gone.
 
-- A race starts with `startAmount` in the meter. Rocket start (throttle within about half a second before GO) is still a shove forward, but no longer adds boost.
+- Every boat starts at 0, in every ruleset. `startAmount` is still required by the content schema, but the engine ignores it. Rocket start (throttle within about half a second before GO) is a shove forward and leaves the meter alone.
+- Any boost above 0 can be fired. The old 6% minimum is gone, so a boat in rocket form can always boost. AI boats burn down to 0 for the same reason.
 - `boat.stats.boost` scales how much of `speedMult` a boat gets.
 - Everyone shares the same pickups. A collected one vanishes for all boats and returns after `pickupRespawnSec`. A boat with a full meter still takes it.
 
@@ -74,14 +83,14 @@ Boost comes from pickups and nothing else. `Boat.collect()` is the only code tha
 
 | Field | Meaning | If absent |
 |---|---|---|
-| `startAmount` | meter at the start, out of 100 | 40 |
+| `startAmount` | ignored since v0.4: boats start empty | |
 | `drainPerSec` | meter used per second of boost, out of 100 | 26 |
 | `speedMult` | top speed multiplier while boosting | 1.45 |
 | `pickupAmount` | meter per pickup, 0..1 | 0.3 |
 | `pickupSpacing` | metres between automatic clusters (25 at least) | 130 |
 | `pickupRespawnSec` | seconds until a collected pickup returns | 6 |
 
-The first two and `pickupAmount` are read by size: above 1 is out of 100, 1 or below is a fraction. So `startAmount: 1` is a full meter, not 1%. Old `airPerSec` and `nearMiss` fields are ignored.
+`drainPerSec` and `pickupAmount` are read by size: above 1 is out of 100, 1 or below is a fraction. So `pickupAmount: 1` is a full meter, not 1%. Old `airPerSec` and `nearMiss` fields are ignored.
 
 ### Pickup placement (`pickups.js`)
 
@@ -91,18 +100,46 @@ The first two and `pickupAmount` are read by size: above 1 is out of 100, 1 or b
 - Automatic pickups keep clear of rocks, buoys, pillars, ramps and each other, and slide to a nearby spot if theirs is taken.
 - Track props `{ type: 'boost', t, offset, scale }` are added on top. `scale` sizes the pickup and its reach. One placed on a ramp floats above the deck.
 - Reach is 4.2 m from the hull's centre line.
-- AI drifts towards the nearest pickup ahead that it can reach without a hard turn. Ramps, solids and traffic take priority. It boosts above 28% meter (was 40%), about one pickup.
+- AI drifts towards the nearest pickup ahead that it can reach without a hard turn. Ramps, solids and traffic take priority. It starts a boost above 28% meter, about one pickup.
 
 `pickupView.js` draws them in three instanced meshes, however many there are. Lime is reserved for boost: pickups, meter, minimap dots and pop-ups.
 
-### Boost transformation (`boatModel.js`)
+### Rocket form (`boatModel.js`)
 
-- `kit(hullType)` builds hydrofoils, swept wings with upright tips, an upper spoiler and burner bells, positioned per hull type by `SIDE`. A new hull type needs an entry there.
-- Every part has a deployed and a folded pose, baked into one geometry per material (accent, metal, glow) with three morph targets: foils, wings, rear. A boosting boat costs three extra meshes and a glow patch on the water, and nothing when folded.
-- `update()` slides one value from 0 to 1 in 0.4 s and back in 0.5 s, with the three stages overlapping. Letting go halfway just reverses it.
-- The hull also rises 0.72 m, widens 10%, and its accent lights up in `glowColor(def)`. Dark accents borrow the hull colour.
-- It is visual only. `BoatView` adds the lift to the model and `Boat` never sees it.
-- The parts and flames are drawn for their first four frames while folded, so their shaders compile on the grid and not on the first boost.
+| Meter | Look | HUD label |
+|---|---|---|
+| 0 | stock boat | GRAB A PICKUP |
+| above 0 | foils, wings, raised spoiler, two rocket pods with a pilot flame | ROCKETS READY |
+| above 0, button held | full flame and glow | BOOSTING |
+
+- `model.update(dt, armed, boosting, time, speed)`: `armed` is `boat.boost > 0`. One value slides from 0 to 1 in 0.4 s and back in 0.5 s, so a change of mind reverses mid-move.
+- `kit()` builds the parts from the hull's entry in `MOUNTS` (`boatShapes.js`). A new hull type needs an entry there.
+- Every part has a deployed and a folded pose, baked into one mesh with three morph targets: foils, wings, rear. It is drawn only while deployed.
+- The hull rises on its foils with speed, 0.14 m at rest up to 0.72 m. Looks only: `BoatView` adds the lift and `Boat` never sees it.
+- Kit, flames and landing ring are drawn for the first few frames while hidden, so their shaders compile on the grid.
+
+## Boat models
+
+- `boatGeo.js`: the toolkit. `skin()` lofts a surface over cross-sections, smooth both ways, creased only where told (chines, sheer). `foil()` makes wings, fins and struts, `lathe()` nacelles and nozzles.
+- `boatShapes.js`: `mono`, `catamaran` and `hydro` hulls plus engines, canopies, wings and Tug Life's wheelhouse. `CAST` sets each shipped boat's proportions, engine count, cabin and livery. A boat not listed (generated content) gets a body from its stats.
+- `boatLivery.js`: paints a 1024 px texture per boat with one of five designs in hull and accent colours, name, number, panel lines and the wing's name board. Coordinates are centimetres on the hull.
+- Colour, metalness, roughness, clearcoat and glow are vertex attributes, so a whole boat is one mesh. A racing boat is 2 to 4 draws (body, glass, kit, flame) where v0.3 used up to 14. About 9,000 to 12,000 triangles each, plus 3,000 to 4,500 in rocket form.
+- Geometry is cached per boat and shared between races. Textures are repainted per race and disposed with the model.
+
+## Track select
+
+- `fit()` in `menu.js` picks the column count that shows every track as large as possible in the space between title and footer. If cards would get too small to read, the card grid alone scrolls. Rules and footer stay put.
+- The orange name bar is the chosen track, the white border is the cursor. Up and down follow the rows on screen.
+- Mouse: click chooses, a second click goes to the boats. Keyboard and gamepad choose as they move.
+
+## High jumps
+
+The jump glitch was reported from real hardware without details. Four faults show up in captured jumps, and all are fixed:
+
+- Cutting a corner in the air flew the camera through a checkpoint light shaft, washing out half the screen. Shafts now fade near the lens (`softNear`), and buoys, pylons and pickups shrink away before the near plane slices them (`shyInstances`), both in `glsl.js`.
+- The distant water popped each time its grid moved with the camera, visible mostly from above. The grid now grows more gently and short waves fade out before the cells get too coarse for them. Change per step at 14 m is a third of what it was.
+- Boat shadows on the water had blocky, striped edges, obvious once the boat left them behind. `SHADOW_GLSL` now weights its nine taps smoothly.
+- The first landing of a race compiled the splash ring's shader, a likely stall.
 
 ## Architecture
 
@@ -116,7 +153,7 @@ Simulation, no Three.js, runs in plain Node:
 
 Presentation:
 - `world.js` builds everything for a track. `resolveTheme` in `content.js` picks tropical, arctic, neon or storm scenery from the track's text and colours.
-- `water.js`, `sky.js`, `particles.js`, `boatModel.js`, `pickupView.js`, `boatView.js` (wake, hull foam, landing ring, contact shadow, spray), `glsl.js`.
+- `water.js`, `sky.js`, `particles.js`, `boatModel.js` (with `boatGeo.js`, `boatShapes.js`, `boatLivery.js`), `pickupView.js`, `boatView.js` (wake, hull foam, landing ring, contact shadow, spray), `glsl.js`.
 - `post.js`: graphics tiers and bloom.
 - `editor.js` (editor screen), `customTracks.js` (themes, checks beyond the schema, storage, JSON import and export).
 - `view.js` (split layouts, chase camera), `hud.js`, `menu.js`, `input.js`, `audio.js` (synthesised), `game.js` (screens, race lifecycle, render loop).
@@ -142,7 +179,7 @@ Lap count comes from the ruleset. `track.lapsDefault` is only used if a ruleset 
 - `World.aim()` recentres the shadow camera on the water ahead of each viewport's boat before it draws, so shadows render once per viewport. The light sits at least 25 degrees up, higher than the visible sunset sun, or whole bays would be in shade.
 - Water, wakes and foam are custom shaders. They read the same shadow map through `SHADOW_GLSL`.
 - Shore foam and shallows come from a distance-to-land texture baked per track (`bakeShore`).
-- Shadow casters use a custom depth material that ignores colour maps. Three's shared one leaked a texture per track change.
+- Shadow casters use a depth material that ignores colour maps (`plainDepth` in `glsl.js`). Three's shared one leaked a texture per track change.
 
 ### Custom track storage
 
@@ -150,6 +187,14 @@ Lap count comes from the ruleset. `track.lapsDefault` is only used if a ruleset 
 Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery field, so `resolveTheme` reads the biome from the id.
 
 ## Checked
+
+v0.4, in Node and headless Chromium with software GL, no page errors:
+- All 10 boats, stock and in rocket form. 1P in all three meter states, and a 4P split.
+- Every ruleset starts every boat at 0. Rocket start leaves the meter at 0. One pickup deploys the kit, 3% left keeps it out, 0 folds it.
+- AI races on the 6 shipped and 6 generated tracks: all finish, winning times from 2 s faster to 9 s slower than v0.3.
+- Track select at 8 window sizes from 640x360 to 1920x1080 with 0, 3 and 14 custom tracks, driven with real mouse and keyboard events. All 7 stock cards show without scrolling from 844x390 up; 390x844 and 640x360 scroll the grid.
+- 4P draw calls against v0.3: 555 instead of 809, or 705 instead of 1025 with every boat boosting. Triangles rose from 1.5 to 2.2 and 2.4 million, shadow passes included.
+- Editor race and return, service worker 0.4.0 with an offline reload, fullscreen, stable GPU memory over restarts, and `tests/content.test.mjs`.
 
 v0.3, in Node and headless Chromium with software GL, no page errors:
 - AI races on the 6 shipped and 6 generated tracks: all finish, winning times within 7 s of v0.2.1 using the v0.3 rulesets, pickups collected on the water and in the air, none overlapping a solid.
@@ -174,7 +219,8 @@ v0.1:
 
 ## Not done, or not checked
 
-- Never run on a real GPU, with physical gamepads or with a person driving. Frame rate, handling feel, AI difficulty and audio mix all need a playtest. Resolution drops automatically if a race runs slow.
+- v0.4 has not been run on a real GPU. Look first at a high jump on the track where the glitch was seen, 4P frame rate on HIGH with every boat in rocket form, paint and bloom brightness, and how readable the rocket form is in split-screen.
+- Not tested here with physical gamepads or a person driving. Frame rate, handling feel, AI difficulty and audio mix all need a playtest. Resolution drops automatically if a race runs slow.
 - Some keyboards block certain key combinations when two people share them. A pad for P2 avoids it.
 - Bloom strength, the tier settings and the AUTO thresholds were tuned on software rendering. They need a look on real hardware, 4P HIGH first.
 - The editor was not tested with touch, and it needs a mouse or keyboard: a gamepad can only back out of it.

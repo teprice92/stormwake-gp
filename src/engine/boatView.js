@@ -92,14 +92,14 @@ export class BoatView {
 
   update(dt, time) {
     const b = this.boat, g = this.model.group;
-    this.model.update(dt, b.boosting, time);
-    // Up on the foils while boosting. Looks only: the physics hull stays where it was.
+    this.model.update(dt, b.boost > 0, b.boosting, time, b.speed);
+    // Up on the foils in rocket form. Looks only: the physics hull stays where it was.
     g.position.set(b.x, b.y + 0.32 + this.model.lift, b.z);
     g.rotation.set(-b.pitch, b.yaw, b.roll);
     this.glow.visible = this.model.deploy > 0 || this.frames++ < 4;
     this.glow.position.set(b.x, 0, b.z); this.glow.rotation.y = b.yaw;
     const alt = Math.max(0, b.y - waveHeight(b.x, b.z, time));
-    this.glow.material.uniforms.uOn.value = this.model.deploy * clamp(1 - alt / 9, 0, 1);
+    this.glow.material.uniforms.uOn.value = this.model.deploy * (0.25 + 0.75 * this.model.burn) * clamp(1 - alt / 9, 0, 1);
     this.shadow.position.set(b.x, 0, b.z); this.shadow.rotation.y = b.yaw;
     this.shadow.scale.setScalar(1 + alt * 0.05);
     // With a real sun shadow in play this only has to ground the hull.
@@ -111,13 +111,15 @@ export class BoatView {
       this.ring.scale.setScalar(2.5 + (1 - Math.exp(-age * 2.2)) * (5 + 6 * u.uPower.value));
       if (age > 1.7) this.ring.visible = false;
     }
+    // Drawn blank on the first frames, or its shader would compile, and stall the game, on the first landing.
+    if ((this.warm = (this.warm || 0) + 1) < 4) this.ring.visible = true;
     this._trail(time);
     this._spray(dt, time);
   }
 
   _trail(time) {
     const b = this.boat, fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), T = this.trail;
-    const a = b.onRamp ? 0 : clamp(b.contact * 1.4, 0, 1) * clamp((Math.abs(b.speed) - 3) / 16, 0, 1) * (1 + 0.6 * this.model.deploy);
+    const a = b.onRamp ? 0 : clamp(b.contact * 1.4, 0, 1) * clamp((Math.abs(b.speed) - 3) / 16, 0, 1) * (1 + 0.6 * this.model.burn);
     const p = { x: b.x - fx * 2.2, z: b.z - fz * 2.2, sx: -fz, sz: fx, t: time, a };
     if (T.length > 1 && Math.hypot(T[1].x - p.x, T[1].z - p.z) > 25) T.length = 0;  // respawned
     if (T.length < 2 || Math.hypot(T[1].x - p.x, T[1].z - p.z) > SPACING) T.unshift(p); else T[0] = p;
@@ -162,7 +164,7 @@ export class BoatView {
     }
     // Two thin sheets of water peel off the foil tips.
     if (wet > 0.05 && v > 12 && this.model.deploy > 0.5) for (const side of [-1, 1]) {
-      this.foilCarry = (this.foilCarry || 0) + dt * wet * 70;
+      this.foilCarry = (this.foilCarry || 0) + dt * wet * (30 + 40 * this.model.burn);
       for (; this.foilCarry > 1; this.foilCarry--) {
         P.emit(t, b.x + fx * 0.6 + rx * side * 2.2, b.y + 0.1, b.z + fz * 0.6 + rz * side * 2.2, b.vx * 0.72 + rx * side * (5 + R() * 4), 3.5 + R() * 3, b.vz * 0.72 + rz * side * (5 + R() * 4), 0.5 + R() * 0.35, 0.12 + R() * 0.14, DROP);
       }
