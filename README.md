@@ -16,13 +16,14 @@ Hydro Thunder Hurricane formula. No install, no build step.
 - **Slipstream** — sit in a rival's whitewater to build up speed, then swing out and pass
 - **Dramatic maps** — plunge down 45 to 70 m waterfalls, race through canyons, and look for the hidden path on every track: smash its barrier, or hit the green activator to open the gate
 - **Storm eyes** — ten hidden collectables per track, saved in your browser
+- **Ring Master** — race for points: through the rings on the course, high ones past the ramps and a hidden one on every secret path. Dead centre and unbroken streaks pay extra, and points beat finishing order
 - **AI difficulty** — Easy, Normal or Hard on the track screen, remembered. Hard rivals take the racing line, choose their pickups and rocket off the start
 - AI rivals leave pickups for a human close behind them (less so on Hard)
 - Animated wave water with real buoyancy physics, spray/wake particles, AI fleet, rubber-banding
 - **AI-generatable content**: tracks, boats and rulesets are plain validated JSON/JS —
   see [docs/CONTENT.md](docs/CONTENT.md) for the schema + copy-paste AI prompt pack
 - Seeded procedural track generator (in-game "random track"), deterministic per seed
-- 6 tracks, 10 boats, 5 rulesets, plus an in-game track editor
+- 6 tracks, 10 boats, 6 rulesets, plus an in-game track editor
 - **Fullscreen (F) and installable PWA** — works offline once loaded
 - **Touch controls** — race on a phone or tablet in landscape, no gamepad needed
 
@@ -52,4 +53,4 @@ Orchestrated by Lando (Muse) with Claude Opus 5.6 (engine) and Codex Astra 6.3
 (content system) building in parallel against [docs/SPEC.md](docs/SPEC.md).
 Engine notes: [ENGINE-NOTES.md](ENGINE-NOTES.md) · Content notes: [CONTENT-NOTES.md](CONTENT-NOTES.md)
 
-Tests: `node --test tests/` · Balance report: `node tools/balance-sim.mjs`
+Tests: `node --test tests/` · Balance report: `node tools/balance-sim.mjs` · Ring Master report: `node tools/ring-sim.mjs`

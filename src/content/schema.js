@@ -47,7 +47,7 @@ export function validateTrack(track) {
     theme: { sky: color, water: color, fog: color, sun: color,
       waveAmp: number(0), waveSpeed: number(0) },
     spline: array, props: array,
-    ...optional(track, { chaos: array, elevation: array, shortcuts: array, collectables: array })
+    ...optional(track, { chaos: array, elevation: array, shortcuts: array, collectables: array, rings: array })
   }, 'track', errors)
   if (Array.isArray(track?.chaos)) {
     for (const [i, pass] of track.chaos.entries()) {
@@ -99,9 +99,10 @@ export function validateTrack(track) {
     }
   }
   const reference = id => routes.has(id) ? null : 'expected existing shortcut id'
-  if (Array.isArray(track?.collectables)) {
-    for (const [i, item] of track.collectables.entries()) {
-      const path = 'track.collectables[' + i + ']'
+  for (const layer of ['collectables', 'rings']) {
+    if (!Array.isArray(track?.[layer])) continue
+    for (const [i, item] of track[layer].entries()) {
+      const path = 'track.' + layer + '[' + i + ']'
       check(item, { t: unit, offset: number(-1, 1),
         ...optional(item, { height: number(0), shortcut: reference }) }, path, errors)
       const route = routes.get(item?.shortcut)
@@ -156,10 +157,18 @@ export function validateDifficulties(table) {
   return result(errors)
 }
 
+const bonus = number(0, Infinity, true)
+const ringRules = {
+  mode: choice('ring-master'),
+  scoring: { pointsPerRing: number(1, Infinity, true), centerBonus: bonus,
+    streakBonus: bonus, raisedRingBonus: bonus, tieBreak: choice('finish-time') }
+}
+
 export function validateRules(rules) {
   const errors = []
   check(rules, {
     ...identity, laps, rubberBand: unit, aiCount: number(0, Infinity, true),
+    ...(rules && (Object.hasOwn(rules, 'mode') || Object.hasOwn(rules, 'scoring')) ? ringRules : {}),
     ...optional(rules, { difficulty: choice('easy', 'normal', 'hard') }),
     collisions: v => typeof v === 'boolean' ? null : 'expected boolean',
     boost: { startAmount: number(0), drainPerSec: number(0), speedMult: number(1),

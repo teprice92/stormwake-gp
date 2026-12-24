@@ -3,6 +3,7 @@ import { Driver } from './ai.js';
 import { Pickups } from './pickups.js';
 import { levelOf } from './difficulty.js';
 import { Drama } from './drama.js';
+import { Rings, hasRings, ringMode } from './rings.js';
 import { Chaos, DEFAULT_CHAOS } from './chaos.js';
 import { clamp, damp, num, rng, smooth, wrapAngle } from './util.js';
 
@@ -58,6 +59,10 @@ export class Race {
     this.order = [...this.entries].reverse();
     this.boats = this.entries.map((e) => e.boat);
     this.finished = 0;
+    /** Ring Master on a course that has rings, else null and the first over the line wins. `standings` is who is winning, `place` each one's rank in it. */
+    const rings = ringMode(rules) && hasRings(track.def) ? new Rings(track, this.laps, this.entries, rules.scoring) : null;
+    this.rings = rings?.list.length ? rings : null;
+    this.standings = this.rings ? [...this.order] : this.order;
     this._rank();
   }
 
@@ -89,7 +94,7 @@ export class Race {
         this._launch(e, inp, dt, live);
       } else {
         if (e.player < 0) { this._mood(e); if (live && e.launch >= 0) { if (this.random() < this.level.start) this._rocket(b); e.launch = -1; } }
-        inp = e.driver.update(dt, b, track, boats, this.pickups, e.player < 0 ? e.mood : undefined);
+        inp = e.driver.update(dt, b, track, boats, this.pickups, e.player < 0 ? e.mood : undefined, e.player < 0 && live ? this.rings?.goal(e) : null);
         if (e.player >= 0) { b.pace = 0.8; }
         else {
           // Rubber band: chase when behind the best human, ease off when ahead. The front two chase with less help.
@@ -109,6 +114,7 @@ export class Race {
     // Nothing is up for grabs before GO, or for boats coasting round after the flag.
     if (live) this.pickups.step(this.time, this.entries.filter((e) => e.finishTime === null).map((e) => e.boat), (b) => this._respawnTime(b));
     for (const e of this.entries) this._progress(e, dt);
+    this.rings?.step(this.time, this.entries);
     this._rank();
   }
 
@@ -297,7 +303,10 @@ export class Race {
       return b.progress - a.progress;
     });
     this.order.forEach((e, i) => { e.position = i + 1; });
+    if (this.rings) this.standings.sort(Rings.compare).forEach((e, i) => { e.place = i + 1; });
   }
 
+  /** Nobody left on the water, so the standings are final. */
+  get settled() { return this.finished === this.entries.length; }
   get humansDone() { return this.humans.length > 0 && this.humans.every((e) => e.finishTime !== null); }
 }

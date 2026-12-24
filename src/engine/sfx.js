@@ -63,7 +63,7 @@ function crashBuffer(c) {
 const GAP = { plunge: 1, splashdown: 0.3, smash: 0.2, hit: 0.07, draft: 1.2, land: 0.06, move: 0.03 };      // scraping a wall reports a hit on every physics step
 
 // Measured against an engine at full throttle, so the cues that matter stay above it.
-const LEVEL = { count: 3.8, go: 1.9, land: 0.72, plunge: 1.3, splashdown: 1.1, smash: 1.2, activate: 1.6, eye: 1.6, pickup: 1.3, pickupRed: 1.5, jump: 1.25, draft: 1.6, 'hail-police': 1.5, 'hail-tour': 1.7, 'hail-creature': 1.5, boostStart: 1.7, checkpoint: 1.8, launch: 1.8, lap: 1.8, finish: 1.4 };
+const LEVEL = { count: 3.8, go: 1.9, land: 0.72, plunge: 1.3, splashdown: 1.1, smash: 1.2, activate: 1.6, eye: 1.6, pickup: 1.3, pickupRed: 1.5, ring: 1.6, ringMiss: 1.1, jump: 1.25, draft: 1.6, 'hail-police': 1.5, 'hail-tour': 1.7, 'hail-creature': 1.5, boostStart: 1.7, checkpoint: 1.8, launch: 1.8, lap: 1.8, finish: 1.4 };
 
 export class Sfx {
   constructor(ctx, out) {
@@ -212,6 +212,10 @@ export class Sfx {
         this._air('bandpass', 400, 4200, 0.24, 0.3, { q: 2, attack: 0.14 });
         this._tone(130, 40, 0.4, 0.5); this._brass(294, 0.4, 0.04, 0.1);
         return [587, 880, 1175, 1760].forEach((f, i) => this._bell(f, 0.4 + 0.12 * i, 0.13, { delay: 0.08 + 0.05 * i }));
+
+      // Through a ring: a chime that climbs a scale as the streak grows. A miss: a hollow knock.
+      case 'ring': { const f = 659 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26][Math.min(11, Math.round(p * 12) - 1)] / 12 || 0); this._bell(f, 0.4, 0.15, { ratio: 2, bright: 1.6 }); return this._bell(f * 1.5, 0.5, 0.09, { delay: 0.06, ratio: 2, bright: 1.2 }); }
+      case 'ringMiss': this._tone(210, 120, 0.2, 0.2, { type: 'triangle' }); return this._tone(140, 80, 0.26, 0.2, { delay: 0.09, type: 'triangle' });
 
       // Boost jump: a pneumatic kick, then air rushing under the hull.
       case 'jump':

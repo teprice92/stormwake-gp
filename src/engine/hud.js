@@ -1,4 +1,5 @@
 import { clamp, fmtTime, ordinal } from './util.js';
+import { RING_COLOR } from './rings.js';
 
 const PCOL = ['#ff7a2b', '#2fd4ff', '#b7ff3c', '#ff5fc4'];
 const PICKUP = { blue: '#1f8bff', red: '#ff2a2a' };       // on the map
@@ -27,6 +28,7 @@ export class Hud {
       <div class="h-pos"><b data-k="pos"></b><sup data-k="ord"></sup><i data-k="of"></i></div>
       ${solo ? '' : `<div class="h-tag">P${entry.player + 1}</div>`}
       <div class="h-lap"><span>LAP</span><b data-k="lap"></b><em data-k="time"></em><small data-k="best"></small><small class="h-eyes" data-k="eyes"></small></div>
+      ${race.rings ? '<div class="h-rings"><b data-k="pts"></b><span>PTS</span><em data-k="streak"></em></div>' : ''}
       <canvas class="h-map" width="200" height="200"></canvas>
       <div class="h-speed"><div><b data-k="mph"></b><span>MPH</span></div>
         <div class="h-boost" data-k="meter"><i data-k="bar"></i><u></u></div><span class="h-bl" data-k="bl">BOOST</span></div>
@@ -102,17 +104,22 @@ export class Hud {
       case 'launch': return this.message('ROCKET START', '', 1.3);
       case 'checkpoint': return this.message('CHECKPOINT', ev.split > 0.005 ? `+${ev.split.toFixed(2)}` : 'FASTEST', 1.1);
       case 'lap': return this.message(ev.last ? 'FINAL LAP' : `LAP ${ev.lap}`, `${fmtTime(ev.time)}${ev.best ? '  BEST' : ''}`);
-      case 'finish': return this.message(`${ev.rank}${ordinal(ev.rank)}`, `FINISHED  ${fmtTime(this.e.finishTime)}`, 1e9);
+      case 'ring': return this.pop(`${ev.hidden ? 'HIDDEN ' : ev.raised ? 'HIGH ' : ''}RING  +${ev.gained}${ev.centred ? '  CENTRED' : ''}`, 'ring');
+      case 'ringMiss': return this.pop(`${ev.hidden ? 'HIDDEN RING' : ev.raised ? 'HIGH RING' : 'RING'} MISSED${ev.lost > 1 ? `  STREAK OF ${ev.lost} LOST` : ''}`, 'miss');
+      case 'finish': if (this.race.rings) return this.message(`${this.e.ring.points.toLocaleString('en')} PTS`, `FINISHED  ${fmtTime(this.e.finishTime)}`, 1e9);
+        return this.message(`${ev.rank}${ordinal(ev.rank)}`, `FINISHED  ${fmtTime(this.e.finishTime)}`, 1e9);
     }
   }
 
   update() {
     const { e, race, k } = this, b = e.boat, clock = race.clock;
-    setText(k.pos, String(e.position)); setText(k.ord, ordinal(e.position)); setText(k.of, `/${race.entries.length}`);
+    const place = race.rings ? e.place : e.position;           // by points in Ring Master
+    setText(k.pos, String(place)); setText(k.ord, ordinal(place)); setText(k.of, `/${race.entries.length}`);
     setText(k.lap, `${Math.min(e.lap, race.laps)}/${race.laps}`);
     setText(k.time, fmtTime(e.finishTime ?? Math.max(0, clock)));
     setText(k.best, Number.isFinite(e.bestLap) ? `BEST ${fmtTime(e.bestLap)}` : '');
     const { eyes, found } = race.drama; setText(k.eyes, eyes.length ? `STORM EYES ${found}/${eyes.length}` : '');
+    if (race.rings) { const g = e.ring; setText(k.pts, g.points.toLocaleString('en')); setText(k.streak, g.streak > 1 ? `STREAK ${g.streak}` : `RINGS ${g.hit}/${race.rings.total}`); }
     if (b.path && !this.seen.has(b.path)) this.seen.set(b.path, this._sidePath(b.path));
     setText(k.mph, String(Math.round(Math.abs(b.speed) * 2.237)));
     k.bar.style.transform = `scaleX(${b.boost.toFixed(3)})`;
@@ -142,6 +149,8 @@ export class Hud {
     for (const o of this.race.drama.keys) if (o.active) { c.fillStyle = '#2dff7a'; c.fillRect(this.mx(o.x) - 4, this.mz(o.z) - 4, 8, 8); }
     c.fillStyle = '#ff6a1a'; c.fillRect(this.mx(t.x[0]) - 4, this.mz(t.z[0]) - 4, 8, 8);
     for (const p of this.race.pickups.list) if (p.active) { const r = p.tier === 'red' ? 3.5 : 2; c.fillStyle = PICKUP[p.tier]; c.fillRect(this.mx(p.x) - r, this.mz(p.z) - r, r * 2, r * 2); }
+    // Rings still to come this time round, the next one big.
+    if (this.race.rings) for (const [i, o] of this.race.rings.ahead(this.e).entries()) { c.beginPath(); c.arc(this.mx(o.x), this.mz(o.z), i ? 2.6 : 7, 0, 7); c.lineWidth = i ? 1.5 : 3.5; c.strokeStyle = RING_COLOR[o.kind]; c.stroke(); }
     for (const v of this.race.chaos.live) if (Math.floor(this.race.time * 5) % 2 && (v.behavior !== 'breach' || v.warn > 0.1)) { const p = v.behavior === 'breach' ? t.at(v.s, 0) : v; c.fillStyle = TRAFFIC[v.type]; c.beginPath(); c.moveTo(this.mx(p.x), this.mz(p.z) - 8); c.lineTo(this.mx(p.x) + 8, this.mz(p.z)); c.lineTo(this.mx(p.x), this.mz(p.z) + 8); c.lineTo(this.mx(p.x) - 8, this.mz(p.z)); c.fill(); }
     for (let i = this.race.order.length - 1; i >= 0; i--) {
       const e = this.race.order[i], me = e === this.e;

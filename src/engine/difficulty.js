@@ -16,14 +16,16 @@ import { readStore, writeStore } from './customTracks.js';
  *  chase      metres: with a human this close behind it leaves most pickups alone
  *  manners    seconds between the ones it takes anyway
  *  ease       rubber band: how much it slows down when ahead of the players, times the ruleset's own
- *  chaseUp    rubber band: how much it speeds up when behind them, likewise */
+ *  chaseUp    rubber band: how much it speeds up when behind them, likewise
+ *  ring       Ring Master only. go: chance that it goes for a ring at all; aim: how far off the middle it may steer, in radii;
+ *             hop: chance that it jumps for a raised one with no ramp; path: chance that it takes a hidden path with a ring on it */
 export const LEVELS = [
   { id: 'easy', name: 'Easy', blurb: 'Relaxed rivals who brake early and leave you the boost.',
-    pace: [0.82, 0.1], hold: -0.06, line: 0, wander: 1.15, react: 0.6, slew: 13, boost: 0.4, smart: false, dare: 0.08, start: 0, restraint: 1.2, chase: 200, manners: 8, ease: 1.4, chaseUp: 0.7 },
+    pace: [0.82, 0.1], hold: -0.06, line: 0, wander: 1.15, react: 0.6, slew: 13, boost: 0.4, smart: false, dare: 0.08, start: 0, restraint: 1.2, chase: 200, manners: 8, ease: 1.4, chaseUp: 0.7, ring: { go: 0.65, aim: 1.1, hop: 0.3, path: 0.25 } },
   { id: 'normal', name: 'Normal', blurb: 'A fair fight. Clean lines, and boost when it suits them.',
-    pace: [0.9, 0.1], hold: 0.02, line: 0.4, wander: 0.8, react: 0.2, slew: 16, boost: 0.65, smart: true, dare: 0.16, start: 0.3, restraint: 0.8, chase: 140, manners: 5, ease: 0.85, chaseUp: 1 },
+    pace: [0.9, 0.1], hold: 0.02, line: 0.4, wander: 0.8, react: 0.2, slew: 16, boost: 0.65, smart: true, dare: 0.16, start: 0.3, restraint: 0.8, chase: 140, manners: 5, ease: 0.85, chaseUp: 1, ring: { go: 0.85, aim: 0.8, hop: 0.6, path: 0.5 } },
   { id: 'hard', name: 'Hard', blurb: 'Racing line, rocket starts, and no waiting for you.',
-    pace: [0.98, 0.02], hold: 0.04, line: 0.75, wander: 0.4, react: 0, slew: 16, boost: 0.95, smart: true, dare: 0.16, start: 0.85, restraint: 0.25, chase: 60, manners: 1.5, ease: 0.2, chaseUp: 1.1 },
+    pace: [0.98, 0.02], hold: 0.04, line: 0.75, wander: 0.4, react: 0, slew: 16, boost: 0.95, smart: true, dare: 0.16, start: 0.85, restraint: 0.25, chase: 60, manners: 1.5, ease: 0.2, chaseUp: 1.1, ring: { go: 0.98, aim: 0.45, hop: 0.92, path: 0.85 } },
 ];
 export const NORMAL = LEVELS[1];
 

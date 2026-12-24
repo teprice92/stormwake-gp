@@ -4,6 +4,7 @@ import { Race } from './race.js';
 import { World } from './world.js';
 import { BoatView } from './boatView.js';
 import { PickupView } from './pickupView.js';
+import { RingView } from './ringView.js';
 import { DramaView } from './dramaView.js';
 import { ChaosView } from './chaosView.js';
 import { Finds } from './finds.js';
@@ -219,13 +220,14 @@ export class Game {
   _clearRace() {
     for (const v of [...this.boatViews, ...this.showViews]) v.dispose();
     for (const h of this.huds) h.dispose();
-    this.pickupView?.dispose(); this.dramaView?.dispose(); this.chaosView?.dispose(); this.pickupView = this.dramaView = this.chaosView = null;
+    this.pickupView?.dispose(); this.dramaView?.dispose(); this.chaosView?.dispose(); this.ringView?.dispose(); this.pickupView = this.dramaView = this.chaosView = this.ringView = null;
     this.boatViews = []; this.showViews = []; this.huds = []; this.cams = []; this.race = null;
   }
   _setRace(race) {
     this.race = race;
     this.boatViews = race.entries.map((e) => new BoatView(this.world, e.boat));
     this.pickupView = new PickupView(this.world, race.pickups); this.pickupView.update(race.time);
+    this.ringView = race.rings && new RingView(this.world, race.rings);
     this.dramaView = new DramaView(this.world, race.drama); this.dramaView.update(race.time, 0);
     this.chaosView = new ChaosView(this.world, race.chaos); race.chaos.events.length = 0;
     // Spray from the previous race would otherwise be reborn as the clock restarts.
@@ -353,6 +355,7 @@ export class Game {
       else if (ev.type === 'eye') view.collect(this.race.time, 'gold');
       else if (ev.type === 'hit') view.splash(this.race.time, ev.power * 0.4);
       else if (ev.type === 'pickup') view.collect(this.race.time, ev.tier);
+      else if (ev.type === 'ring') view.collect(this.race.time, ev.hidden ? 'green' : 'gold');
       else if (ev.type === 'jump') view.jump(this.race.time, ev.power);
       if (!human) continue;
       this.huds[e.player]?.event(ev);
@@ -361,7 +364,7 @@ export class Game {
       this._sound(ev);
       if (ev.type === 'land' || ev.type === 'hit') { this.cams[e.player]?.bump(ev.power * (ev.type === 'hit' ? 1 : 0.8) + (ev.fall > 12 ? 0.55 : 0)); this.input.rumble(e.player, this.players, ev.power); }
       if (ev.type === 'smash') { this.cams[e.player]?.bump(0.9); this.input.rumble(e.player, this.players, 0.9); }
-      if (ev.type === 'pickup' || ev.type === 'eye' || ev.type === 'activate') this.input.rumble(e.player, this.players, 0.25);
+      if (ev.type === 'pickup' || ev.type === 'eye' || ev.type === 'activate' || ev.type === 'ring') this.input.rumble(e.player, this.players, 0.25);
       if (ev.type === 'jump') { this.cams[e.player]?.bump(0.4 * ev.power); this.input.rumble(e.player, this.players, 0.35); }
       if (ev.type === 'draft') this.input.rumble(e.player, this.players, 0.12);
       if (ev.type === 'boostStart') this.cams[e.player]?.bump(0.35);
@@ -382,7 +385,7 @@ export class Game {
   /** The announcer speaks for the first player to get there. The rest get their own jingle. */
   _sound(ev) {
     if (ev.type === 'lap' && ev.last && !this.lastLapCalled) { this.lastLapCalled = true; this.audio.finalLap(); }
-    else if (ev.type === 'finish' && !this.finishCalled) { this.finishCalled = true; this.audio.finish(ev.rank); }
+    else if (ev.type === 'finish' && !this.finishCalled) { this.finishCalled = true; this.audio.finish(this.race.rings ? 0 : ev.rank); }       // points decide in Ring Master, and they aren't all in yet
     else this.audio.play(ev.type === 'pickup' && ev.tier === 'red' ? 'pickupRed' : ev.type, ev.power);
     if (ev.type === 'pickup' && ev.fresh) this.armed = true;
     if (ev.type === 'land' && ev.fall > 12) this.audio.play('splashdown', clamp(ev.fall / 45, 0.4, 1));
@@ -406,7 +409,7 @@ export class Game {
       if (dt > 0 || !this.cams[i].ready) this.cams[i].update(dt, e.boat, t, aspect, this.inputs?.[e.player]?.back && e.finishTime === null);
       else { this.cams[i].camera.aspect = aspect; this.cams[i].camera.updateProjectionMatrix(); }
       this.huds[i]?.update();
-      return { rect: r, cam: this.cams[i].camera, focus: e.boat };
+      return { rect: r, cam: this.cams[i].camera, focus: e.boat, entry: e };
     });
   }
 
@@ -438,7 +441,7 @@ export class Game {
     // Behind menus the glow is held back so panels and type stay clean.
     const calm = this.state === 'race' || this.state === 'pause' ? 1 : 0.6;
     const look = { strength: calm * (world.theme.night ? 1 : world.theme.sunset ? 0.8 : 0.75), threshold: world.theme.night ? 0.75 : 1.05 };
-    for (const { rect: [x, y, vw, vh], cam, focus } of this.views) {
+    for (const { rect: [x, y, vw, vh], cam, focus, entry } of this.views) {
       const px = Math.round(x * w), py = Math.round(y * h), pw = Math.round((x + vw) * w) - px, ph = Math.round((y + vh) * h) - py;
       if (pw < 2 || ph < 2) continue;
       r.setViewport(px, h - py - ph, pw, ph); r.setScissor(px, h - py - ph, pw, ph);
@@ -451,7 +454,7 @@ export class Game {
       for (const v of [...this.boatViews, ...this.showViews]) {
         v.model.group.visible = v.boat === focus || Math.hypot(v.boat.x - cam.position.x, v.boat.y - cam.position.y, v.boat.z - cam.position.z) > 6.5;
       }
-      this.chaosView?.clip(cam);
+      this.chaosView?.clip(cam); if (entry) this.ringView?.show(entry, this.race.time);
       world.aim(cam, focus);
       this.post.render(world.scene, cam, pw, ph, look);
     }

@@ -14,7 +14,7 @@ function valid(check, value) {
 for (const [kind, items, count, check] of [
   ['tracks', TRACKS, 6, validateTrack],
   ['boats', BOATS, 10, validateBoat],
-  ['rules', RULESETS, 5, validateRules]
+  ['rules', RULESETS, 6, validateRules]
 ]) {
   test(kind + ' ship as valid JSON with unique IDs', () => {
     assert.equal(items.length, count)
@@ -145,7 +145,7 @@ test('seeded races use automatic clusters within pickup tuning ranges', () => {
 })
 
 test('legacy tracks and each independent drama layer round-trip', () => {
-  const { elevation, shortcuts, collectables, ...legacy } = TRACKS[0]
+  const { elevation, shortcuts, collectables, rings, ...legacy } = TRACKS[0]
   legacy.props = legacy.props.filter(p => !p.shortcut)
   for (const layer of [{}, { elevation }, { shortcuts }, { collectables: [{ t: .2, offset: 0 }] }])
     valid(validateTrack, JSON.parse(JSON.stringify({ ...legacy, ...layer })))
@@ -254,8 +254,8 @@ test('v0.9 spaces out clusters and extends equal charges by 25–35% over v0.6',
     arcade: [75, 1.2, 26], hurricane: [60, .8, 42], chill: [115, 2, 12],
     'boost-brawl': [55, .6, 15], endurance: [90, 1.5, 38]
   }
-  for (const { id, boost } of RULESETS) {
-    const [spacing, respawn, drain] = previous[id]
+  for (const [id, [spacing, respawn, drain]] of Object.entries(previous)) {
+    const { boost } = RULESETS.find(r => r.id === id)
     assert.ok(boost.pickupSpacing > spacing && boost.pickupRespawnSec > respawn, id)
     const durationRatio = drain / boost.drainPerSec
     assert.ok(durationRatio >= 1.25 && durationRatio <= 1.35, id)
@@ -280,4 +280,50 @@ test('difficulty is optional and Normal preserves AI behaviour', () => {
     'difficulties.easy.reaction', 'difficulties.normal.pickupAggression',
     'difficulties.hard.lineAccuracy', 'difficulties.hard.extra'
   ])
+})
+
+test('Ring Master requires the complete scoring contract and preserves legacy races', () => {
+  const rules = RULESETS.find(r => r.id === 'ring-master')
+  const { mode, scoring, ...legacy } = rules
+  assert.equal(mode, 'ring-master')
+  assert.deepEqual(scoring, { pointsPerRing: 100, centerBonus: 50, streakBonus: 25,
+    raisedRingBonus: 75, tieBreak: 'finish-time' })
+  valid(validateRules, legacy)
+  for (const fields of [{ mode }, { scoring }, { mode: 'unknown', scoring }, { mode, scoring: null }])
+    assert.equal(validateRules({ ...legacy, ...fields }).ok, false)
+  for (const [key, value] of Object.entries({ pointsPerRing: 0, centerBonus: -1,
+    streakBonus: .5, raisedRingBonus: Infinity, tieBreak: 'speed', extra: true })) {
+    const bad = { ...scoring, [key]: value }
+    assert.ok(validateRules({ ...rules, scoring: bad }).errors[0].startsWith('rules.scoring.' + key + ':'))
+    delete bad[key]
+    if (key in scoring) assert.equal(validateRules({ ...rules, scoring: bad }).ok, false)
+  }
+})
+
+test('rings validate coordinates, optional height and route membership', () => {
+  const track = TRACKS[0]
+  valid(validateTrack, { ...track, rings: [{ t: 0, offset: -1 }, { t: 1, offset: 1, height: 0 }] })
+  assert.equal(validateTrack({ ...track, rings: {} }).ok, false)
+  for (const fields of [{ t: -.1 }, { t: 1.1 }, { offset: NaN }, { offset: -1.1 },
+    { offset: 1.1 }, { height: -1 }, { height: Infinity }, { shortcut: 'missing' },
+    { shortcut: 'reef', t: .2 }, { shortcut: 'reef', t: .32 }, { extra: 0 }]) {
+    const rings = [{ t: .26, offset: 0, ...fields }]
+    assert.ok(validateTrack({ ...track, rings }).errors[0].startsWith('track.rings[0].'))
+  }
+})
+
+test('ring lines cover clear water, banks, aligned jumps and available shortcuts', () => {
+  for (const track of [...TRACKS, ...Array.from({ length: 50 }, (_, i) => generateTrack(i))]) {
+    const { rings, shortcuts = [], props } = track
+    assert.equal(rings.length, shortcuts.length ? 18 : 16)
+    assert.ok(rings.every((r, i) => !i || r.t > rings[i - 1].t))
+    assert.ok(rings.some(r => !r.shortcut && r.offset === 0))
+    assert.ok(rings.some(r => Math.abs(r.offset) >= .6))
+    for (const route of shortcuts) assert.equal(rings.filter(r => r.shortcut === route.id).length, 1)
+    const jumps = rings.filter(r => r.height > 0)
+    assert.ok(jumps.length > 0)
+    for (const r of jumps)
+      assert.ok(props.some(p => p.type === 'ramp' && p.offset === r.offset &&
+        p.t < r.t && r.t - p.t <= .015), track.id)
+  }
 })

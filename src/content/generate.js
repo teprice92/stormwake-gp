@@ -52,8 +52,15 @@ export function generateTrack(seed, opts = {}) {
     .map(p => ({ t: p.t + .012, offset: p.offset, height: 4 }))
   for (const t of [.04, .21, .46, .55, .71, .96])
     collectables.push({ t, offset: (random() < .5 ? -1 : 1) * (.7 + random() * .13) })
+  // Frame each jump with a bank target, a ramp approach and a recovery.
+  const rings = props.filter(p => p.type === 'ramp').flatMap(({ t, offset }) => [
+    { t: t - .085, offset: Math.sign(offset) * .65 },
+    { t: t - .035, offset },
+    { t: t + .012, offset, height: 4 },
+    { t: t + .075, offset: 0 }
+  ])
   return {
-    elevation, collectables,
+    elevation, collectables, rings,
     id: 'circuit-' + key, name: 'Circuit ' + key.toUpperCase(),
     description: 'A rolling loop in the waters of ' + preset.name + '.',
     theme: { ...preset.theme }, width, lapsDefault, spline, props

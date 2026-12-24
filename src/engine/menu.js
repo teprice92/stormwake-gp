@@ -4,6 +4,7 @@ import { playerColor } from './hud.js';
 import { VERSION } from './version.js';
 import { LEVELS } from './difficulty.js';
 import { eyeCount } from './finds.js';
+import { hasRings, ringMode } from './rings.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 const btn = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; };
@@ -170,7 +171,7 @@ export class Menu {
       const eyes = t.random ? 0 : eyeCount(t.def);
       if (eyes) { const got = g.finds.of(t.def).length, n = el('span', `eyes${got === eyes ? ' all' : ''}`, `${got}/${eyes}`); n.setAttribute('aria-label', `${got} of ${eyes} storm eyes`); art.append(n); }
       c.append(art, el('b', '', t.def.name));
-      c.onselectitem = () => { g.pickTrack(i); show(i); };
+      c.onselectitem = () => { g.pickTrack(i); show(i); describe(); };
       // First click chooses, so the footer (and EDIT THIS TRACK) can act on it. A click on the chosen track goes on.
       // Enter and gamepad A arrive as clicks without a pointer, always on the chosen one.
       c.addEventListener('click', () => { if (i === g.trackIndex) g.toBoats(); else { g.audio.play('move'); this._select(0, i); } });
@@ -179,11 +180,16 @@ export class Menu {
     grid.append(...cards);
     const rules = el('div', 'chips'), info = el('p', 'hint');
     const chips = g.content.rules.map((r, i) => btn('chip', r.name, () => this._select(1, i)));
+    // Ring Master depends on the track too: without rings it is a plain race.
+    const describe = () => {
+      const r = g.content.rules[g.rulesIndex], def = list[g.trackIndex]?.def, P = r.scoring;
+      info.textContent = `${r.laps} laps, ${num(r.aiCount, 0) || 'no'} AI rivals, ${num(r.boost?.speedMult, 1.4)}x boost, collisions ${r.collisions === false ? 'off' : 'on'}`
+        + (!ringMode(r) ? '' : hasRings(def) ? `. Most points wins: ${P.pointsPerRing} a ring, +${P.centerBonus} through the middle, +${P.streakBonus} on a streak, +${P.raisedRingBonus} for high ones` : '. This track has no rings, so the first over the line wins');
+    };
     const set = (i) => {
       g.rulesIndex = i;
       chips.forEach((b, j) => { b.classList.toggle('on', i === j); b.setAttribute('aria-pressed', String(i === j)); });
-      const r = g.content.rules[i];
-      info.textContent = `${r.laps} laps, ${num(r.aiCount, 0) || 'no'} AI rivals, ${num(r.boost?.speedMult, 1.4)}x boost, collisions ${r.collisions === false ? 'off' : 'on'}`;
+      describe();
     };
     chips.forEach((b, i) => { b.onselectitem = () => set(i); });
     rules.append(el('span', 'lbl', 'RULES'), ...chips, info);
@@ -286,20 +292,27 @@ export class Menu {
 
   results(race) {
     const g = this.game, box = el('div', 'dialog wide'), t = el('table'), tb = el('tbody');
-    const hr = el('tr'); ['', 'RACER', 'BOAT', 'TIME', 'BEST LAP'].forEach((x) => hr.append(el('th', '', x)));
+    const hr = el('tr'); ['', 'RACER', 'BOAT', ...(race.rings ? ['POINTS', 'RINGS', 'TIME'] : ['TIME', 'BEST LAP'])].forEach((x) => hr.append(el('th', '', x)));
     const th = el('thead'); th.append(hr); t.append(th, tb);
-    const fill = () => tb.replaceChildren(...race.order.map((e, i) => {
+    const fill = () => tb.replaceChildren(...race.standings.map((e, i) => {
       const r = el('tr', e.player >= 0 ? 'me' : ''); if (e.player >= 0) r.style.setProperty('--p', playerColor(e.player));
-      [String(i + 1), e.boat.name, e.boat.def.name, e.finishTime === null ? 'racing' : fmtTime(e.finishTime), fmtTime(e.bestLap)].forEach((x) => r.append(el('td', '', x)));
+      const time = e.finishTime === null ? 'racing' : fmtTime(e.finishTime);
+      [String(i + 1), e.boat.name, e.boat.def.name, ...(race.rings ? [e.ring.points.toLocaleString('en'), `${e.ring.hit}/${race.rings.total}`, time] : [time, fmtTime(e.bestLap)])].forEach((x) => r.append(el('td', '', x)));
       return r;
     }));
-    fill(); this.refresh = fill;
+    // Points keep coming in until the last boat is home, so in Ring Master the headline waits for them.
+    const head = el('h1');
+    const update = () => {
+      fill(); const top = race.standings[0], final = !race.rings || race.settled;
+      head.textContent = !final ? 'RIVALS STILL SCORING' : top.player >= 0 ? `PLAYER ${top.player + 1} WINS` : 'RACE RESULTS';
+    };
+    update(); this.refresh = update;
     const b = [btn('btn primary', 'RACE AGAIN', () => g.startRace()), btn('btn', 'CHANGE BOATS', () => g.toBoats()), btn('btn', 'CHANGE TRACK', () => g.toTracks()), btn('btn', 'TITLE', () => g.toTitle())];
     if (g.draft) b.splice(1, 0, btn('btn', 'BACK TO EDITOR', () => g.toEditor()));
     const foot = el('div', 'foot'); foot.append(...b);
-    const top = race.order[0], { eyes, found } = race.drama, fresh = eyes.filter((o) => o.got && !o.had).length;
+    const { eyes, found } = race.drama, fresh = eyes.filter((o) => o.got && !o.had).length;
     const note = eyes.length ? [el('p', 'eyes-line', `STORM EYES ${found}/${eyes.length}${fresh ? `, +${fresh} THIS RACE` : ''}`)] : [];
-    box.append(el('h1', '', top.player >= 0 ? `PLAYER ${top.player + 1} WINS` : 'RACE RESULTS'), t, ...note, foot);
+    box.append(head, t, ...note, foot);
     this._screen('results', box); this._grid([b]);
   }
 }

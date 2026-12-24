@@ -1,3 +1,14 @@
+# Content handoff for v0.10 Ring Master
+
+Select `rules.mode === 'ring-master'` (shipped id `ring-master`). Missing mode and scoring preserve race order. Use the existing lap finish and boost systems. The preset uses 3 laps, 4 AI, collisions, rubberBand 0.45 and Arcade boost tuning with startAmount 0.
+
+- Read `track.rings ?? []` separately from collectables. For an empty layout fall back to race order. Use main lap fraction `t` [0,1], signed `offset` [-1,1] in half-widths (+right), and `height ?? 0` metres above local water. If `shortcut` is present, resolve that route by ID, use its local offset and require that route for credit. Its t is strictly inside the route interval.
+- Score each forward crossing once per boat, lap and ring index. Track misses in t order, including bypassed shortcut rings. Reset streak on a miss or new lap. Apply the same rules to AI. Aim AI at the preceding ramp for positive heights and at the activator for hidden targets.
+- Add `rules.scoring.pointsPerRing` (100) for a hit. Stack `centerBonus` (50) for passing within half the opening radius of centre, `streakBonus` (25) on each consecutive hit after the first, and `raisedRingBonus` (75) when height > 0. The streak award stays flat. A centred raised hit during a streak earns 250. Opening radius and crossing detection belong to the engine.
+- Rank by total points descending. For `tieBreak: 'finish-time'` use lower elapsed finish time first, with unfinished boats behind finishers on equal points. Keep existing race order for remaining ties.
+
+These are integration semantics for the engine author. Playtest jump clearance and shortcut timing, especially the Blue Rift approach and Tokyo Daybreak landing before the rail bypass.
+
 # Content handoff for v0.9
 
 Taylor's playtest: too many pickups, and the meter drains too fast. Drain falls by about a quarter so a full meter lasts 30–33% longer. Clusters sit further apart and come back later. `pickupAmount` and `speedMult` are unchanged. This replaces the v0.6 table below.

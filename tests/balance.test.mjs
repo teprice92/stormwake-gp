@@ -46,7 +46,8 @@ test('a harder field finishes sooner', () => {
 
 test('a full meter outlasts v0.8 by 25 to 35 percent', () => {
   const before = { arcade: 26, hurricane: 42, chill: 12, 'boost-brawl': 15, endurance: 38 }
-  for (const { id, boost } of RULESETS) {
+  for (const id of Object.keys(before)) {
+    const { boost } = RULESETS.find(r => r.id === id)
     const longer = before[id] / 100 / normalizeBoost(boost).drain
     assert.ok(longer >= 1.25 && longer <= 1.35, `${id}: ${longer}`)
   }

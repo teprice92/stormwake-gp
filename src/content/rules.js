@@ -28,6 +28,14 @@ export const RULESETS = [
     boost: { startAmount: 10, drainPerSec: 29, speedMult: 1.4,
       pickupAmount: 0.45, pickupSpacing: 140, pickupRespawnSec: 2.6 },
     rubberBand: .1, collisions: true, aiCount: 4
+  },
+  {
+    id: 'ring-master', name: 'Ring Master', mode: 'ring-master', laps: 3,
+    scoring: { pointsPerRing: 100, centerBonus: 50, streakBonus: 25,
+      raisedRingBonus: 75, tieBreak: 'finish-time' },
+    boost: { startAmount: 0, drainPerSec: 20, speedMult: 1.45,
+      pickupAmount: .50, pickupSpacing: 120, pickupRespawnSec: 2.2 },
+    rubberBand: .45, collisions: true, aiCount: 4
   }
 ]
 

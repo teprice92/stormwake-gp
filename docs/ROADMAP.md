@@ -50,3 +50,13 @@ Shipped Dec 23, 2026 at Taylor's word: v0.5 — Suno soundtrack (menu + 6 tracks
 - Boost usage/drain too high — eats through the meter too fast; tone drain down.
 
 - v0.9 shipped Dec 24, 2026: AI difficulty select (Easy / Normal / Hard, remembered, default Normal), pickup spacing widened, boost drain down ~25-35% (full meter lasts longer). Tests 29/29. To judge on a real GPU: is Normal a fair fight, is Hard beatable, does boost feel earned.
+
+## v0.10 (Taylor pick Dec 24, 2026)
+- Ring Master mode: rings on the course, race through them for points (Hurricane-style), new ruleset + ring placement/AI.
+
+## Later increments (Taylor, Dec 24, 2026 — one per release)
+- v0.11: storm-eye unlocks — spend collected eyes on boat skins/liveries/paint.
+- v0.12: time trials + ghost boats (best-lap ghost, split-screen too).
+- v0.13: dynamic weather — mid-race storms, bigger waves, wind gusts, rain on camera.
+- v0.14: whirlpools + wave machines (last big Hurricane track toys).
+- v0.15: boss/rival boats — named rival racers with events; beat them to unlock their boat.

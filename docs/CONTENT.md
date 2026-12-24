@@ -46,6 +46,24 @@ The following JSON fragment shows a complete route and one icon. Merge props wit
 - **Entrance props** use normal t, offset and scale plus a shortcut ID. A green activator upstream signals the gate to open. The breakable barrier at the mouth offers a smash-through entry. Leave the main line clear.
 - **Collectables** use t in [0,1] and lateral offset in [-1,1]. Optional height is nonnegative meters above local water. Omit it for surface icons. Optional shortcut selects the branch centerline for lateral placement and requires t strictly between its ends. Keep array order stable for index-based saves. Ship ten distinct placements per course. Try 0.7–0.82 toward either bank, 4 m high about 24 m past a ramp in its lane, and a secret at the branch apex. Playtest reach at race speed.
 
+## Ring Master
+
+Add an optional `rings` array to the track. Keep it separate from persistent collectables. Each ring requires finite `t` in [0,1] and `offset` in [-1,1] half-widths, positive right. Optional `height` is finite metres above local water, zero or greater, default 0. Optional `shortcut` names an existing route. Its offset uses that route’s centreline and its main-lap t must fall strictly between start and end.
+
+For a track with a reef shortcut spanning 0.20–0.32 and a ramp at 0.075, a short sequence could be
+
+```json
+{"rings":[{"t":0.06,"offset":0.24},{"t":0.087,"offset":0.24,"height":4},{"t":0.165,"offset":0.52},{"t":0.26,"offset":0,"shortcut":"reef"}]}
+```
+
+Order rings by increasing t. Lead into a jump on the ramp offset and try 4 m at 0.010–0.012 lap after launch. Guide racers toward the activator before a hidden ring. Leave room to merge and check both routes at speed. Aim for 18 rings per shipped lap. Generated laps use 16, including four jumps.
+
+For points racing add both fields below to a standard ruleset. Omit both for classic races. Use a positive safe integer for base points and nonnegative safe integers for bonuses. The only supported tie-break value is `finish-time`.
+
+```json
+{"mode":"ring-master","scoring":{"pointsPerRing":100,"centerBonus":50,"streakBonus":25,"raisedRingBonus":75,"tieBreak":"finish-time"}}
+```
+
 ## Boost pickups
 
 Since v0.4 all boats start at 0 boost. The ruleset field `boost.startAmount` is inert. Only pickups fill the meter. Air time, near misses and clean driving grant nothing. Remove `airPerSec` and `nearMiss` from older rules before importing.
@@ -105,6 +123,12 @@ Design a coastal powerboat race through volcanic islands. Return one strict JSON
 Use 12–18 distinct [x,z] points in meters around a smooth loop without crossings. Minimum 8. Never repeat the start. Include a fast straight and a sweeping S bend. Width 36–55, positive integer lapsDefault, nonnegative waveAmp and waveSpeed, #RRGGBB colors. Place 12–20 props of type buoy, arch, ramp, rock or boost. Use boost props only for fuel. Place one on a ramp approach. Each has t in [0,1] around the loop, offset in [-1,1] across it and positive scale. Center arches, keep rocks at edges and leave clear water after ramps.
 Add a chaos array with two local passes like {"type":"tour","name":"Crater Cruise","firstSec":12,"intervalSec":36,"speed":0.5,"behavior":"cross"}. Choose police/pursue, tour/cross or creature/breach. Use distinct names, stagger firstSec by 12 seconds, repeat every 36 seconds and use speed 0.4–1.3 relative to race pace.
 Add elevation as an array of {t,height} keys ordered strictly from t=0 to t=1 with matching endpoint heights. Include a 50 m plunge over 0.035 lap. Add shortcuts as an array with one {id,start,end,offset} inside a bend, 0 < start < end < 1, offset +1.5 right or -1.5 left. Add an activator prop before entry and a barrier prop at entry, both with shortcut set to that id and normal t, offset and scale. Add collectables as ten distinct {t,offset} objects. Place seven near clear banks, two with height 4 just beyond aligned ramps, and one with shortcut set to the id, offset 0 and t midway between start and end.
+```
+
+### Rings
+
+```text
+Read the supplied track JSON. Return only a JSON object with a rings array of 18 entries in strictly increasing main-lap t order. Require t in [0,1] and offset in [-1,1] half-widths, positive right. Start near the racing line, sweep to a clear bank, then recover. For a jump use height 4 metres at ramp.t + 0.012 with the ramp offset. Omit height for surface rings. For each existing shortcut place a ring at its midpoint with shortcut set to its id and offset 0 relative to that path. Lead into it on the activator side. Avoid rocks and leave room to land. Use only t, offset, optional height and optional shortcut. Do not invent ramps or routes.
 ```
 
 ### Boat

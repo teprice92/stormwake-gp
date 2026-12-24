@@ -7,6 +7,7 @@ const gate = t => [-.88, .88].map(offset => ({ type: 'buoy', t, offset, scale: 1
 
 const profile = pairs => pairs.map(([t, height]) => ({ t, height }))
 const edge = (t, offset) => ({ t, offset })
+const ring = edge
 const air = (t, offset) => ({ t, offset, height: 4 })
 const hidden = (t, shortcut) => ({ t, shortcut, offset: 0 })
 const entrance = (shortcut, t, side) => [
@@ -40,6 +41,10 @@ export const TRACKS = [
       [80,135],[-25,212],[-171,195],[-276,102],[-290,-12],[-215,-125],[-115,-148]],
     elevation: profile([[0,0],[.05,0],[.46,42],[.48,42],[.515,-10],[.64,-6],[.94,0],[1,0]]),
     shortcuts: [{ id: 'reef', start: .20, end: .32, offset: 1.55 }],
+    rings: [ring(.035,0), ring(.06,.24), air(.087,.24), ring(.13,.38), ring(.165,.52),
+      hidden(.26,'reef'), ring(.35,.3), ring(.41,-.18), ring(.47,-.68), ring(.54,-.45),
+      ring(.59,-.32), air(.622,-.32), ring(.69,0), ring(.75,.65), ring(.82,.32),
+      ring(.87,0), air(.902,0), ring(.96,-.18)],
     collectables: [edge(.04,-.74), air(.09,.24), edge(.14,.78), hidden(.26, 'reef'), edge(.37,-.82),
       edge(.45,.72), edge(.56,-.8), air(.625,-.32), edge(.69,.76), edge(.84,-.78)],
     props: [arch(0), ...entrance('reef', .20, 1), boost(.055, .24), ramp(.075, .24), ...gate(.16), rock(.23,-.93,1.4),
@@ -57,6 +62,10 @@ export const TRACKS = [
       [-201,98],[-155,-6],[-198,-123],[-152,-245]],
     elevation: profile([[0,0],[.04,0],[.54,49],[.57,49],[.60,-14],[.69,-11],[.98,0],[1,0]]),
     shortcuts: [{ id: 'ice', start: .22, end: .34, offset: -1.6 }],
+    rings: [ring(.03,.12), ring(.08,.62), ring(.135,.1), ring(.185,-.52), hidden(.28,'ice'),
+      ring(.365,-.5), ring(.42,.08), ring(.475,.66), ring(.53,.35), ring(.57,0),
+      ring(.62,-.38), ring(.665,0), ring(.7,.35), air(.732,.35), ring(.79,.58),
+      ring(.855,.23), ring(.92,0), air(.952,0)],
     collectables: [edge(.06,.72), edge(.16,-.75), air(.212,-.24), hidden(.28, 'ice'), edge(.39,-.8),
       edge(.47,.78), edge(.64,-.72), air(.732,.35), edge(.78,.8), edge(.91,-.76)],
     props: [arch(0), ...entrance('ice', .22, -1), ...gate(.09), rock(.14,.95,1.8), ramp(.2,-.24), ...gate(.26),
@@ -74,6 +83,10 @@ export const TRACKS = [
       [-332,4],[-228,-49],[-170,-174]],
     elevation: profile([[0,0],[.03,0],[.285,30],[.33,30],[.36,-15],[.51,-12],[.95,0],[1,0]]),
     shortcuts: [{ id: 'slip', start: .405, end: .505, offset: -1.5 }],
+    rings: [ring(.035,.35), air(.077,.35), ring(.135,.62), ring(.19,0), ring(.24,-.58),
+      ring(.275,0), air(.302,0), ring(.345,-.24), ring(.37,-.52), hidden(.455,'slip'),
+      ring(.525,-.3), ring(.58,.12), ring(.62,.3), air(.652,.3), ring(.72,-.25),
+      ring(.77,-.68), ring(.86,.45), ring(.945,0)],
     collectables: [air(.077,-.35), edge(.12,.78), edge(.20,-.8), edge(.27,.74), hidden(.455, 'slip'),
       edge(.54,-.78), air(.652,.3), edge(.70,.8), edge(.79,-.74), edge(.94,.79)],
     props: [arch(0), ...entrance('slip', .405, -1), ramp(.065,-.35), ramp(.065,.35), ...gate(.15), arch(.24),
@@ -90,6 +103,10 @@ export const TRACKS = [
       [40,366],[-155,393],[-295,285],[-315,110],[-415,-48],[-390,-213],[-210,-304]],
     elevation: profile([[0,0],[.05,0],[.355,54],[.385,54],[.41,-16],[.57,-12],[.71,8],[.76,-5],[.96,0],[1,0]]),
     shortcuts: [{ id: 'eye', start: .49, end: .61, offset: 1.65 }],
+    rings: [ring(.04,0), ring(.095,-.62), ring(.15,-.22), ring(.2,0), air(.25,0),
+      ring(.315,.58), ring(.37,.17), ring(.41,0), ring(.455,.52), hidden(.55,'eye'),
+      ring(.64,.36), ring(.69,-.12), ring(.745,-.66), ring(.79,-.31), ring(.835,.15),
+      ring(.88,.6), ring(.925,.28), ring(.97,0)],
     collectables: [edge(.05,-.77), edge(.14,.8), air(.25,0), edge(.30,-.8), edge(.36,.75),
       hidden(.55, 'eye'), air(.57,-.42), edge(.68,-.78), edge(.80,.8), edge(.91,-.76)],
     props: [arch(0), ...entrance('eye', .49, 1), ...gate(.08), ...gate(.17), ramp(.24,0,1.35), ...gate(.32),
@@ -107,6 +124,10 @@ export const TRACKS = [
       [-20,52],[-145,154],[-266,134],[-315,40],[-258,-70],[-143,-125]],
     elevation: profile([[0,0],[.04,0],[.48,24],[.76,47],[.80,47],[.835,-12],[.97,0],[1,0]]),
     shortcuts: [{ id: 'flume', start: .24, end: .36, offset: 1.65 }],
+    rings: [ring(.035,0), ring(.085,-.32), ring(.135,-.66), ring(.205,.52), hidden(.3,'flume'),
+      ring(.37,0), ring(.405,-.64), ring(.465,.21), ring(.515,.62), ring(.575,-.42),
+      ring(.64,.48), ring(.7,.08), ring(.76,-.64), ring(.815,-.25), ring(.86,.15),
+      ring(.91,.22), air(.942,.22), ring(.98,0)],
     collectables: [edge(.045,.72), edge(.14,-.75), edge(.20,.8), hidden(.30, 'flume'), edge(.42,.76),
       edge(.52,-.8), edge(.62,.74), edge(.74,-.78), edge(.88,.78), air(.941,.22)],
     props: [arch(0), ...entrance('flume', .24, 1), ...gate(.07), rock(.12,.96,1.7), rock(.19,-.96,2), ...gate(.26),
@@ -125,6 +146,10 @@ export const TRACKS = [
       [-110,22],[-167,-69],[-300,-106],[-318,-213],[-202,-272]],
     elevation: profile([[0,0],[.08,0],[.24,35],[.26,35],[.29,-15],[.41,-10],[.70,13],[.75,-6],[.94,0],[1,0]]),
     shortcuts: [{ id: 'rail', start: .54, end: .66, offset: 1.5 }],
+    rings: [ring(.04,0), ring(.08,.42), ring(.125,.67), ring(.18,-.32), air(.212,-.32),
+      ring(.275,-.62), ring(.335,0), ring(.39,.58), ring(.445,.28), air(.502,.28),
+      ring(.525,.52), hidden(.6,'rail'), ring(.69,.32), ring(.74,-.18), ring(.79,-.63),
+      ring(.86,-.28), ring(.93,0), air(.962,0)],
     collectables: [edge(.11,-.76), edge(.17,.8), air(.211,-.32), edge(.32,-.75), edge(.40,.79),
       air(.501,.28), hidden(.60, 'rail'), edge(.69,-.8), edge(.78,.75), edge(.91,-.76)],
     props: [arch(0), ...entrance('rail', .54, 1), arch(.04), arch(.08), ...gate(.15), ramp(.2,-.32), ...gate(.29),

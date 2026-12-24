@@ -1,4 +1,5 @@
 import { clamp } from './util.js';
+import { placeRings } from './rings.js';
 import { THEMES, blankTrack, clone, copyOf, fromJson, inspect, biomeOf, newId, readStore, toJson, withBiome, writeStore } from './customTracks.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -14,7 +15,7 @@ const TOOLS = [
   ['arch', 'ARCH', 'Click the course to put an arch over it'],
   ['rock', 'ROCK', 'Click the course to drop a rock'],
 ];
-const COLOR = { buoy: '#ff5a2a', ramp: '#ffc61a', arch: '#2fd4ff', rock: '#a99a8c', boost: '#1f8bff', barrier: '#c98a4a', activator: '#2dff7a', eye: '#ffd257' };
+const COLOR = { buoy: '#ff5a2a', ramp: '#ffc61a', arch: '#2fd4ff', rock: '#a99a8c', boost: '#1f8bff', barrier: '#c98a4a', activator: '#2dff7a', eye: '#ffd257', ring: '#ff9df0' };
 const RED_TIER = '#ff2a2a';
 const MIN_POINTS = 8, DRAFT = 'stormwake.draft';
 
@@ -112,6 +113,7 @@ export class Editor {
     for (const p of d.props) if (!(p.type === 'arch' && Math.min(p.t, 1 - p.t) < 0.008)) p.t = fix(wrap01(p.t - shift), 4) % 1;
     const to = (t) => fix(wrap01(t - shift), 4) % 1;
     for (const o of d.collectables || []) o.t = to(o.t);
+    if (d.rings) { for (const o of d.rings) o.t = to(o.t); d.rings.sort((a, b) => a.t - b.t); }
     for (const c of d.shortcuts || []) { c.start = to(c.start); c.end = to(c.end); }
     this._keepPaths(d);
     if (d.elevation) {
@@ -124,13 +126,20 @@ export class Editor {
     const gone = (d.shortcuts || []).filter((c) => c.start >= c.end).map((c) => c.id);
     if (!gone.length) return;
     const stay = (o) => !gone.includes(o.shortcut);
-    d.shortcuts = d.shortcuts.filter((c) => !gone.includes(c.id)); d.props = d.props.filter(stay); if (d.collectables) d.collectables = d.collectables.filter(stay);
+    d.shortcuts = d.shortcuts.filter((c) => !gone.includes(c.id)); d.props = d.props.filter(stay); for (const k of ['collectables', 'rings']) if (d[k]) d[k] = d[k].filter(stay);
     this.toast('Removed a hidden path that crossed the start line');
   }
   setStart(i) { if (i > 0) this.edit((d) => { this._makeStart(d, i); this.sel = { kind: 'point', i: 0 }; }); }
   reverse() {
     this.edit((d) => {
       d.spline = [d.spline[0], ...d.spline.slice(1).reverse()];
+      // A raised ring stays past its ramp, or nobody could reach it. The rest mirror like everything else.
+      const ramps = d.props.filter((p) => p.type === 'ramp').map((p) => ({ ...p }));
+      for (const o of d.rings || []) {
+        const r = o.height > 0 && ramps.find((p) => o.t > p.t && (o.t - p.t) * this.track.length < 60 && Math.abs(p.offset - o.offset) < 0.1);
+        o.t = fix(wrap01(r ? 1 - r.t + (o.t - r.t) : 1 - o.t), 4) % 1; o.offset = -o.offset || 0;
+      }
+      d.rings?.sort((a, b) => a.t - b.t);
       for (const p of d.props) {
         // An activator has to be met before its hidden path, so it keeps its lead on the mouth.
         const c = p.type === 'activator' && (d.shortcuts || []).find((q) => q.id === p.shortcut);
@@ -486,10 +495,11 @@ export class Editor {
     const a = t.at(0, -t.half), b = t.at(0, t.half);
     c.lineCap = 'butt'; c.lineWidth = 7; c.strokeStyle = '#fff'; c.beginPath(); c.moveTo(X(a.x), Y(a.z)); c.lineTo(X(b.x), Y(b.z)); c.stroke();
     c.setLineDash([5, 5]); c.strokeStyle = '#06162e'; c.lineWidth = 4; c.stroke(); c.setLineDash([]);
-    // Waterfalls and storm eyes. Shown, not editable: they come from the JSON.
+    // Waterfalls, storm eyes and Ring Master's rings. Shown, not editable: they come from the JSON.
     for (const f of t.falls) { const p = t.at(f.s0, -t.half, {}), q = t.at(f.s0, t.half, {}); c.strokeStyle = '#8fe6ff'; c.lineWidth = 6; c.beginPath(); c.moveTo(X(p.x), Y(p.z)); c.lineTo(X(q.x), Y(q.z)); c.stroke(); }
     c.strokeStyle = COLOR.eye; c.lineWidth = 3;
     for (const e of def.collectables || []) { const p = this._propAt(e); c.beginPath(); c.arc(X(p.x), Y(p.z), 5, 0, 7); c.stroke(); }
+    c.strokeStyle = COLOR.ring; for (const e of placeRings(t)) { const q = Math.max(7, e.r * s), f = Math.cos(e.yaw) * q, g = Math.sin(e.yaw) * q; c.setLineDash(e.raised ? [4, 3] : []); c.beginPath(); c.moveTo(X(e.x) - f, Y(e.z) + g); c.lineTo(X(e.x) + f, Y(e.z) - g); c.stroke(); } c.setLineDash([]);
     // Props.
     def.props.forEach((p, i) => {
       const q = this._propAt(p), x = X(q.x), y = Y(q.z), on = sel?.kind === 'prop' && sel.i === i, k = clamp(num(p.scale), 0.3, 4);

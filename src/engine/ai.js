@@ -4,6 +4,15 @@ import { NORMAL } from './difficulty.js';
 const P = {};
 /** What a boat knows about the humans around it (race.js). This one has nobody to be fair to. */
 const FREE = { chased: false, ahead: 0 };
+// Going for rings (Ring Master), in metres and m/s. Found by a sweep over all shipped tracks: see ENGINE-NOTES.md.
+const RING = {
+  least: 20,        // it never slows below this for one
+  ramp: 42,         // up a ramp with a ring behind it: any faster and it lands in the bank
+  flight: 60,       // it flies on this far past a raised one before it can steer again
+  commit: 30,       // closer than this it no longer brakes to line up
+  slide: 0.3,       // share of its sideways slide it steers against
+  slew: 60,         // how fast its aim crosses the course: late means a steep angle, and a steep angle means missing the next one
+};
 const LINE_ROOM = 0.62;        // share of the half width the racing line may use: clear of the edge markers and of most rocks
 
 /** The racing line of a track: a string pulled tight round the course, then smoothed. `lat` and its curvature `k`, per sample. */
@@ -43,11 +52,13 @@ export class Driver {
     this.stuck = 0;
     this.fed = 0; this.meter = 0;              // seconds since it last took a pickup, and the meter then
     this.path = null; this.asked = null;       // the hidden path it is going for, and the last one it made its mind up about
+    this.plan = { key: -1, go: false, off: 0, hop: false };     // Ring Master: what it means to do about its next ring
     this.input = { throttle: 1, brake: 0, steer: 0, boost: false, jump: false, reset: false };
   }
 
-  /** `mood.chased`: a human is close behind. `mood.ahead`: 0 to 1, how far it leads the best human. */
-  update(dt, boat, track, boats, pickups, mood = FREE) {
+  /** `mood.chased`: a human is close behind. `mood.ahead`: 0 to 1, how far it leads the best human.
+   *  `goal`: its next ring in Ring Master (rings.js), else null. */
+  update(dt, boat, track, boats, pickups, mood = FREE, goal = null) {
     const inp = this.input, { level } = this, loc = boat.loc, v = Math.max(5, boat.speed);
     this.timer -= dt;
     if (this.timer < 0) {
@@ -59,7 +70,8 @@ export class Driver {
 
     // Racing line: drift towards the inside of the bend coming up, or follow the proper one, or something in between.
     const kAhead = track.k[track.index(loc.s + 25 + v * 0.7)];
-    const line = level.line ? lineOf(track) : null, W = level.line * boat.boost;     // blue pickups lie on the rough one, so fuel comes first
+    const line = level.line ? lineOf(track) : null;
+    let W = level.line * boat.boost;     // blue pickups lie on the rough one, so fuel comes first
     const rough = clamp(kAhead * 90, -1, 1) * track.half * 0.35;
     let lat = this.lane * track.half * 0.8 * level.wander + (line ? rough + (line.lat[track.index(loc.s + 13 + v * 0.55)] - rough) * W : rough);
 
@@ -69,7 +81,7 @@ export class Driver {
     // A hidden path coming up: mostly it stays on the course, now and then it dares.
     for (const c of track.shortcuts) {
       const d = ahead(c.s0);
-      if (d > 0 && d < 170 && this.asked !== c) { this.asked = c; if (this.random() < level.dare) this.path = c; } else if (d <= 0 && d > -half * 0.5 && this.asked === c && !this.path) this.asked = null;
+      if (d > 0 && d < 170 && this.asked !== c) { this.asked = c; if (this.random() < (!goal ? level.dare : goal.routes.has(c) ? (level.ring || NORMAL.ring).path : 0)) this.path = c; } else if (d <= 0 && d > -half * 0.5 && this.asked === c && !this.path) this.asked = null;
     }
     // Swept into one by accident: see it through.
     if (boat.path && !boat.offCourse && !this.path) this.path = boat.path;
@@ -98,17 +110,28 @@ export class Driver {
     if (target) lat = target.lat;
     inp.jump = !!target?.hover && near < v * 0.62 && Math.abs(target.lat - loc.lat) < 3;
 
+    // Ring Master: line up for the next ring. Fuel that lies well before it, and not far out of the way, comes first.
+    // Those on a hidden path come with the path, and it still takes the ones on the way to its mouth.
+    const ring = goal && !goal.ring.path && (!path || ahead(goal.ring.s) < ahead(path.s0)) ? this._plan(goal) : null, dRing = ring ? ahead(goal.ring.s) : -1;
+    const ringing = !!ring && ring.go && dRing > 0 && dRing < 45 + v * 2.2, leap = ringing && ring.hop && !goal.ring.ramp;
+    let mark = 0;                              // what it steers straight at, metres ahead: looking past it would cut the bend and miss
+    if (ringing) {
+      const { lat: q, r } = goal.ring;
+      if (path || !target || near + 30 > dRing || Math.abs(target.lat - q) > (dRing - near) * 0.2) { lat = q + ring.off * r; W = 0; inp.jump = false; mark = dRing; }
+      if (leap && dRing < v * 0.72 && dRing > v * 0.2 && Math.abs(loc.lat - q) < r * 1.2) inp.jump = true;
+    }
+
     // Aim for a ramp if it is ahead and roughly in reach.
     let ramping = false;
     if (!path) for (const r of track.ramps) {
-      const d = ahead(r.s);
+      const d = ahead(r.s); if (ringing && d > dRing) continue;            // past the ring: first things first
       if (d > -r.l / 2 && d < 110 && Math.abs(r.lat - loc.lat) < 5 + d * 0.16) {
         // Commit if already lined up; otherwise it is up to the current mood.
-        if (this.wantBoost || Math.abs(r.lat - loc.lat) < r.w * 0.6) { lat = r.lat; ramping = true; break; }
+        if ((ringing && goal.ring.ramp === r) || this.wantBoost || Math.abs(r.lat - loc.lat) < r.w * 0.6) { lat = r.lat; ramping = true; if (ringing && goal.ring.ramp === r) mark = 0; break; }        // squarely up the middle, or it flies off to one side
         lat = r.lat + Math.sign(loc.lat - r.lat || 1) * (r.w / 2 + 4);
       }
     }
-    if (polite && !ramping) {
+    if (polite && !ramping && !ringing) {
       let close = 60, spare = null;
       for (const p of pickups.list) {
         if (!p.active || p.path || p.air || p.hover) continue;
@@ -123,7 +146,7 @@ export class Driver {
     }
     // On its way to a hidden path: the green one first if it can still be had, then along the edge and in.
     const look = path ? 11 + v * 0.4 : 13 + v * 0.55;
-    if (path) {
+    if (path && !ringing) {
       const g = path.barrier?.key, d = g ? ahead(g.s) : -1;
       lat = g?.active && path.barrier.state === 'shut' && d > 4 ? g.lat : path.side * path.centre(path.ahead(loc.s, look));
     }
@@ -157,15 +180,17 @@ export class Driver {
       }
     }
     if (!path) lat = clamp(lat, -track.half + 3, track.half - 3);
-    const slew = (path ? 40 : level.slew) * dt;
+    const slew = (path ? 40 : ringing ? RING.slew : level.slew) * dt;
     this.lat += clamp(lat - this.lat, -slew, slew);
 
     // Pure pursuit on a point ahead.
     // Into a hidden path it cuts straight for the mouth. Hugging the inside of the bend first would leave it too much to turn.
-    const gate = path && ahead(path.mouth) > 6 && ahead(path.mouth) < 125 ? path.mouth + 10 : 0;
+    const gate = path && !ringing && ahead(path.mouth) > 6 && ahead(path.mouth) < 125 ? path.mouth + 10 : 0;
     if (gate && !(path.barrier?.key?.active && lat === path.barrier.key.lat)) track.at(Math.max(gate, loc.s + 16), path.side * path.centre(Math.max(gate, loc.s + 16)), P);
-    else track.at(path ? path.ahead(loc.s, look) : loc.s + look, this.lat, P);
-    const err = wrapAngle(Math.atan2(P.x - boat.x, P.z - boat.z) - boat.yaw);
+    else track.at(path && !ringing ? path.ahead(loc.s, look) : loc.s + (mark > 9 && mark < look * 4 ? mark : look), this.lat, P);
+    // For a ring it steers by where the hull is really going: the bow alone would let it slide past on the outside.
+    const slide = ringing && boat.speed > 8 ? wrapAngle(Math.atan2(boat.vx, boat.vz) - boat.yaw) * RING.slide : 0;
+    const err = wrapAngle(Math.atan2(P.x - boat.x, P.z - boat.z) - boat.yaw - slide);
     inp.steer = clamp(-err * 2.6, -1, 1);
 
     // Slow for bends the boat cannot hold.
@@ -178,6 +203,16 @@ export class Driver {
       const hold = (boat.turn * (0.68 + 0.14 * this.skill + level.hold)) / k;
       limit = Math.min(limit, Math.sqrt(hold * hold + 2 * 15 * Math.max(0, d - 8)));
     }
+    // And for rings: slow enough to turn onto this one, and from there onto the next.
+    if (ringing) {
+      const o = goal.ring, q = goal.after, dx = o.x - boat.x, dz = o.z - boat.z, d = Math.hypot(dx, dz), to = Math.atan2(dx, dz), grip = boat.turn * (0.68 + 0.14 * this.skill + level.hold);
+      if (o.ramp) limit = Math.min(limit, Math.max(RING.ramp, Math.sqrt(RING.ramp * RING.ramp + 2 * 12 * Math.max(0, d - 40))));
+      if (mark && d > RING.commit) limit = Math.min(limit, Math.max(RING.least, (grip * d) / (2 * Math.abs(Math.sin(clamp(wrapAngle(to - boat.yaw), -1.5, 1.5))) + 1e-3)));
+      if (q) {
+        const out = wrapAngle(Math.atan2(q.x - o.x, q.z - o.z) - to), room = Math.max(15, Math.hypot(q.x - o.x, q.z - o.z) - (o.raised ? RING.flight : 0)), hold = Math.max(RING.least, (grip * room) / (2 * Math.abs(Math.sin(clamp(out, -1.5, 1.5))) + 1e-3));
+        limit = Math.min(limit, Math.sqrt(hold * hold + 2 * 15 * d));
+      }
+    }
     const excess = boat.speed - limit;
     inp.throttle = excess > 1 ? 0.15 : 1;
     inp.brake = excess > 4 && !boat.plunge ? clamp(excess / 12, 0.2, 1) : 0;
@@ -185,12 +220,22 @@ export class Driver {
     const straight = limit > boat.vmax * 1.25 && Math.abs(err) < 0.2;
     this.sure = straight ? this.sure + dt : 0;
     // It goes over a waterfall at its own pace: rockets would carry it past the bend after the pool.
-    inp.boost = straight && !boat.plunge && !(track.falls.length && track.fallAt(loc.s, 90, 0)) && (boat.boosting || (this.wantBoost && this.sure >= level.react && boat.boost > 0.28 + 0.4 * level.restraint * mood.ahead));
+    inp.boost = straight && !boat.plunge && !(track.falls.length && track.fallAt(loc.s, 90, 0))
+      && !(ringing && goal.ring.ramp && dRing < 90) && !(goal && boat.airTime > 0.2)
+      && !(leap && boat.boost < 0.3)                 // it keeps enough for the jump
+      && (boat.boosting || (this.wantBoost && this.sure >= level.react && boat.boost > 0.28 + 0.4 * level.restraint * mood.ahead));
 
     // Wedged against something: ask for a respawn.
     this.stuck = Math.abs(boat.speed) < 3 || Math.abs(err) > 2 ? this.stuck + dt : 0;
     inp.reset = this.stuck > 2.5;
     if (inp.reset) this.stuck = 0;
     return inp;
+  }
+
+  /** Made up once per ring: whether it goes for it, how far off the middle, and whether it will jump. */
+  _plan({ key, ring }) {
+    const p = this.plan, { go, aim, hop } = this.level.ring || NORMAL.ring;
+    if (p.key !== key) Object.assign(p, { key, go: this.random() < go, off: (this.random() + this.random() - 1) * aim, hop: ring.raised && this.random() < hop });
+    return p;
   }
 }

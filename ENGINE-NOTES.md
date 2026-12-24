@@ -51,6 +51,26 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
 
+## New in v0.10
+
+- Ring Master: a ruleset scored by rings. See Ring Master below. Every other ruleset plays exactly as in v0.9.
+- New files, both in the `sw.js` precache list: `rings.js` (rings and score), `ringView.js` (drawing). `VERSION` is 0.10.0 in `sw.js` and `version.js`.
+- `tools/ring-sim.mjs` races Ring Master without a browser: layouts, how many rings the AI takes, and stand-in players. `tests/rings.test.mjs` pins the scoring.
+
+### Ring Master
+
+The content half owns the layout (`track.rings`) and the points (`rules.scoring`): `docs/CONTENT.md` and the v0.10 part of `CONTENT-NOTES.md`. The engine adds no rings, moves none, and gives no points of its own.
+
+- `Race.rings` is a `Rings`, or null when the ruleset has another mode or the track has no rings. Then it is a plain race, and track select says so.
+- `Race.standings` and `entry.place` are the ranking by points: points, then finish time with unfinished boats behind, then running order. `Race.order` and `entry.position` still mean who is ahead on the water, which rubber band, slipstream and traffic use. Without rings `standings` is `order`.
+- The rings of a lap are one sequence in `t` order. Each boat has its own next ring, so nobody can take one from anybody else, and going back over one does nothing. A hidden ring that was bypassed is a miss. A miss or a new lap ends the streak.
+- **Opening** (the engine's choice): 5.2 m radius on the water, 3.5 m for raised ones, less on a narrow hidden path. `height` is where the centre is. A ring at 0 is a hoop half under water.
+- **Through it**: the keel is within the radius, sideways with 1.2 m of slack for half a hull. **Centred**: within half the radius with no slack, height included. Clean ramp jumps pass a 4 m ring 0.7 to 3.5 m above its centre, so its centre bonus goes to slower take-offs. On the water the keel is 3.7 m or more below, so the ring is out of reach.
+- Drawing is per viewport: each player sees their own next ring lit, with the centre zone marked, and the one after it half lit. Gold on the water, pink raised, green hidden. The map shows what is left of the lap.
+- The finish announcer leaves out the place, because rivals may still be scoring. The results headline waits for the last boat for the same reason.
+- AI: `ring` in `difficulty.js` sets how often it goes for a ring, how far off the middle, and how often it takes a hidden path. It lines up with the ramp for a raised one, takes the activator for a hidden one, and brakes to make this ring and the next. The constants in `RING` (`ai.js`) come from a sweep over the shipped tracks that raised Hard from 55% to 72% of the rings before the hull slack was added.
+- The editor draws the rings and keeps them right when the start moves or the course is reversed (a raised one stays past its ramp). It has no tool to place them.
+
 ## New in v0.9
 
 - AI difficulty: Easy, Normal (default) or Hard, on the track screen, remembered. See Difficulty.
@@ -465,6 +485,31 @@ Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery fie
 
 ## Checked
 
+v0.10, in Node and headless Chromium with software GL, no page errors. Content was the content half's uncommitted v0.10 files, as they stood on 2026-12-24. Waves and course heights on, as in the browser:
+
+| Ring Master, six AI boats, 6 shipped and 4 generated tracks | Easy | Normal | Hard |
+|---|---|---|---|
+| Rings on the water taken | 71% | 78% | 82% |
+| Raised | 46% | 40% | 40% |
+| Hidden | 19% | 26% | 35% |
+| Winner's points, mean | 5653 | 6403 | 6688 |
+| Finish time, mean | 154.6 s | 144.1 s | 139.5 s |
+
+| Stand-in player's wins, 6 shipped tracks, 2 seeds | Easy | Normal | Hard |
+|---|---|---|---|
+| Sharp: rarely misses | 10 of 12 | 7 of 12 | 4 of 12 |
+| Casual | 3 | 1 | 0 |
+| Racer: ignores the rings | 0 | 0 | 0 |
+| Crawler: 62% speed, through the middle of every one | 12 | 12 | 11 |
+
+- All 180 AI boats finish, with one respawn. Nothing solid stands in an opening.
+- Every ring near a waterfall can be reached, but some only by braking hard at the lip: Copper Cut t 0.815 and Ion Quay t 0.345 at about 15 m/s, Tokyo Daybreak t 0.275 at 20, Squall Line t 0.41 at 25. At race speed a boat flies 15 to 60 m over them.
+- In the browser: a whole race to final results, a raised and a hidden ring scored, 2P with a different next ring in each half, touch at 844x390, no rings on the track, the editor (draw, reverse, move the start, still valid), real key events in the live loop, eight restarts without lasting GPU memory growth.
+- Service worker 0.10.0 installs, and Ring Master starts offline.
+- AI races on Arcade at each difficulty finish at the same times as v0.9 to 0.1 ms.
+- Tests: 40 of 40. Screenshots: `docs/stormwake-v10-*.png`.
+
+
 v0.9, in Node and headless Chromium with software GL. The browser logged only the blocked web font and the announcer's usual second file names.
 
 Pickups and drain, v0.8 to v0.9. Meter time is timed by holding boost on a full meter in a race. The stand-in player always drives the same way (the v0.8 AI's habits at full pace) against Normal in v0.9:
@@ -593,6 +638,11 @@ v0.1:
 - With content blocked, the stubs load and race. The browser logs 404s in that case.
 
 ## Not done, or not checked
+
+- v0.10 needs a person: whether raised rings are fair, whether the pops in the middle of the screen are too much, the two new sounds, which nobody has heard, and the waterfall rings above.
+- Creeping through every ring at 62% speed beats the AI almost every time, because the scoring has no reward for speed beyond the tie-break. That is the content half's call.
+- `tools/balance-sim.mjs` never sets the waves, so it races on flat water with the ramps at their real height. Its numbers compare with each other, not with the browser. `ring-sim.mjs` does set them.
+- 3P and 4P Ring Master were not run.
 
 - v0.9 needs a person: whether Normal is a fair fight and Hard is hard but not hopeless, whether Easy is too easy, whether boost feels earned with fewer pickups, and whether red ones are still worth the detour. The stand-in is an AI and boosts only on straights.
 - Difficulty can't be changed from the pause menu, only on the track screen.
