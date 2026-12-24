@@ -27,6 +27,8 @@ export async function loadContent() {
     boats: await pick(boats, 'BOATS', schema?.validateBoat),
     rules: await pick(rules, 'RULESETS', schema?.validateRules),
     randomTrack: null,
+    // Timetable of passing traffic for a track. Null: the engine's own default (chaos.js).
+    chaosFor: typeof tracks?.chaosForTrack === 'function' ? tracks.chaosForTrack : null,
     validateTrack: typeof schema?.validateTrack === 'function' ? schema.validateTrack : null,
   };
   if (typeof gen?.generateTrack === 'function') {

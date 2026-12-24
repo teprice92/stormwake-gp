@@ -57,6 +57,32 @@ Only boost props accept an optional `tier` of `"blue"` or `"red"`. Existing prop
 - Place small blue pickups on the racing line. Give drivers fuel before a ramp, for example `{"type":"boost","t":0.055,"offset":0.24,"scale":1}`.
 - Reward a deliberate detour with a larger red pickup. Try `{"type":"boost","t":0.43,"offset":0.76,"scale":1,"tier":"red"}` near an edge. Leave space to steer back before the next obstacle. For airborne rewards past ramps, rely on automatic jump placement. Authored props have no height field.
 
+## Boost transformations
+
+Optional `boat.transform` has a nonblank `character` describing the machine and a nonempty `stages` array. Each stage deploys one unique `part` over `duration` seconds (0.1–3 inclusive). Start at zero, then start each stage when the previous one finishes. Reverse from current progress when boost empties. Without a profile, retain the engine's fallback. These are presentation cues and leave stats unchanged.
+
+| Part | Motion |
+| --- | --- |
+| foils | Swing lifting blades down beneath the hull |
+| intakes | Open deck scoops |
+| jets | Slide paired drives aft |
+| tabs | Angle stern trim plates down |
+| nozzle | Extend a single central jet aft |
+| vents | Fan engine louvers open |
+| wings | Sweep side panels out |
+| stacks | Telescope vertical exhausts up |
+| rails | Raise illuminated strips along the hulls |
+| fins | Drop steering blades below the keel |
+| paddles | Lower paddle wheels beside the hull |
+
+Aim for three beats. Echo the two hulls of a catamaran with paired drives. Keep a mono narrow with trim tabs or a central nozzle. Reserve broad wings for a straight-line hydro. Give heavy hardware longer travel times. Read the sequence from the chase camera.
+
+## Chaos passes
+
+Use `chaosForTrack(track)` from tracks.js on the raw content. Omitting `chaos` uses DEFAULT_CHAOS for legacy and generated tracks. A supplied array replaces the schedule, including `[]` for quiet water. Treat returned data as read-only.
+
+Each entry needs a nonblank `name`, a `type` (police, tour, creature) and a `behavior` (pursue follows racers, cross traverses the course, breach surfaces then dives). These hints are independent. Set `speed` to 0.1–2 times normal race pace. Schedule each entry at `firstSec + n * intervalSec` from race start for integers n ≥ 0. First delay is nonnegative and interval at least 5 seconds. Stagger passes using multiples of one common interval and check repeat cycles for overlaps. Leave launch and landing zones clear during playtesting.
+
 ## Seeded content
 
 Import generateTrack, generateBoat and generateRuleset from src/content/generate.js. Seeds are converted to text, so 42 and "42" replay the same stream.
@@ -77,6 +103,7 @@ Generated tracks include a seeded plunge, six edge icons and four aerial icons. 
 Design a coastal powerboat race through volcanic islands. Return one strict JSON object only, no Markdown or extra fields. Use this base shape, replace sample values and add the drama fields specified below.
 {"id":"example","name":"Example","description":"One sentence.","theme":{"sky":"#ff9345","water":"#006578","fog":"#ffc799","sun":"#fffedd","waveAmp":0.7,"waveSpeed":1},"spline":[[0,-200],[180,-160],[260,0],[170,140],[0,200],[-150,160],[-240,0],[-170,-190]],"width":44,"lapsDefault":3,"props":[{"type":"arch","t":0,"offset":0,"scale":1}]}
 Use 12–18 distinct [x,z] points in meters around a smooth loop without crossings. Minimum 8. Never repeat the start. Include a fast straight and a sweeping S bend. Width 36–55, positive integer lapsDefault, nonnegative waveAmp and waveSpeed, #RRGGBB colors. Place 12–20 props of type buoy, arch, ramp, rock or boost. Use boost props only for fuel. Place one on a ramp approach. Each has t in [0,1] around the loop, offset in [-1,1] across it and positive scale. Center arches, keep rocks at edges and leave clear water after ramps.
+Add a chaos array with two local passes like {"type":"tour","name":"Crater Cruise","firstSec":12,"intervalSec":36,"speed":0.5,"behavior":"cross"}. Choose police/pursue, tour/cross or creature/breach. Use distinct names, stagger firstSec by 12 seconds, repeat every 36 seconds and use speed 0.4–1.3 relative to race pace.
 Add elevation as an array of {t,height} keys ordered strictly from t=0 to t=1 with matching endpoint heights. Include a 50 m plunge over 0.035 lap. Add shortcuts as an array with one {id,start,end,offset} inside a bend, 0 < start < end < 1, offset +1.5 right or -1.5 left. Add an activator prop before entry and a barrier prop at entry, both with shortcut set to that id and normal t, offset and scale. Add collectables as ten distinct {t,offset} objects. Place seven near clear banks, two with height 4 just beyond aligned ramps, and one with shortcut set to the id, offset 0 and t midway between start and end.
 ```
 
@@ -84,7 +111,8 @@ Add elevation as an array of {t,height} keys ordered strictly from t=0 to t=1 wi
 
 ```text
 Design a powerboat for tight fjord races with one clear weakness. Return only one JSON object with these exact keys, replacing the sample values.
-{"id":"example","name":"Example","description":"One sentence.","colors":{"hull":"#0044cc","accent":"#ffdd11"},"hull":"mono","stats":{"topSpeed":0.6,"accel":0.8,"handling":0.9,"boost":0.5,"weight":0.4}}
+{"id":"example","name":"Example","description":"One sentence.","colors":{"hull":"#0044cc","accent":"#ffdd11"},"hull":"mono","transform":{"character":"Compact river jet","stages":[{"part":"tabs","duration":0.3},{"part":"vents","duration":0.2},{"part":"nozzle","duration":0.4}]},"stats":{"topSpeed":0.6,"accel":0.8,"handling":0.9,"boost":0.5,"weight":0.4}}
+Give transform a short character phrase and three ordered stages with distinct parts. Pick from foils, intakes, jets, tabs, nozzle, vents, wings, stacks, rails, fins, paddles. Keep monos narrow, pair catamaran drives and reserve wings for fast hydros. Use duration in seconds from 0.1 to 3 per stage, slower for heavier machinery.
 Choose mono, catamaran or hydro for hull. Use contrasting #RRGGBB colors. Each stat is a number in [0,1]. Higher weight means heavier. Describe the driving tradeoff.
 ```
 

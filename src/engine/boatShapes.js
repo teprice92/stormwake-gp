@@ -193,11 +193,16 @@ function hydro(out, glass, m, st) {
 }
 
 const HULLS = { mono, catamaran, hydro };
-/** Where the boost kit grows from, per hull. rocket: pod centre; wing: the stock wing it lifts off. */
+/** Where the transformation kit (boatKit.js) grows from, per hull. x, y: hull side; wing: the stock wing; deck, stack: x, y, z
+ *  on deck; gill: x, y, first z, spacing, height; tail: y, z of the transom; drive: a paired jet; core: y, z, radius round the
+ *  stock engine; exhaust: where the stock engines breathe out. */
 const MOUNTS = {
-  catamaran: { x: 1.42, y: 0.44, foil: 1.02, keel: -0.3, rocket: [0.62, 1.2, -2.25], wing: [1.72, -2.66, 2.5] },
-  hydro: { x: 1.5, y: 0.4, foil: 1.34, keel: -0.2, rocket: [0.98, 0.86, -2.3], wing: [1.92, -3.12, 2.5] },
-  mono: { x: 1.12, y: 0.56, foil: 0.86, keel: -0.3, rocket: [0.86, 1.18, -2.35], wing: [1.78, -2.72, 2.3] },
+  catamaran: { x: 1.42, y: 0.44, foil: 1.02, keel: -0.3, wing: [1.72, -2.66, 2.5], deck: [1.1, 0.68, 0.2], scoop: 0.62, stack: [1.12, 0.66, -1.35], gill: [1.47, 0.3, -0.5, 0.5, 0.46], tail: [0.02, -3.05], tab: 0.72, tabX: 1.08, drive: [1.06, 0.36, -2.95], core: [0.84, -3.1, 0.5], rail: [1.42, 0.6],
+    exhaust: (n) => (n > 1 ? [[0.9, 0.7, -3.9], [-0.9, 0.7, -3.9]] : [[0, 0.84, -3.85]]) },
+  hydro: { x: 1.5, y: 0.4, foil: 1.34, keel: -0.2, wing: [1.92, -3.12, 2.5], deck: [1.02, 0.5, 0.15], scoop: 0.66, stack: [0.62, 0.6, -1.0], gill: [0.84, 0.36, -1.35, 0.42, 0.36], tail: [0.12, -3.2], tab: 0.6, tabX: 0.42, drive: [0.74, 0.42, -3.1], core: [1.1, -2.95, 0.52], rail: [1.38, 0.5],
+    exhaust: (n) => (n > 1 ? [[0.33, 1.08, -3.2], [-0.33, 1.08, -3.2]] : [[0, 1.12, -3.3]]) },
+  mono: { x: 1.12, y: 0.56, foil: 0.86, keel: -0.3, wing: [1.78, -2.72, 2.3], deck: [0.84, 0.74, 0.4], scoop: 0.5, stack: [0.92, 0.72, -1.25], gill: [1.13, 0.42, -1.72, 0.34, 0.42], tail: [0.02, -3.1], tab: 0.74, tabX: 0.6, drive: [0.62, 0.3, -3.05], core: [0.92, -3.2, 0.5], rail: [1.08, 0.72],
+    exhaust: (n) => (n > 1 ? [[0.5, 0.88, -3.95], [-0.5, 0.88, -3.95]] : [[0, 0.92, -4.05]]) },
 };
 
 const cache = new Map();
@@ -207,9 +212,9 @@ export function boatShape(def) {
   if (cache.has(key)) return cache.get(key);
   const style = styleOf(def), m = palette(def), out = [], glass = [], type = HULLS[def.hull] ? def.hull : 'mono';
   HULLS[type](out, glass, m, style);
-  const mount = structuredClone(MOUNTS[type]);
+  const mount = { ...MOUNTS[type], wing: [...MOUNTS[type].wing] };
   if (style.cabin === 'visor') mount.wing[0] = 1.95;
-  if (style.cabin === 'house') Object.assign(mount, { wing: [1.98, -0.9, 1.5], rocket: [0.86, 1.22, -1.95] });
+  if (style.cabin === 'house') Object.assign(mount, { x: 1.24, wing: [1.98, -0.9, 1.5] });
   const fit = new THREE.Matrix4().makeScale(style.B, style.H, style.L), shape = { style, m, mount, fit, body: merge(out).applyMatrix4(fit), glass: glass.length ? merge(glass).applyMatrix4(fit) : null };
   cache.set(key, shape); return shape;
 }

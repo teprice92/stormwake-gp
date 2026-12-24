@@ -109,6 +109,13 @@ export class Driver {
         lat = q;
       }
     }
+    // Traffic coming through: where will it be by the time this boat gets there?
+    for (const v of track.traffic?.live || []) {
+      const drift = v.arches ? -v.side * v.speed : v.latV, along = v.behavior === 'breach' ? 0 : v.speed, closing = Math.max(6, boat.speed - along); let risk = false;
+      const clear = (q) => v.circles.every((o) => { const d = ahead(o.s); return !o.on || d < -4 || d > 90 || Math.abs(q - (o.lat + drift * (Math.max(0, d) / closing))) > o.r + 2.6; });
+      if (path || !(risk = !clear(lat))) continue;
+      for (let k = 1; risk && k <= 10; k++) for (const side of [Math.sign(loc.lat - v.lat) || 1, -(Math.sign(loc.lat - v.lat) || 1)]) { const q = lat + side * k * 2.4; if (risk && Math.abs(q) < track.half - 2.5 && clear(q)) { lat = q; risk = false; ramping = false; } }
+    }
     // Leave room for boats directly ahead.
     if (!ramping && !path) for (const b of boats) {
       if (b === boat) continue;

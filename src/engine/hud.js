@@ -2,6 +2,7 @@ import { clamp, fmtTime, ordinal } from './util.js';
 
 const PCOL = ['#ff7a2b', '#2fd4ff', '#b7ff3c', '#ff5fc4'];
 const PICKUP = { blue: '#1f8bff', red: '#ff2a2a' };       // on the map
+const TRAFFIC = { police: '#5b8cff', tour: '#ffc24a', creature: '#ff5a3c' };
 export const playerColor = (p) => PCOL[p % PCOL.length];
 
 const setText = (el, v) => { if (el._t !== v) { el._t = v; el.textContent = v; } };
@@ -30,6 +31,7 @@ export class Hud {
       <div class="h-speed"><div><b data-k="mph"></b><span>MPH</span></div>
         <div class="h-boost" data-k="meter"><i data-k="bar"></i><u></u></div><span class="h-bl" data-k="bl">BOOST</span></div>
       <div class="h-draft" data-k="draft"><b>SLIPSTREAM</b><i><u data-k="pull"></u></i></div>
+      <div class="h-traffic" data-k="traffic"><b data-k="who"></b><span data-k="where"></span></div>
       <div class="h-msg" data-k="msg" aria-live="polite"></div><div class="h-pops" data-k="pops"></div>
       <div class="h-count" data-k="count"></div><div class="h-warn" data-k="warn"></div>`;
     this.k = {};
@@ -75,6 +77,17 @@ export class Hud {
     setTimeout(() => p.remove(), 1300);
   }
 
+  /** Something is coming through: say what and from where until it is out of the way. */
+  warn(v) { this.visitor = v; this.k.traffic.dataset.kind = v.type; setText(this.k.who, v.name); }
+  _traffic() {
+    const v = this.visitor; if (!v) return;
+    const L = this.race.track.length, b = this.e.boat; let d = v.loc.s - b.loc.s; if (d > L / 2) d -= L; else if (d < -L / 2) d += L;
+    const chase = v.behavior === 'pursue', over = !v.active || this.e.finishTime !== null || (chase ? d > 14 || d < -190 : d < -4 || d > 350);
+    setClass(this.k.traffic, 'on', !over); if (over) { this.visitor = null; return; }
+    const side = (v.hold ?? v.lat) < b.loc.lat ? 'LEFT' : 'RIGHT';
+    setText(this.k.where, chase ? `${d < -12 ? 'BEHIND YOU, ' : ''}PASSING ${side}` : `${v.behavior === 'breach' ? 'BREACHING' : 'CROSSING'} AHEAD  ${Math.max(0, Math.round(d / 10) * 10)} M`);
+  }
+
   /** Kick the meter so a pickup registers without looking for the number. */
   _gain() { const c = this.k.meter.classList; c.remove('got'); void this.k.meter.offsetWidth; c.add('got'); }
 
@@ -83,6 +96,7 @@ export class Hud {
       case 'pickup': this._gain(); return this.pop(ev.amount > 0.005 ? `BOOST  +${Math.round(ev.amount * 100)}%` : 'BOOST FULL', ev.tier);
       case 'land': return ev.fall > 12 && this.pop(`${Math.round(ev.fall)} M DROP`);
       case 'activate': return this.pop('GATE OPEN', 'green');
+      case 'traffic': return this.pop(`${ev.name.toUpperCase()}!`, 'red');
       case 'smash': return this.pop('SMASH!', 'red');
       case 'eye': return ev.fresh ? this.message(ev.count === ev.total ? 'ALL STORM EYES' : 'STORM EYE', `${ev.count} OF ${ev.total}`, 1.6) : this.pop('STORM EYE  FOUND BEFORE');
       case 'launch': return this.message('ROCKET START', '', 1.3);
@@ -112,7 +126,7 @@ export class Hud {
     const c = clock < -3 ? '' : clock < 0 ? String(Math.ceil(-clock)) : clock < 0.9 ? 'GO!' : '';
     if (c !== this.lastCount) { this.lastCount = c; k.count.textContent = c; k.count.classList.remove('in'); if (c) { void k.count.offsetWidth; k.count.classList.add('in'); } }
     setText(k.warn, e.wrongWay > 0.8 ? 'WRONG WAY' : '');
-    this._drawMap();
+    this._traffic(); this._drawMap();
   }
 
   _drawMap() {
@@ -128,6 +142,7 @@ export class Hud {
     for (const o of this.race.drama.keys) if (o.active) { c.fillStyle = '#2dff7a'; c.fillRect(this.mx(o.x) - 4, this.mz(o.z) - 4, 8, 8); }
     c.fillStyle = '#ff6a1a'; c.fillRect(this.mx(t.x[0]) - 4, this.mz(t.z[0]) - 4, 8, 8);
     for (const p of this.race.pickups.list) if (p.active) { const r = p.tier === 'red' ? 3.5 : 2; c.fillStyle = PICKUP[p.tier]; c.fillRect(this.mx(p.x) - r, this.mz(p.z) - r, r * 2, r * 2); }
+    for (const v of this.race.chaos.live) if (Math.floor(this.race.time * 5) % 2 && (v.behavior !== 'breach' || v.warn > 0.1)) { const p = v.behavior === 'breach' ? t.at(v.s, 0) : v; c.fillStyle = TRAFFIC[v.type]; c.beginPath(); c.moveTo(this.mx(p.x), this.mz(p.z) - 8); c.lineTo(this.mx(p.x) + 8, this.mz(p.z)); c.lineTo(this.mx(p.x), this.mz(p.z) + 8); c.lineTo(this.mx(p.x) - 8, this.mz(p.z)); c.fill(); }
     for (let i = this.race.order.length - 1; i >= 0; i--) {
       const e = this.race.order[i], me = e === this.e;
       c.beginPath(); c.arc(this.mx(e.boat.x), this.mz(e.boat.z), me ? 9 : e.player >= 0 ? 7 : 5, 0, 7);

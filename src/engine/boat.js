@@ -1,4 +1,5 @@
 import { waveSample } from './waves.js';
+import { swellUnder } from './chaos.js';
 import { clamp, num, damp, wrapAngle } from './util.js';
 
 export const GRAVITY = 15;
@@ -28,7 +29,7 @@ export function normalizeBoost(b) {
 }
 
 const S = [{}, {}, {}, {}];
-const R = {}, LIM = {};
+const R = {}, LIM = {}, SW = {};
 
 export class Boat {
   constructor(def, boostRules, name) {
@@ -173,15 +174,17 @@ export class Boat {
     const sp = Math.sin(this.pitch) * HALF_LEN, sr = Math.sin(this.roll) * HALF_BEAM;
     const cfx = Math.sin(this.yaw), cfz = Math.cos(this.yaw), crx = -cfz, crz = cfx;
     let force = 0, touch = 0;
+    const swell = track.traffic?.near(this.x, this.z) ? track.traffic : null;      // wakes of police and tour boats, rings from creatures
     for (let i = 0; i < 4; i++) {
       const a = i === 0 ? HALF_LEN : i === 1 ? -HALF_LEN : 0;
       const b = i === 2 ? HALF_BEAM : i === 3 ? -HALF_BEAM : 0;
-      const w = waveSample(this.x + cfx * a + crx * b, this.z + cfz * a + crz * b, t, S[i]);
+      const px = this.x + cfx * a + crx * b, pz = this.z + cfz * a + crz * b, w = waveSample(px, pz, t, S[i]);
+      const more = swell ? swellUnder(swell, px, pz, this.vx, this.vz, t, SW).v : 0; if (swell) w.h += SW.h;
       const py = this.y + (i === 0 ? sp : i === 1 ? -sp : i === 2 ? -sr : sr);
       const depth = w.h - py;
       const c = clamp((depth + 0.12) / 0.24, 0, 1);
       if (c > 0) {
-        const surfVy = w.dt + w.dx * this.vx + w.dz * this.vz;  // surface speed as the boat sees it
+        const surfVy = w.dt + w.dx * this.vx + w.dz * this.vz + more;  // surface speed as the boat sees it
         force += K_BUOY * clamp(depth, 0, 1.1) + K_DAMP * c * (surfVy - this.vy);
         touch += c;
       }

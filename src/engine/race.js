@@ -2,6 +2,7 @@ import { Boat, normalizeBoost } from './boat.js';
 import { Driver } from './ai.js';
 import { Pickups } from './pickups.js';
 import { Drama } from './drama.js';
+import { Chaos, DEFAULT_CHAOS } from './chaos.js';
 import { clamp, damp, num, rng, smooth, wrapAngle } from './util.js';
 
 const IDLE = { throttle: 0, brake: 0, steer: 0, boost: false, jump: false, reset: false };
@@ -22,8 +23,9 @@ const HULL_R = 1.55, HULL_OFF = 1.7;
 
 /** Pure race simulation: boats, collisions, boost pickups, laps, order. */
 export class Race {
-  /** humans: array of boat defs (one per player); pool: boat defs for AI; found: collectables already in the player's collection, by index. */
-  constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN, found = [] }) {
+  /** humans: array of boat defs (one per player); pool: boat defs for AI; found: collectables already in the player's collection, by index;
+   *  chaos: timetable of passing traffic, [] for none. */
+  constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN, found = [], chaos = track.def.chaos ?? DEFAULT_CHAOS }) {
     this.track = track;
     this.rules = rules;
     this.laps = Math.max(1, Math.round(num(laps, num(rules.laps, num(track.def.lapsDefault, 3)))));
@@ -35,6 +37,7 @@ export class Race {
     const boost = normalizeBoost(rules.boost);
     this.pickups = new Pickups(track, boost);
     this.drama = new Drama(track, found);
+    this.chaos = new Chaos(track, chaos, seed); this.chaos.laps = this.laps;
     const aiCount = clamp(Math.round(num(rules.aiCount, 5)), 0, 12 - humans.length);
     this.entries = [];
     const first = Math.floor(this.random() * pool.length);
@@ -98,6 +101,7 @@ export class Race {
       b.step(dt, this.time, inp, track);
     }
     this.drama.step(dt, this.time, this.entries, live);
+    if (live) this.chaos.step(dt, this.clock, this.time, this.entries);
     this._solids();
     this._boats();
     // Nothing is up for grabs before GO, or for boats coasting round after the flag.
@@ -130,14 +134,14 @@ export class Race {
 
   /** Slipstream: sitting in the whitewater a rival has left, close behind, builds up extra speed. */
   _draft(dt) {
-    const { entries, track } = this, L = track.length;
+    const { entries, track } = this, L = track.length, others = this.chaos.live.length ? [...entries, ...this.chaos.live] : entries;     // traffic tows too
     for (const e of entries) {
       const c = Math.floor(e.progress / CELL), i = ((c % TRAIL) + TRAIL) % TRAIL;
       e.wake.lat[i] = e.boat.loc.lat; e.wake.at[i] = e.boat.contact > 0.2 ? c : -1e6;
     }
     for (const e of entries) {
       const b = e.boat; let best = 0, of = null;
-      if (this.clock > 0 && b.speed > WAKE_SPEED && b.contact > 0.02) for (const o of entries) {
+      if (this.clock > 0 && b.speed > WAKE_SPEED && b.contact > 0.02) for (const o of others) {
         if (o === e || o.boat.speed < WAKE_SPEED) continue;
         let d = o.boat.loc.s - b.loc.s; if (d < -L / 2) d += L; else if (d > L / 2) d -= L;     // lapped boats count too
         if (d < WAKE.from || d > WAKE.to || Math.abs(wrapAngle(o.boat.yaw - b.yaw)) > 1) continue;

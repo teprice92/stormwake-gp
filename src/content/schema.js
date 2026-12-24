@@ -47,8 +47,17 @@ export function validateTrack(track) {
     theme: { sky: color, water: color, fog: color, sun: color,
       waveAmp: number(0), waveSpeed: number(0) },
     spline: array, props: array,
-    ...optional(track, { elevation: array, shortcuts: array, collectables: array })
+    ...optional(track, { chaos: array, elevation: array, shortcuts: array, collectables: array })
   }, 'track', errors)
+  if (Array.isArray(track?.chaos)) {
+    for (const [i, pass] of track.chaos.entries()) {
+      check(pass, {
+        type: choice('police', 'tour', 'creature'), name: string,
+        firstSec: number(0), intervalSec: number(5), speed: number(.1, 2),
+        behavior: choice('pursue', 'cross', 'breach')
+      }, 'track.chaos[' + i + ']', errors)
+    }
+  }
   const points = track?.spline
   if (Array.isArray(points)) {
     if (points.length < 8) errors.push('track.spline: expected at least 8 points')
@@ -119,8 +128,24 @@ export function validateBoat(boat) {
   check(boat, {
     ...identity, description: string, colors: { hull: color, accent: color },
     hull: choice('catamaran', 'mono', 'hydro'),
+    ...optional(boat, { transform: { character: string, stages: array } }),
     stats: { topSpeed: unit, accel: unit, handling: unit, boost: unit, weight: unit }
   }, 'boat', errors)
+  const stages = boat?.transform?.stages
+  if (Array.isArray(stages)) {
+    if (!stages.length) errors.push('boat.transform.stages: expected at least one stage')
+    const parts = new Set()
+    for (const [i, stage] of stages.entries()) {
+      const path = 'boat.transform.stages[' + i + ']'
+      check(stage, {
+        part: choice('foils', 'intakes', 'jets', 'tabs', 'nozzle', 'vents',
+          'wings', 'stacks', 'rails', 'fins', 'paddles'),
+        duration: number(.1, 3)
+      }, path, errors)
+      if (parts.has(stage?.part)) errors.push(path + '.part: duplicate deployment')
+      parts.add(stage?.part)
+    }
+  }
   return result(errors)
 }
 

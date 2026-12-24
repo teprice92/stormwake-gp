@@ -36,3 +36,9 @@ The catalog now contains six courses, ten boats and five rulesets. All original 
 Track generation draws from all six shipped themes. generateRuleset(seed) returns a standalone rules object. The engine uses a 100-point boost scale and boats use stats.boost.
 
 Run `node --test tests/` via tests/index.js to check counts, uniqueness, JSON round trips, validation paths, theme selection and 50 seeds per generator. Playtesting remains open, especially Squall Line landings and boost availability over eight laps.
+
+## v0.8 engine handoff
+
+Read optional `boat.transform = { character, stages: [{ part, duration }] }`. Run stages in order, duration in seconds, reverse on depletion. Keep the legacy fallback for missing profiles. Part vocabulary is in docs/CONTENT.md.
+
+Import `chaosForTrack(track)` from src/content/tracks.js with the raw track. Each entry is `{ type, name, firstSec, intervalSec, speed, behavior }`. Schedule independently from race start, speed relative to normal racing pace. Omission uses defaults, [] disables. Keep live timers and positions separate from content. Rendering, sounds, spawning and collision tuning belong to engine.

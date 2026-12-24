@@ -24,7 +24,7 @@ export const engineLoops = (c) => ({
 
 export class EngineVoice {
   constructor(c, out, loops, noise) {
-    this.c = c; this.armed = null; this.boosting = false;
+    this.c = c;
     this.bus = c.createGain(); this.bus.connect(out);
     const gain = (to) => { const g = c.createGain(); g.gain.value = 0; g.connect(to); return g; };
     const filter = (type, q, to) => { const f = c.createBiquadFilter(); f.type = type; f.Q.value = q; f.connect(to); return f; };
@@ -39,11 +39,9 @@ export class EngineVoice {
     this.whineG = gain(this.bus); this.whine = c.createOscillator(); this.whine.type = 'triangle'; this.whine.connect(this.whineG); this.whine.start();
   }
 
-  /** Returns 'deploy' or 'stow' when rocket form changes. */
   update(b, share, detune) {
     const t = this.c.currentTime, set = (p, v, k = 0.07) => p.setTargetAtTime(v, t, k);
-    const armed = b.boost > 0, boost = b.boosting, change = this.armed !== null && armed !== this.armed ? (armed ? 'deploy' : 'stow') : null;
-    this.armed = armed;
+    const armed = b.boost > 0, boost = b.boosting;
     const k = clamp(Math.abs(b.speed) / 60, 0, 1.4), wet = clamp(b.contact, 0, 1), air = b.contact < 0.02;
     // Out of the water the propeller has nothing to push, so the revs run away.
     const rev = 0.22 + 0.5 * k + 0.22 * b.throttle + (1 - wet) * (0.08 + 0.26 * b.throttle) + (boost ? 0.22 : 0);
@@ -57,7 +55,6 @@ export class EngineVoice {
     // Slipstream: a hollow rush that climbs in pitch as the pull builds.
     const draft = b.draft || 0; set(this.wind.frequency, 700 + 1500 * draft, 0.1); set(this.windG.gain, 0.42 * draft * share, 0.08);
     set(this.whine.frequency, armed ? (boost ? 1650 : 760) + 240 * k : 320, 0.22); set(this.whineG.gain, (boost ? 0.014 : armed ? 0.005 : 0) * share, 0.12);
-    return change;
   }
 
   stop() {
@@ -65,5 +62,26 @@ export class EngineVoice {
     this.bus.gain.setTargetAtTime(0, t, 0.06);
     for (const s of [this.low, this.high, this.hiss, this.whine]) s.stop(t + 0.5);
     this.whine.onended = () => this.bus.disconnect();
+  }
+}
+
+/** The sound of one kind of traffic, louder as it gets closer: a wailing siren, a slow diesel, or something breathing. */
+export class TrafficVoice {
+  constructor(c, out, loops, noise, type) {
+    this.c = c; this.type = type; this.bus = c.createGain(); this.bus.gain.value = 0; this.bus.connect(out);
+    const loop = (buffer, rate, gain, cut) => { const s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(); s.buffer = buffer; s.loop = true; s.playbackRate.value = rate; g.gain.value = gain; f.type = 'lowpass'; f.frequency.value = cut; s.connect(f); f.connect(g); g.connect(this.bus); s.start(0, Math.random() * buffer.duration); return s; };
+    this.parts = type === 'police' ? [loop(loops.high, 0.95, 0.5, 2600)] : type === 'tour' ? [loop(loops.low, 0.75, 0.8, 1100)] : [loop(noise, 0.35, 0.9, 260), loop(loops.low, 0.2, 0.8, 240)];
+    if (type === 'police') {
+      // The wail: one oscillator swept by another.
+      const o = c.createOscillator(), lfo = c.createOscillator(), deep = c.createGain(), g = c.createGain(), f = c.createBiquadFilter();
+      o.type = 'square'; o.frequency.value = 900; lfo.type = 'triangle'; lfo.frequency.value = 0.62; deep.gain.value = 330; lfo.connect(deep); deep.connect(o.frequency);
+      f.type = 'bandpass'; f.frequency.value = 1150; f.Q.value = 0.9; g.gain.value = 0.34; o.connect(f); f.connect(g); g.connect(this.bus); o.start(); lfo.start(); this.parts.push(o, lfo);
+    }
+  }
+  update(near, on) { this.bus.gain.setTargetAtTime(on ? 0.5 / (1 + (near / 28) ** 2) : 0, this.c.currentTime, 0.08); }
+  stop() {
+    const t = this.c.currentTime; this.bus.gain.setTargetAtTime(0, t, 0.15);
+    for (const s of this.parts) s.stop(t + 1);
+    this.parts[0].onended = () => this.bus.disconnect();
   }
 }

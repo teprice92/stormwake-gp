@@ -126,8 +126,8 @@ export function createWater(uniforms) {
 }
 
 /** Material for flat geometry that hugs the waves (wakes, shadows, foam rings).
- *  Geometry supplies xz positions; `body` sets col/alpha from vUv, vA, noise. */
-export function hugMaterial(uniforms, { body, lift = 0.07, extra = {}, head = '', vertex = '', blending = THREE.NormalBlending }) {
+ *  `raise` is extra height, for swell. Geometry supplies xz positions; `body` sets col/alpha from vUv, vA, noise. */
+export function hugMaterial(uniforms, { body, lift = 0.07, extra = {}, head = '', vertex = '', raise = '0.0', blending = THREE.NormalBlending }) {
   const u = { ...uniforms };
   for (const k in extra) u[k] = { value: extra[k] };
   return new THREE.ShaderMaterial({
@@ -143,7 +143,7 @@ export function hugMaterial(uniforms, { body, lift = 0.07, extra = {}, head = ''
         vec4 w = modelMatrix * vec4(position, 1.0);
         ${vertex}
         float d = length(cameraPosition.xz - w.xz);
-        w.y = stormWave(w.xz).x + ${lift.toFixed(3)} + d * 0.0025;
+        w.y = stormWave(w.xz).x + ${lift.toFixed(3)} + d * 0.0025 + ${raise};
         vW = w.xyz;
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,

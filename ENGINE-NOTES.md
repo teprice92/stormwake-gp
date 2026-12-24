@@ -51,6 +51,13 @@ Add `&quality=high|medium|low|auto` to force a graphics tier without saving it. 
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
 
+## New in v0.8
+
+- Every boat has its own transformation, in stages, with its own machinery and sounds. See Transformations.
+- Traffic: police boats, tour boats and creatures come through during a race, announced, and leave swell you can ride. See Traffic.
+- Both come from optional content fields, `boat.transform` and `track.chaos`. Older, saved and generated content works without them.
+- New files, all in the `sw.js` precache list: `boatKit.js`, `chaos.js`, `chaosView.js`. `VERSION` is 0.8.0 in `sw.js` and `version.js`.
+
 ## New in v0.7
 
 - Courses have height: waterfalls, raised water and gorges. Hidden paths with breakable barriers and green activators. Ten collectable storm eyes per track, saved in the browser. Moving hazards, as groundwork. See Dramatic maps below.
@@ -223,19 +230,60 @@ Each step the race tells every AI boat how close the nearest human behind is, an
 | Jump cost and height, air steering | `JUMP_COST`, `JUMP_SPEED`, `JUMP_ON_RAMP`, `AIR_PUSH`, `AIR_PUSH_MAX` in `boat.js` |
 | Colours and beam height | `LOOK` in `pickupView.js` |
 
-### Rocket form (`boatModel.js`)
+### Transformations (`boatKit.js`)
 
-| Meter | Look | HUD label |
+Rocket form still means the meter is above 0. The HUD says GRAB A PICKUP, ROCKETS READY, then BOOSTING while the button is held. Looks and sound only: the physics never sees any of it.
+
+Fields read from a boat:
+
+| Field | Meaning | If absent |
 |---|---|---|
-| 0 | stock boat | GRAB A PICKUP |
-| above 0 | foils, wings, raised spoiler, two rocket pods with a pilot flame | ROCKETS READY |
-| above 0, button held | full flame and glow | BOOSTING |
+| `transform.stages[]` | played one after another | a sequence for the hull type (`FALLBACK`) |
+| `stages[].part` | `foils`, `intakes`, `jets`, `tabs`, `nozzle`, `vents`, `wings`, `stacks`, `rails`, `fins`, `paddles` | unknown parts are skipped |
+| `stages[].duration` | seconds. Only the proportions are kept exactly: the total becomes 0.28 + 0.36 x the sum, held between 0.5 and 1.1 s | |
+| `transform.character` | not read by the engine | |
 
-- `model.update(dt, armed, boosting, time, speed)`: `armed` is `boat.boost > 0`. One value slides from 0 to 1 in 0.4 s and back in 0.5 s, so a change of mind reverses mid-move.
-- `kit()` builds the parts from the hull's entry in `MOUNTS` (`boatShapes.js`). A new hull type needs an entry there.
-- Every part has a deployed and a folded pose, baked into one mesh with three morph targets: foils, wings, rear. It is drawn only while deployed.
-- The hull rises on its foils with speed, 0.14 m at rest up to 0.72 m. Looks only: `BoatView` adds the lift and `Boat` never sees it.
-- Kit, flames and landing ring are drawn for the first few frames while hidden, so their shaders compile on the grid.
+| Boat | Stages |
+|---|---|
+| Skipper | foils, intakes, jets |
+| Needle | tabs, spike nozzle, vents |
+| Halide | intakes, foils, wings (the only boat with wings) |
+| Ballast | vents, tabs, a 2x3 row of stacks |
+| Afterglow | vents, telescoping ring burners, light rails |
+| Mayfly | six water-strider legs, tabs, slim tail boosters |
+| Salt Shaker | superchargers, fanned pipes, tabs |
+| Sidewinder | fins, tabs, a nozzle that swings in from the side |
+| Pocket Comet | vents, intakes, five-petal star nozzle |
+| Tug Life | crowned funnels, cowl ventilators, side paddle wheels |
+
+- `CUT` in `boatKit.js` holds the per-boat variants. `MOUNTS` in `boatShapes.js` says where parts sit on each hull. A new part needs an entry in `PART_NAMES`, a builder, and a motor and lock in `Sfx.machine`.
+- Emptying the meter plays it backwards from wherever it is.
+- One skinned mesh per boat, posed by hand, hidden while folded. `createBoatModel(def, { kit: false })` gives a boat without one.
+- `model.cues`, refreshed by every `update`, lists what happened this frame: `{ do: 'move'|'lock'|'ready'|'back'|'shut', part, stage, of, seconds }`. `Game._machine` turns them into sound, a camera nudge and rumble for human players, and steam for everyone.
+- Boat select replays the transformation every 6.5 s, with sound the first time only.
+
+## Traffic
+
+`chaos.js` is the simulation, `chaosView.js` the drawing. Fields read from `track.chaos[]`:
+
+| Field | Meaning | If absent |
+|---|---|---|
+| `type` | `police`, `tour` or `creature` | `tour` |
+| `name` | shown in the warning. For creatures it picks the shape: ray, manta or skate; eel, serpent, snake, worm, dragon or kraken; anything else is a whale | Traffic |
+| `behavior` | `pursue`, `cross` or `breach` | by type |
+| `firstSec`, `intervalSec` | race clock of the first pass, and the time between passes (at least 9 and 5) | 15, 40 |
+| `speed` | 1 is 46 m/s, 0.1 to 2 | 1 |
+
+`[]` means none. With no field, `chaosForTrack(track)` from the content module decides, and without that `DEFAULT_CHAOS`. At most six entries are used.
+
+- **Spawning.** A pass that is due waits up to 9 s for a fair moment, then is skipped. At most two at once, one with 3 or 4 players or on the LOW tier (`chaos.cap`), and never two of the same behavior. Nothing starts within 420 m of the flag for the player it would target.
+- **pursue** starts at least 155 m behind a player, picks a lane away from players and rock, overtakes and leaves.
+- **cross** starts at least 290 m ahead and wanders from bank to bank. Not near a waterfall.
+- **breach** is on a clear stretch about 3 s ahead. The water erupts for 1.7 s first. Whales and rays leap up to twice with room underneath; serpents cross as arches you can drive through.
+- **Warnings**, once per player and pass: siren, ship's horn or roar, a banner with name, distance and side, a blinking diamond on the map, and arrows on the water along the coming path (`NOTICE` has the distances).
+- **Collisions** push a boat sideways and keep at least 62% of its speed (`KEEP`), at most once per 0.9 s. No respawn, no spin.
+- **Swell** (`SWELL`) is real height: buoyancy adds `track.traffic.lift()`, and the view draws the same numbers. Visitors can also be drafted.
+- AI boats steer round traffic. In attract mode it follows one boat of the field.
 
 ## Audio
 
@@ -243,6 +291,8 @@ Each step the race tells every AI boat how close the nearest human behind is, an
 - `music.js` decides what plays. Crossfades take 0.35 to 1.4 s, and the old music carries on until the new file is ready, so a slow download is never a gap.
 - `audioAssets.js` fetches and decodes. A missing file (404) is remembered until reload, a network failure is tried again next time. The four most recently used pieces of music stay decoded (about 20 MB per minute of stereo).
 - `sfx.js` holds the one-shot effects, `engineSound.js` the engine, water and rocket sound for each human player. Heavy boats rumble and light ones buzz. Revs run away when the propeller leaves the water.
+- Transformations (`Sfx.machine`): a motor and a lock per part, each stage's lock higher than the last, heavy boats lower, then an engine spool. The reverse is quieter. Music dips to 55% during each move, on its own gain (`musicDip`), so it can overlap the announcer. All of it follows EFFECTS.
+- Traffic: `hail-*` effects for the warnings and a `TrafficVoice` per kind (`engineSound.js`) that follows distance to the nearest player.
 - Final lap: starts when the first human player begins it. If the final-lap file is exactly as long as the race file it takes over at the same moment in the music, otherwise it starts from its beginning. With no file, the race music speeds up by 6%.
 - Announcer: speaks for the first human player to reach the final lap or the flag, everyone after that gets the synth jingle. Music drops to 35% and effects to 60% under a line. The countdown is either all voice or all horn if the lines are still downloading at "3".
 - Title call: `voice-title` plays when a player count is chosen on the title screen, and carries on over the next menus. A race cuts it off. Once per page load, not on later returns to the title: it is an opening moment, and players come back through the title often. TRACK EDITOR doesn't count as a start press, because the editor is silent. If the file takes over 2.5 s to be ready the call is skipped, and the next start press from the title tries again.
@@ -340,6 +390,7 @@ Simulation, no Three.js, runs in plain Node:
 - `track.js`: arc-length sampled spline, curvature, checkpoints, props as colliders, ramp surface.
 - `boat.js`: four-point buoyancy, thrust, grip, ramps, air, boost, plunges.
 - `drama.js`: barriers, activators, storm eyes and hazards for one race.
+- `chaos.js`: traffic and its swell, for one race.
 - `pickups.js`: boost pickup placement, collection and respawn.
 - `ai.js`: racing line, braking for bends, avoidance, ramps, pickups, boost.
 - `race.js`: collisions, laps, ranking, rubber band. Boats push events (`land`, `hit`, `pickup`, `lap`...) that the presentation layer drains.
@@ -348,7 +399,7 @@ Presentation:
 - `world.js` builds everything for a track. `resolveTheme` in `content.js` picks tropical, arctic, neon or storm scenery from the track's text and colours.
 - `terrain.js`: canyon banks, the rock beside hidden paths, and waterfalls. `dramaView.js`: barriers, activators, storm eyes, hazards.
 - `finds.js`: which storm eyes have been collected.
-- `water.js`, `sky.js`, `particles.js`, `boatModel.js` (with `boatGeo.js`, `boatShapes.js`, `boatLivery.js`), `pickupView.js`, `boatView.js` (wake, hull foam, landing ring, contact shadow, spray), `glsl.js`.
+- `water.js`, `sky.js`, `particles.js`, `boatModel.js` (with `boatGeo.js`, `boatShapes.js`, `boatKit.js`, `boatLivery.js`), `chaosView.js`, `pickupView.js`, `boatView.js` (wake, hull foam, landing ring, contact shadow, spray), `glsl.js`.
 - `post.js`: graphics tiers and bloom.
 - `editor.js` (editor screen), `customTracks.js` (themes, checks beyond the schema, storage, JSON import and export).
 - `view.js` (split layouts, chase camera), `hud.js`, `menu.js`, `input.js`, `touch.js`, `audio.js` (with `audioAssets.js`, `music.js`, `sfx.js`, `engineSound.js`), `game.js` (screens, race lifecycle, render loop).
@@ -384,6 +435,15 @@ Lap count comes from the ruleset. `track.lapsDefault` is only used if a ruleset 
 Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery field, so `resolveTheme` reads the biome from the id.
 
 ## Checked
+
+v0.8, in Node and headless Chromium with software GL, no page errors. Content was the content half's uncommitted v0.8 files, as they stood on 2026-12-23:
+- AI races, 6 boats, traffic on: 6 shipped tracks on Arcade (two seeds) and Hurricane, 6 generated tracks on Arcade and Hurricane, and the shipped tracks with an AI driving a player's boat. Everyone finishes, no respawns, winners within a few seconds of a run without traffic.
+- Races with 1, 2 and 4 players, touch, a random track, an editor draft with `chaos: []`, and v0.7 content.
+- One visitor in 4P: 44 of 620 draws and 2% of the triangles in one frame. Geometry count levels off over 24 restarts.
+- Sound levels, rendered offline: moves and locks between -11 and -20 dB against music at -15 dB before its dip.
+- A 2P race with a live audio context: siren, traffic and every transform sound event fire, and simulation plus view updates take about 2 ms of CPU per frame.
+- Service worker installs and the game starts offline as v0.8.0.
+
 
 v0.7, in Node and headless Chromium with software GL, no page errors. The tracks, schema and generator were the content half's uncommitted v0.7 files, as they stood on 2026-12-23:
 - AI-only races, 6 boats, on the 6 shipped and 6 generated tracks: all 144 finish on Arcade and Hurricane, no respawns. Another 72 on v0.6 content, which has none of the new fields, all finish too.
@@ -466,6 +526,8 @@ v0.1:
 
 ## Not done, or not checked
 
+- v0.8 needs a person and a real GPU: 4P HIGH frame rate with traffic, whether warnings come early enough at boost speed, how the swell feels to ride, how readable each transformation is from the chase camera, and all the new sounds, which nobody has heard.
+- There is no announcer line for traffic, only the horn, siren and roar. The editor has no tool for `chaos`; it keeps the field if a track's JSON has it.
 - v0.7 needs a person and a real GPU: frame rate at the top of a fall, 4P HIGH first (559 draws and 3.6 million triangles in one test frame), how a plunge feels and whether its camera is comfortable, how easy hidden paths and storm eyes are to spot, whether hidden paths are worth their risk to a human, and the new sounds, which nobody has heard.
 - No activator raises a ramp; activators only open barriers. No shipped track has a hazard.
 - Storm eyes unlock nothing yet, and are kept per browser, not per player.

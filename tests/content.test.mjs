@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { TRACKS } from '../src/content/tracks.js'
+import { TRACKS, chaosForTrack, DEFAULT_CHAOS } from '../src/content/tracks.js'
 import { BOATS } from '../src/content/boats.js'
 import { RULESETS } from '../src/content/rules.js'
 import { validateTrack, validateBoat, validateRules } from '../src/content/schema.js'
@@ -200,4 +200,51 @@ test('seeded drama replays with ten placements and varies across seeds', () => {
   }
   for (const field of ['collectables', 'elevation'])
     assert.notDeepEqual(generateTrack(1)[field], generateTrack(2)[field])
+})
+
+test('each boat has its own deployment order and legacy boats remain valid', () => {
+  const orders = BOATS.map(({ transform, ...legacy }) => {
+    valid(validateBoat, legacy)
+    assert.equal(transform.stages.length, 3)
+    return transform.stages.map(stage => stage.part).join('/')
+  })
+  assert.equal(new Set(orders).size, BOATS.length)
+})
+
+test('transform rejects invalid stages at the offending path', () => {
+  const boat = BOATS[0]
+  const stage = boat.transform.stages[0]
+  for (const [change, path] of [
+    [{ character: ' ' }, 'character'], [{ stages: [] }, 'stages'],
+    [{ stages: [stage, stage] }, 'stages[1].part'],
+    [{ stages: [null] }, 'stages[0]'],
+    [{ stages: [{ ...stage, part: 'unknown' }] }, 'stages[0].part'],
+    [{ stages: [{ ...stage, duration: 0 }] }, 'stages[0].duration'],
+    [{ stages: [{ ...stage, delay: 1 }] }, 'stages[0].delay']
+  ]) {
+    const result = validateBoat({ ...boat, transform: { ...boat.transform, ...change } })
+    assert.ok(result.errors.some(e => e.startsWith('boat.transform.' + path + ':')))
+  }
+})
+
+test('chaos schedules override, inherit or disable traffic', () => {
+  const { chaos, ...legacy } = TRACKS[0]
+  valid(validateTrack, legacy)
+  assert.equal(chaosForTrack(legacy), DEFAULT_CHAOS)
+  assert.equal(chaosForTrack(generateTrack(42)), DEFAULT_CHAOS)
+  valid(validateTrack, { ...legacy, chaos: DEFAULT_CHAOS })
+  assert.deepEqual(DEFAULT_CHAOS.map(pass => pass.type).sort(), ['creature', 'police', 'tour'])
+  valid(validateTrack, { ...legacy, chaos: [] })
+  assert.deepEqual(chaosForTrack({ chaos: [] }), [])
+  for (const track of TRACKS) {
+    assert.ok(track.chaos.length)
+    assert.equal(chaosForTrack(track), track.chaos)
+  }
+  for (const [key, value] of Object.entries({
+    name: '', type: 'racer', behavior: 'idle', speed: Infinity,
+    firstSec: -1, intervalSec: 0, extra: true
+  })) {
+    const result = validateTrack({ ...legacy, chaos: [{ ...chaos[0], [key]: value }] })
+    assert.ok(result.errors.some(e => e.startsWith('track.chaos[0].' + key + ':')))
+  }
 })

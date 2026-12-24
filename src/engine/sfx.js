@@ -63,7 +63,7 @@ function crashBuffer(c) {
 const GAP = { plunge: 1, splashdown: 0.3, smash: 0.2, hit: 0.07, draft: 1.2, land: 0.06, move: 0.03 };      // scraping a wall reports a hit on every physics step
 
 // Measured against an engine at full throttle, so the cues that matter stay above it.
-const LEVEL = { count: 3.8, go: 1.9, land: 0.72, plunge: 1.3, splashdown: 1.1, smash: 1.2, activate: 1.6, eye: 1.6, pickup: 1.3, pickupRed: 1.5, jump: 1.25, draft: 1.6, deploy: 2, stow: 1.8, boostStart: 1.7, checkpoint: 1.8, launch: 1.8, lap: 1.8, finish: 1.4 };
+const LEVEL = { count: 3.8, go: 1.9, land: 0.72, plunge: 1.3, splashdown: 1.1, smash: 1.2, activate: 1.6, eye: 1.6, pickup: 1.3, pickupRed: 1.5, jump: 1.25, draft: 1.6, 'hail-police': 1.5, 'hail-tour': 1.7, 'hail-creature': 1.5, boostStart: 1.7, checkpoint: 1.8, launch: 1.8, lap: 1.8, finish: 1.4 };
 
 export class Sfx {
   constructor(ctx, out) {
@@ -71,9 +71,10 @@ export class Sfx {
     this.noise = whiteNoise(ctx); this.splash = splashBuffer(ctx); this.crash = crashBuffer(ctx);
   }
 
-  _env(gain, dur, delay, attack) {
+  /** Struck: up, then dying away. With `hold` it runs steadily for that share of its length first, like a motor. */
+  _env(gain, dur, delay, attack, hold = 0) {
     const g = this.c.createGain(), t = this.c.currentTime + delay;
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain * this.level, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain * this.level, t + attack); if (hold) g.gain.setValueAtTime(gain * this.level, Math.max(t + attack, t + dur * hold)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     g.connect(this.out);
     return [g, t];
   }
@@ -83,15 +84,15 @@ export class Sfx {
     return f;
   }
   /** An oscillator sliding from `f` to `to`. `cut` adds a lowpass. */
-  _tone(f, to, dur, gain, { type = 'sine', delay = 0, attack = 0.004, cut = 0, cutTo = cut } = {}) {
-    const [g, t] = this._env(gain, dur, delay, attack), o = this.c.createOscillator();
+  _tone(f, to, dur, gain, { type = 'sine', delay = 0, attack = 0.004, cut = 0, cutTo = cut, hold = 0 } = {}) {
+    const [g, t] = this._env(gain, dur, delay, attack, hold), o = this.c.createOscillator();
     o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
     if (cut) { const lp = this._filter('lowpass', cut, cutTo, 1, t, dur); o.connect(lp); lp.connect(g); } else o.connect(g);
     o.start(t); o.stop(t + dur + 0.02);
   }
   /** Filtered noise sweeping from `f` to `to`. */
-  _air(type, f, to, dur, gain, { q = 0.8, delay = 0, attack = 0.005 } = {}) {
-    const [g, t] = this._env(gain, dur, delay, attack), n = this.c.createBufferSource(), flt = this._filter(type, f, to, q, t, dur);
+  _air(type, f, to, dur, gain, { q = 0.8, delay = 0, attack = 0.005, hold = 0 } = {}) {
+    const [g, t] = this._env(gain, dur, delay, attack, hold), n = this.c.createBufferSource(), flt = this._filter(type, f, to, q, t, dur);
     n.buffer = this.noise; n.loop = true; n.connect(flt); flt.connect(g); n.start(t, Math.random()); n.stop(t + dur + 0.02);
   }
   /** Struck glass: one sine bending another, brightest at the start. */
@@ -110,6 +111,48 @@ export class Sfx {
     const c = this.c, s = c.createBufferSource(), g = c.createGain(), lp = c.createBiquadFilter();
     s.buffer = buffer; s.playbackRate.value = rate; g.gain.value = gain * this.level; lp.frequency.value = cut;
     s.connect(lp); lp.connect(g); g.connect(this.out); s.start();
+  }
+
+  /** A row of clicks: a pawl on a ratchet, a chain, slats. `bend` below 1 speeds up. */
+  _ticks(n, dur, gain, f, { bend = 1, len = 0.022, q = 3, ringing = 0 } = {}) {
+    for (let i = 0; i < n; i++) { const delay = dur * ((i + 0.3) / n) ** bend; this._air('bandpass', f, f * 0.8, len, gain, { q, delay, attack: 0.001 }); if (ringing) this._bell(ringing * (1 + 0.04 * (i % 3)), 0.07, gain * 0.4, { delay, ratio: 2.76, bright: 3 }); }
+  }
+
+  /** Transformation machinery. Every part has its own motor and its own lock, heavy boats sound lower, and each stage locks higher
+   *  than the one before, so the sequence can be followed by ear. */
+  machine({ do: what, part, stage, seconds: d }, weight, hull, share) {
+    const p = 1.32 - 0.62 * weight, motor = { attack: Math.min(0.05, d * 0.2), hold: 0.75 }; this.level = 1.9 * share; d = Math.max(0.12, d);
+    if (what === 'move') switch (part) {
+      case 'foils': this._tone(88 * p, 190 * p, d, 0.2, { ...motor, type: 'sawtooth', cut: 500, cutTo: 1300 }); return this._air('bandpass', 700, 1700, d, 0.3, { q: 2.5, ...motor });
+      case 'intakes': this._tone(330 * p, 820 * p, d, 0.08, { ...motor, type: 'square', cut: 1500, cutTo: 3200 }); return this._air('bandpass', 500, 2600, d, 0.22, { q: 1.2, attack: d * 0.6, hold: 0.8 });
+      case 'jets': this._air('lowpass', 420, 900, d, 0.42, motor); this._tone(62 * p, 108 * p, d, 0.26, { ...motor, type: 'sawtooth', cut: 420, cutTo: 800 }); return this._ticks(5, d, 0.2, 900 * p, { len: 0.03 });
+      case 'tabs': this._tone(260 * p, 340 * p, d, 0.1, { ...motor, type: 'triangle' }); return this._ticks(Math.max(4, Math.round(d / 0.042)), d, 1.1, 2500 * p, { len: 0.03, q: 1.5 });
+      case 'nozzle': this._tone(120 * p, 520 * p, d, 0.13, { ...motor, type: 'sawtooth', cut: 900, cutTo: 2800 }); return this._ticks(Math.max(5, Math.round(d / 0.05)), d, 0.24, 1500 * p, { bend: 0.6 });
+      case 'vents': this._ticks(4, d, 0.5, 1700 * p, { len: 0.035, q: 1.4, ringing: 620 * p }); return this._air('highpass', 2500, 4200, d, 0.09, motor);
+      case 'wings': this._tone(74 * p, 150 * p, d, 0.26, { ...motor, type: 'sawtooth', cut: 420, cutTo: 1100 }); this._tone(410, 290, d, 0.06, { type: 'triangle', attack: d * 0.4, hold: 0.8 }); return this._air('bandpass', 480, 1500, d, 0.32, { q: 1.6, ...motor });
+      case 'stacks': this._air('highpass', 2600, 5200, d, 0.2, { attack: 0.02, hold: 0.4 }); this._tone(52 * p, 96 * p, d, 0.34, { ...motor, type: 'sawtooth', cut: 330, cutTo: 620 }); return this._ticks(4, d, 0.24, 520 * p, { len: 0.05, ringing: 240 * p });
+      case 'rails': this._tone(110, 660, d, 0.1, { ...motor, type: 'square', cut: 800, cutTo: 5200 }); return this._tone(220, 1320, d, 0.09, motor);
+      case 'fins': this._bell(2350 * p, d + 0.25, 0.16, { ratio: 1.41, bright: 1.2 }); return this._air('highpass', 3200, 7000, d, 0.2, { attack: 0.01 });
+      case 'paddles': this._ticks(Math.max(5, Math.round(d / 0.065)), d, 0.4, 700 * p, { len: 0.04, ringing: 430 * p }); return this._tone(58 * p, 44 * p, d, 0.3, { ...motor, type: 'sawtooth', cut: 380 });
+      default: return;
+    }
+    if (what === 'lock') {
+      const k = p * (1 + 0.13 * stage), [f, ratio, len] = { foils: [240, 2.76, 0.2], intakes: [520, 2.1, 0.14], jets: [170, 2.76, 0.3], tabs: [390, 3.4, 0.12], nozzle: [300, 1.51, 0.4], vents: [660, 2.76, 0.12], wings: [205, 2.76, 0.3], stacks: [150, 1.83, 0.55], rails: [980, 2, 0.4], fins: [1250, 1.41, 0.25], paddles: [125, 2.4, 0.35] }[part] || [300, 2.76, 0.2];
+      this._tone(165 * k, 46, 0.15, 0.62); this._bell(f * k, len, 0.34, { ratio, bright: 4 }); this._air('bandpass', 2300 * k, 900, 0.045, 0.5, { q: 1, attack: 0.001 });
+      if (part === 'wings') this._bell(f * k * 1.2, len, 0.3, { delay: 0.07, ratio, bright: 4 });
+      if (part === 'paddles') this._sample(this.splash, 0.8, 0.5, 4200);
+      return;
+    }
+    // All out: the engines catch.
+    if (what === 'ready') {
+      if (weight > 0.8) { for (let i = 0; i < 3; i++) this._tone(74 + 9 * i, 40, 0.16, 0.5, { type: 'sawtooth', delay: 0.05 + 0.13 * i, attack: 0.01, cut: 480 }); return this._tone(48, 86, 0.9, 0.3, { type: 'sawtooth', delay: 0.42, attack: 0.15, cut: 300, cutTo: 800 }); }
+      const top = hull === 'hydro' ? 2100 : hull === 'catamaran' ? 1300 : 1650;
+      this._tone(top * 0.14 * p, top * p, 0.95, 0.1, { type: 'sawtooth', delay: 0.05, attack: 0.35, hold: 0.5, cut: 900, cutTo: 5200 }); if (hull === 'catamaran') this._tone(top * 0.17 * p, top * 1.19 * p, 0.95, 0.08, { type: 'sawtooth', delay: 0.13, attack: 0.35, hold: 0.5, cut: 900, cutTo: 4800 });
+      return this._air('bandpass', 500, 3600, 0.95, 0.26, { q: 1.3, delay: 0.05, attack: 0.4, hold: 0.5 });
+    }
+    // Folding away: the same machinery let go, quieter and downhill.
+    if (what === 'back') { this._tone(320 * p, 105 * p, d, 0.1, { type: 'sawtooth', attack: 0.03, hold: 0.6, cut: 1600, cutTo: 450 }); this._air('lowpass', 1700, 300, d, 0.18); return this._ticks(3, d, 0.22, (part === 'stacks' || part === 'paddles' ? 600 : 1500) * p); }
+    if (what === 'shut') { this._tone(120 * p, 40, 0.18, 0.5); this._bell(196 * p, 0.16, 0.22, { ratio: 2.76, bright: 4 }); }
   }
 
   /** `p` is how hard, 0 to 1. */
@@ -179,15 +222,12 @@ export class Sfx {
         this._air('bandpass', 500, 2400, 0.4, 0.26, { q: 2.2, attack: 0.22 });
         return this._tone(330, 660, 0.3, 0.07, { type: 'triangle', attack: 0.12 });
 
-      // Rocket form unfolding: servo, latch, pilot flames.
-      case 'deploy':
-        this._tone(140, 390, 0.3, 0.09, { type: 'sawtooth', delay: 0.1, attack: 0.05, cut: 900, cutTo: 2400 });
-        this._bell(233, 0.16, 0.16, { delay: 0.38, ratio: 2.76, bright: 4 });
-        return this._air('lowpass', 300, 1500, 0.4, 0.22, { delay: 0.42, attack: 0.06 });
-      case 'stow':
-        this._air('lowpass', 1600, 180, 0.3, 0.16);
-        this._tone(360, 120, 0.28, 0.06, { type: 'sawtooth', delay: 0.06, attack: 0.04, cut: 1800, cutTo: 500 });
-        return this._bell(196, 0.12, 0.1, { delay: 0.34, ratio: 2.76, bright: 4 });
+      // Traffic announcing itself: two whoops, a ship's horn, a roar from below.
+      case 'hail-police': for (const at of [0, 0.34]) this._tone(520, 1500, 0.3, 0.24, { type: 'square', delay: at, attack: 0.02, cut: 3000, hold: 0.7 }); return;
+      case 'hail-tour': for (const [at, len] of [[0, 0.38], [0.5, 0.95]]) for (const f of [147, 185, 220]) this._brass(f, len, 0.06, at, 1500); return;
+      case 'hail-creature':
+        this._tone(95, 38, 1.5, 0.5, { type: 'sawtooth', attack: 0.25, cut: 700, cutTo: 160 }); this._tone(142, 61, 1.3, 0.25, { type: 'square', delay: 0.06, attack: 0.3, cut: 520, cutTo: 140 });
+        return this._air('bandpass', 260, 620, 1.4, 0.35, { q: 1.6, attack: 0.4 });
 
       // Ignition: a punch, fuel catching, then the climb. EngineVoice carries the burn itself.
       case 'boostStart':

@@ -41,3 +41,10 @@ Shipped Dec 23, 2026 at Taylor's word: v0.5 — Suno soundtrack (menu + 6 tracks
 - v0.6 shipped Dec 23, 2026: blue/red tiered pickups, fast respawn, AI fairness, drafting, boost jump; rulesets retuned plentiful.
 
 - v0.7 shipped Dec 23, 2026: dramatic maps — elevation/waterfall plunges, hidden paths, breakable barriers, green activators, 10 storm eyes per track persisted, hazards groundwork.
+
+- v0.8 shipped Dec 24, 2026: chaos boats (police pursuit, tour crossings, creature breaches, per-track schedules) + per-boat transformation sequences with mechanical sounds; tests 23/23. Real-GPU frame rate / transform audio feel need Taylor's playtest.
+
+## v0.9 (Taylor feedback Dec 23, 2026 — after v0.6/v0.7 playtest)
+- AI difficulty settings: make AI harder (difficulty select).
+- Too many boost pickups on the map now — tone density back a little.
+- Boost usage/drain too high — eats through the meter too fast; tone drain down.

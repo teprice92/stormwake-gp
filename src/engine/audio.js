@@ -3,7 +3,7 @@ import { readStore, writeStore } from './customTracks.js';
 import { AudioAssets } from './audioAssets.js';
 import { Music } from './music.js';
 import { Sfx } from './sfx.js';
-import { EngineVoice, engineLoops } from './engineSound.js';
+import { EngineVoice, TrafficVoice, engineLoops } from './engineSound.js';
 
 // Announcer lines. MAIN ones always get through. CHATTER only speaks into silence, and is cut off by a main line.
 const MAIN = ['3', '2', '1', 'go', 'final-lap', 'finish'];
@@ -26,11 +26,11 @@ const MUSIC = 0.6, SFX = 0.5, VOICE = 0.9;
  *
  *   effects, engines -> duck -\
  *   announcer ----------------> sfx volume -> compressor -> master -> limiter -> out
- *   music -> muffle -> duck --> music volume --------------/
+ *   music -> muffle -> dip -> duck -> music volume --------------/
  */
 export class Audio {
   constructor() {
-    this.muted = false; this.voices = []; this.line = null; this.paused = false; this.engineAt = 0;
+    this.muted = false; this.voices = []; this.passing = new Map(); this.line = null; this.paused = false; this.engineAt = 0;
     this.titleCalled = false; this.titleWait = null; this.said = {}; this.busyUntil = 0;
     try { this.muted = localStorage.getItem('stormwake.muted') === '1'; } catch { /* storage blocked */ }
     const v = readStore('stormwake.volume');
@@ -67,7 +67,7 @@ export class Audio {
     this.fxDuck = gain(1, this.sfxVol); this.voiceBus = gain(VOICE, this.sfxVol);
     this.musicVol = gain(MUSIC * level(this.volume.music, DEFAULTS.music), this.master);
     this.musicDuck = gain(1, this.musicVol);
-    this.muffle = c.createBiquadFilter(); this.muffle.type = 'lowpass'; this.muffle.frequency.value = 20000; this.muffle.connect(this.musicDuck);
+    this.muffle = c.createBiquadFilter(); this.muffle.type = 'lowpass'; this.muffle.frequency.value = 20000; this.musicDip = gain(1, this.musicDuck); this.muffle.connect(this.musicDip);
     this.sfx = new Sfx(c, this.fxDuck);
     this.music.connect(c, this.muffle);
     this._muffle();
@@ -107,14 +107,14 @@ export class Audio {
     this._bakeEngines();
   }
   async resultsScene() { this._scene(); if (!(await this.music.results())) this.play('podium'); }
-  pause(on) { this.paused = on; this._muffle(); this._hush(); this.engines([]); }
+  pause(on) { this.paused = on; this._muffle(); this._hush(); this.engines([]); this.traffic([]); }
 
   // Left until the first race, whose loading hides the few milliseconds it takes.
   _bakeEngines() { if (this.ctx) this.loops ??= engineLoops(this.ctx); }
 
   /** `menu`: the title call may run on from one menu screen to the next. */
   _scene(menu = false) {
-    this.paused = false; this._muffle(); this.engines([]);
+    this.paused = false; this._muffle(); this.engines([]); this.traffic([]);
     if (!menu) this.titleWait = null;
     if (!menu || this.line?.name !== 'title') this._hush();
   }
@@ -192,6 +192,27 @@ export class Audio {
     this.engineAt = this.ctx.currentTime; this._bakeEngines();
     while (this.voices.length < boats.length) this.voices.push(new EngineVoice(this.ctx, this.fxDuck, this.loops, this.sfx.noise));
     const share = 1 / Math.sqrt(boats.length);
-    boats.forEach((b, i) => { const change = this.voices[i].update(b, share, 1 + 0.05 * i); if (change) this.play(change); });
+    boats.forEach((b, i) => this.voices[i].update(b, share, 1 + 0.05 * i));
+  }
+
+  /** The music steps back for a moment. Separate from the announcer's duck, so the two can overlap. */
+  _dip(to, seconds) {
+    const g = this.musicDip.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(to, t, 0.03); g.setTargetAtTime(1, t + seconds, 0.18);
+  }
+  /** One move of a transformation (boatModel.js cues). `players`: more boats at once, each a little quieter. */
+  machine(cue, def, players = 1) {
+    if (!this._live) return;
+    if (cue.do === 'move' || cue.do === 'back') this._dip(0.55, cue.seconds + 0.12);
+    this.sfx.machine(cue, clamp(def?.stats?.weight ?? 0.5, 0, 1), def?.hull, 1 / Math.sqrt(players));
+  }
+  /** Siren, ship's horn or roar, as a player gets the warning. */
+  hail(type) { if (this._live) { this._dip(0.5, type === 'tour' ? 1.3 : 0.9); this.play(`hail-${type}`); } }
+  /** Passing traffic, every frame: [{ type, near, on }], with `near` in metres. */
+  traffic(list) {
+    if (!this.ctx) return;
+    for (const [type, voice] of this.passing) if (!list.some((v) => v.type === type)) { voice.stop(); this.passing.delete(type); }
+    if (!list.length || this.ctx.currentTime - (this.trafficAt || 0) < 0.025) return;
+    this.trafficAt = this.ctx.currentTime; this._bakeEngines();
+    for (const v of list) { if (!this.passing.has(v.type)) this.passing.set(v.type, new TrafficVoice(this.ctx, this.fxDuck, this.loops, this.sfx.noise, v.type)); this.passing.get(v.type).update(v.near, v.on); }
   }
 }

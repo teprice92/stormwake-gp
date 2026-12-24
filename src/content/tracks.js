@@ -14,9 +14,25 @@ const entrance = (shortcut, t, side) => [
   { type: 'barrier', shortcut, t, offset: side * .84, scale: 1 }
 ]
 
+const police = (name, firstSec, intervalSec, speed) =>
+  ({ type: 'police', name, firstSec, intervalSec, speed, behavior: 'pursue' })
+const tour = (name, firstSec, intervalSec, speed) =>
+  ({ type: 'tour', name, firstSec, intervalSec, speed, behavior: 'cross' })
+const creature = (name, firstSec, intervalSec, speed) =>
+  ({ type: 'creature', name, firstSec, intervalSec, speed, behavior: 'breach' })
+
+export const DEFAULT_CHAOS = [
+  tour('Harbor Hopper', 12, 36, .45),
+  police('Wake Patrol', 24, 36, 1.15),
+  creature('Deep Blue', 36, 72, .9)
+]
+
+export const chaosForTrack = track => track.chaos ?? DEFAULT_CHAOS
+
 export const TRACKS = [
   {
     id: 'mango-bay', name: 'Mango Bay',
+    chaos: [tour('Reef Rover', 14, 32, .4), creature('Mango Ray', 30, 64, .85)],
     description: 'Sweep around a tropical lagoon at sunset and jump the reef on the way home.',
     theme: { sky: '#ff916e', water: '#087e86', fog: '#ffc495', sun: '#fff2aa', waveAmp: .62, waveSpeed: 1 },
     width: 52, lapsDefault: 3,
@@ -32,6 +48,7 @@ export const TRACKS = [
   },
   {
     id: 'blue-rift', name: 'Blue Rift',
+    chaos: [creature('Rift Eel', 12, 30, 1.05), police('Ice Watch', 27, 60, 1.12)],
     description: 'Thread the doglegs of an Arctic fjord before taking on the exposed western swells.',
     theme: { sky: '#9bc6ec', water: '#154966', fog: '#d5edff', sun: '#f4ffff', waveAmp: 1.15, waveSpeed: 1.32 },
     width: 39, lapsDefault: 3,
@@ -48,6 +65,7 @@ export const TRACKS = [
   },
   {
     id: 'ion-quay', name: 'Ion Quay',
+    chaos: [police('Grid Patrol', 10, 24, 1.25), tour('Neon Loop', 22, 48, .55)],
     description: 'Race the neon docks at night. Brake for the recessed ferry slip on the back straight.',
     theme: { sky: '#100e35', water: '#142253', fog: '#573581', sun: '#ff56ce', waveAmp: .35, waveSpeed: .85 },
     width: 44, lapsDefault: 4,
@@ -64,6 +82,7 @@ export const TRACKS = [
   },
   {
     id: 'squall-line', name: 'Squall Line',
+    chaos: [creature('Thunderback', 16, 34, 1.1), creature('Whitecap', 33, 68, .8)],
     description: 'Ride the open ocean swells through a storm and pick a launch lane on the long return.',
     theme: { sky: '#253450', water: '#083949', fog: '#758995', sun: '#c6efff', waveAmp: 2.2, waveSpeed: 1.45 },
     width: 55, lapsDefault: 2,
@@ -79,6 +98,7 @@ export const TRACKS = [
   },
   {
     id: 'copper-cut', name: 'Copper Cut',
+    chaos: [tour('Ore Express', 13, 30, .5), police('Cut Ranger', 28, 30, 1.18)],
     description: 'Thread the sandstone bends of a desert river and sprint back down the spillway.',
     theme: { sky: '#ffbd73', water: '#297967', fog: '#d88b56', sun: '#fff7cd', waveAmp: .24, waveSpeed: 1.12 },
     width: 36, lapsDefault: 3,
@@ -96,6 +116,7 @@ export const TRACKS = [
   },
   {
     id: 'tokyo-daybreak', name: 'Tokyo Daybreak',
+    chaos: [police('Bay Watch', 12, 27, 1.2), tour('Sunrise Line', 21, 27, .6), creature('Dawn Serpent', 30, 54, 1)],
     description: 'Chase the first train across Tokyo Bay through peach mist and a row of bridge arches.',
     theme: { sky: '#f5a4a6', water: '#34557e', fog: '#e5b9ce', sun: '#ffe8a3', waveAmp: .48, waveSpeed: .72 },
     width: 46, lapsDefault: 3,

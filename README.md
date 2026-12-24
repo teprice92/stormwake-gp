@@ -9,7 +9,9 @@ Hydro Thunder Hurricane formula. No install, no build step.
 
 ## Features
 - **Local split-screen 1–4P** (2P on one keyboard, 3–4P with gamepads; pads supported for all)
-- **Hurricane-style boost** — blue canisters sit on the racing line, big red ones off it, over ramps and overhead. While you have boost your boat runs in rocket form, foils and wings out, and folds back when the meter is empty (boats start at 0 boost)
+- **Hurricane-style boost** — blue canisters sit on the racing line, big red ones off it, over ramps and overhead. While you have boost your boat runs in rocket form, and folds back when the meter is empty (boats start at 0 boost)
+- **Ten transformations** — every boat unfolds in its own stages with its own machinery and sounds: Mayfly stands up on legs, Tug Life raises its funnels and swings out paddle wheels
+- **Traffic** — police boats, tour boats and sea creatures come through mid-race. Watch for the warning, dodge them, or ride their wake
 - **Boost jump** — spend a chunk of the meter to hop: reach the red canisters overhead, or leap a rival. Keep boosting in the air to steer
 - **Slipstream** — sit in a rival's whitewater to build up speed, then swing out and pass
 - **Dramatic maps** — plunge down 45 to 70 m waterfalls, race through canyons, and look for the hidden path on every track: smash its barrier, or hit the green activator to open the gate
