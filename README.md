@@ -12,6 +12,8 @@ Hydro Thunder Hurricane formula. No install, no build step.
 - **Hurricane-style boost** — blue canisters sit on the racing line, big red ones off it, over ramps and overhead. While you have boost your boat runs in rocket form, foils and wings out, and folds back when the meter is empty (boats start at 0 boost)
 - **Boost jump** — spend a chunk of the meter to hop: reach the red canisters overhead, or leap a rival. Keep boosting in the air to steer
 - **Slipstream** — sit in a rival's whitewater to build up speed, then swing out and pass
+- **Dramatic maps** — plunge down 45 to 70 m waterfalls, race through canyons, and look for the hidden path on every track: smash its barrier, or hit the green activator to open the gate
+- **Storm eyes** — ten hidden collectables per track, saved in your browser
 - AI rivals leave pickups for a human close behind them
 - Animated wave water with real buoyancy physics, spray/wake particles, AI fleet, rubber-banding
 - **AI-generatable content**: tracks, boats and rulesets are plain validated JSON/JS —

@@ -24,21 +24,21 @@ export const racingLine = (track, s) => clamp(track.k[track.index(s + 45)] * 90,
 /** World-space pickups for a track: its own `boost` props plus automatic clusters every `spacing` metres. */
 export function placePickups(track, spacing) {
   const out = [], L = track.length, random = rng(hashString(track.def.id) ^ 0xb0057);
-  // `air` is a fixed height, for those hung over ramps. `hover` is a height over the moving water.
-  const add = (s, lat, { tier = 'blue', scale = 1, air = 0, hover = 0 } = {}) => {
+  // `air` is a fixed height over the water at rest, for those hung over ramps. `hover` is a height over the moving water.
+  const add = (s, lat, { tier = 'blue', scale = 1, air = 0, hover = 0, path = null } = {}) => {
     const w = track.at(s, lat);
-    out.push({ x: w.x, z: w.z, s: ((s % L) + L) % L, lat, tier, scale, air, hover, r: (hover ? HIGH_REACH : TIERS[tier].reach) * scale, active: true, backAt: 0, takenAt: -100 });
+    out.push({ x: w.x, y: w.y, z: w.z, path, s: ((s % L) + L) % L, lat, tier, scale, air, hover, r: (hover ? HIGH_REACH : TIERS[tier].reach) * scale, active: true, backAt: 0, takenAt: -100 });
   };
   const deck = {};
   for (const o of track.boosts) {
     const ramp = track.rampAt(o.x, o.z, deck);        // an author may put one on a ramp: float it over the deck
-    add(o.s, o.lat, { tier: o.tier, scale: o.scale, air: ramp ? Math.max(0, ramp.h) + FLOAT : 0 });
+    add(o.s, o.lat, { tier: o.tier, scale: o.scale, air: ramp ? Math.max(0, ramp.h - track.heightAt(o.s)) + FLOAT : 0 });
   }
 
   // Clear of every solid and ramp in world space, so sections that pass close by count too.
   const free = (s, lat) => {
     const { x, z } = track.at(s, lat);
-    return !track.solids.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 4)
+    return !track.fallAt(s, 12, 6) && !track.solids.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 4)
       && !track.ramps.some((r) => {
         const dx = x - r.x, dz = z - r.z;
         return Math.abs(dx * r.fx + dz * r.fz) < r.l / 2 + 5 && Math.abs(dz * r.fx - dx * r.fz) < r.w / 2 + 2.5;
@@ -59,6 +59,12 @@ export function placePickups(track, spacing) {
     add(r.s + r.l / 2 + 13, r.lat, { tier: 'red', air: r.h + 2.2 });
     const side = -Math.sign(r.lat) || (random() < 0.5 ? -1 : 1);
     put(r.s, r.lat + side * (r.w / 2 + 7));
+  }
+
+  // Hidden paths pay: fuel all the way through, for a boat that is running out of room to use it.
+  for (const c of track.shortcuts) {
+    const at = (f) => c.mouth + (c.exit - c.mouth) * f, lane = (s) => c.side * c.centre(s);
+    for (const [f, tier] of [[0.3, 'blue'], [0.55, 'red'], [0.85, 'blue']]) if (!track.fallAt(at(f), 12, 6)) add(at(f), lane(at(f)), { tier, path: c });
   }
 
   const room = L - GRID - LEAD;
@@ -103,7 +109,7 @@ export class Pickups {
       for (const b of boats) {
         const dx = p.x - b.x, dz = p.z - b.z;
         if (Math.abs(dx) > p.r + 3 || Math.abs(dz) > p.r + 3) continue;
-        const high = p.hover ? waveHeight(p.x, p.z, time) + p.hover : p.air, up = b.y - (high || FLOAT);
+        const high = p.hover ? waveHeight(p.x, p.z, time) - p.y + p.hover : p.air, up = b.y - p.y - (high || FLOAT);
         if (up > 3.6 || (high && up < -UNDER)) continue;              // sailing over a low one, or under a high one
         const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), a = clamp(dx * fx + dz * fz, -2, 2.4);
         const d = Math.hypot(dx - fx * a, dz - fz * a);

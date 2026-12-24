@@ -1,6 +1,6 @@
 // Stormwake GP service worker: offline play.
 // BUMP VERSION ON EVERY RELEASE. Installed copies keep the old files until this file changes.
-const VERSION = '0.6.1';
+const VERSION = '0.7.0';
 // Music is megabytes, so it has its own cache that survives releases. Bump this only when a file in assets/audio/ is replaced.
 const AUDIO_VERSION = '1';
 
@@ -31,8 +31,11 @@ src/engine/boatShapes.js
 src/engine/boatView.js
 src/engine/content.js
 src/engine/customTracks.js
+src/engine/drama.js
+src/engine/dramaView.js
 src/engine/editor.js
 src/engine/engineSound.js
+src/engine/finds.js
 src/engine/fullscreen.js
 src/engine/game.js
 src/engine/glsl.js
@@ -50,6 +53,7 @@ src/engine/sfx.js
 src/engine/sky.js
 src/engine/stubs.js
 src/engine/style.css
+src/engine/terrain.js
 src/engine/touch.js
 src/engine/track.js
 src/engine/util.js

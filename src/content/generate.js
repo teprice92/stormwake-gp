@@ -43,7 +43,17 @@ export function generateTrack(seed, opts = {}) {
       props.push({ type, t, offset, scale: 1 })
     }
   }
+  // Draw after all legacy fields so existing courses retain their geometry.
+  const crest = .26 + random() * .04
+  const height = 35 + Math.floor(random() * 26)
+  const elevation = [{ t: 0, height: 0 }, { t: crest, height },
+    { t: crest + .04, height: -8 }, { t: .78, height: 0 }, { t: 1, height: 0 }]
+  const collectables = props.filter(p => p.type === 'ramp')
+    .map(p => ({ t: p.t + .012, offset: p.offset, height: 4 }))
+  for (const t of [.04, .21, .46, .55, .71, .96])
+    collectables.push({ t, offset: (random() < .5 ? -1 : 1) * (.7 + random() * .13) })
   return {
+    elevation, collectables,
     id: 'circuit-' + key, name: 'Circuit ' + key.toUpperCase(),
     description: 'A rolling loop in the waters of ' + preset.name + '.',
     theme: { ...preset.theme }, width, lapsDefault, spline, props

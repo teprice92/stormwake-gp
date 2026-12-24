@@ -7,6 +7,13 @@ const HALF_LEN = 2.7, HALF_BEAM = 1.2;
 const JUMP_COST = 0.18, JUMP_SPEED = 11.5, JUMP_ON_RAMP = 0.35;    // share of the meter, m/s upwards, share of that added on a ramp
 const AIR_PUSH = 15, AIR_PUSH_MAX = 9;                            // sideways nudge while boosting in the air, m/s2 and m/s
 const DRAFT_SPEED = 0.15, DRAFT_ACCEL = 0.6;                      // what a full slipstream adds, as a share of top speed and thrust
+const PLUNGE = 6;                                                 // a jump becomes a plunge once the water itself has dropped away this many metres
+const FALL_PULL = 1.5, FALL_STEER = 0.8;                          // then it drops this much harder, and still answers the helm this well
+const BELLY = 15;                                                 // m/s: whatever is left of a faster fall the water takes at once
+const FALL_TURN = 2.6;                                            // how fast the flight path swings round to the heading, per second
+const SURGE = 0.16, SURGE_MAX = 9;                                // forward speed a big landing gives back, per metre fallen and at most, m/s
+const CURRENT = 1.45, CURRENT_PUSH = 2.2;                         // hidden paths are fast water: top speed and thrust
+const DOWNHILL = 0.55;                                            // share of gravity that pulls a boat down sloping water
 const K_BUOY = 62, K_DAMP = 9.5; // heave spring / damping (per unit mass)
 
 /** Ruleset boost block to engine units. The meter runs 0..1. Rulesets write startAmount and drainPerSec out of 100
@@ -21,7 +28,7 @@ export function normalizeBoost(b) {
 }
 
 const S = [{}, {}, {}, {}];
-const R = {};
+const R = {}, LIM = {};
 
 export class Boat {
   constructor(def, boostRules, name) {
@@ -50,6 +57,9 @@ export class Boat {
     this.contact = 1;
     this.airTime = 0;
     this.offCourse = false;
+    this.plunge = false;       // dropping off something high
+    this.clear = 0;            // metres of air between hull and water
+    this.path = null;          // the hidden path it is on, if any
     this.speed = 0;            // signed forward speed, m/s
     this.throttle = 0;
   }
@@ -60,7 +70,7 @@ export class Boat {
     this.y = waveSample(p.x, p.z, t, S[0]).h;
     this.vx = this.vy = this.vz = this.pitch = this.roll = this.yawRate = this.pitchRate = this.rollRate = 0;
     this.steer = this.airTime = this.speed = 0;
-    this.boosting = this.hop = false; this.draft = 0;
+    this.boosting = this.hop = this.plunge = false; this.draft = this.clear = 0; this.path = null; this.peak = this.from = this.y;
     track.locate(this.x, this.z, -1, this.loc);
     // `locate` is global here; on tight courses pin it to the requested section.
     const i = track.index(s), d = Math.abs(((this.loc.i - i + track.n * 1.5) % track.n) - track.n / 2);
@@ -102,10 +112,10 @@ export class Boat {
     this.jumpHeld = !!input.jump;
 
     // --- thrust and drag ---
-    const vm = this.vmax * this.pace * (this.boosting ? this.boostMult : 1) * (1 + DRAFT_SPEED * this.draft);
+    const vm = this.vmax * this.pace * (this.boosting ? this.boostMult : 1) * (1 + DRAFT_SPEED * this.draft) * (this.path ? CURRENT : 1);
     const grip = 0.12 + 0.88 * inWater;
     const thr = this.boosting ? 1 : input.throttle;
-    const acc = this.accel * (this.boosting ? 2.1 : 1) * (1 + DRAFT_ACCEL * this.draft);
+    const acc = this.accel * (this.boosting ? 2.1 : 1) * (1 + DRAFT_ACCEL * this.draft) * (this.path ? CURRENT_PUSH : 1);
     if (u < vm) u += acc * thr * (1 - Math.max(0, u / vm) ** 2) * grip * dt;
     else u = damp(u, vm, 0.9 * grip, dt);                   // bleed off excess boost speed
     if (thr < 0.05) u = damp(u, 0, 0.35 * grip, dt);        // coast
@@ -118,33 +128,44 @@ export class Boat {
     const fast = 1 - 0.3 * clamp((au - 25) / 45, 0, 1);
     const brakeTurn = 1 + 0.35 * input.brake * (u > 8 ? 1 : 0);
     const want = -this.steer * this.turn * low * fast * brakeTurn * (u < -0.5 ? -1 : 1);
-    this.yawRate = damp(this.yawRate, want, inWater > 0.1 ? 6.5 : this.boosting ? 3 : 1.6, dt);
+    this.yawRate = damp(this.yawRate, this.plunge ? want * FALL_STEER : want, inWater > 0.1 || this.plunge ? 6.5 : this.boosting ? 3 : 1.6, dt);
     u *= 1 - Math.min(0.02, Math.abs(this.yawRate) * 0.10 * inWater * dt);   // turning scrubs speed
     v *= Math.exp(-this.grip * (0.03 + 0.97 * inWater) * dt);
     // Rockets steer in the air, where the hull can't.
     if (this.boosting && inWater < 0.1 && v * this.steer < AIR_PUSH_MAX * Math.abs(this.steer)) v += this.steer * AIR_PUSH * dt;
     this.yaw = wrapAngle(this.yaw + this.yawRate * dt);
 
+    if (this.plunge && u > 8) {                             // a long fall is steered: the flight path follows the bow, at no cost in speed
+      const a = Math.atan2(v, u) * Math.exp(-FALL_TURN * dt), sp = Math.hypot(u, v);
+      u = sp * Math.cos(a); v = sp * Math.sin(a);
+    }
     this.vx = fx * u + rx * v; this.vz = fz * u + rz * v;
 
     // --- course limits: soft shallows, then a hard wall ---
     const loc = track.locate(this.x, this.z, this.loc.i, this.loc);
-    const over = Math.abs(loc.lat) - track.half;
-    this.offCourse = over > 0;
+    const lim = track.limit(loc.s, loc.lat, LIM), over = lim.over;
+    this.offCourse = over > 0; this.path = lim.path;
     if (over > 0) {
-      const side = Math.sign(loc.lat), nx = -loc.tz * side, nz = loc.tx * side; // outward
+      const side = lim.side, nx = -loc.tz * side, nz = loc.tx * side; // outward
       const k = clamp(over / 6, 0, 1);
       this.vx -= nx * 26 * k * dt; this.vz -= nz * 26 * k * dt;
       const drag = Math.exp(-0.55 * k * dt);
       this.vx *= drag; this.vz *= drag;
-      if (over > 9) {
+      if (over > lim.hard) {
         const out = this.vx * nx + this.vz * nz;
-        this.x -= nx * (over - 9); this.z -= nz * (over - 9);
+        this.x -= nx * (over - lim.hard); this.z -= nz * (over - lim.hard);
         if (out > 0) {
           this.vx -= nx * out * 1.35; this.vz -= nz * out * 1.35;
           if (out > 5) this.hit(out);
         }
       }
+    }
+    // Sloping water: a rush on the way down. Climbs cost nothing, or nobody would like them.
+    if (track.h && inWater > 0.1) {
+      const run = this.vx * loc.tx + this.vz * loc.tz, slope = track.slopeAt(loc.s);
+      if (slope < -0.01) { const a = Math.min(12, -slope * GRAVITY * DOWNHILL) * dt; this.vx += loc.tx * a; this.vz += loc.tz * a; }
+      // Nobody climbs a waterfall.
+      if (run < 2 && track.fallAt(loc.s, 4, 0)) { this.vx += loc.tx * (2 - run); this.vz += loc.tz * (2 - run); }
     }
     this.x += this.vx * dt; this.z += this.vz * dt;
 
@@ -166,8 +187,13 @@ export class Boat {
       }
     }
     touch /= 4;
-    let ay = Math.max(-6, force / 4) - GRAVITY;
+    this.clear = this.y - (S[0].h + S[1].h) / 2;
+    if (touch) this.plunge = false; else if (track.h && this.clear > PLUNGE && !this.plunge && !this.onRamp && this.from - track.heightAt(loc.s) > PLUNGE) { this.plunge = true; this.events.push({ type: 'plunge', height: this.clear }); }
+    if (touch && this.vy < -BELLY) this.vy = damp(this.vy, -BELLY, 70, dt);
+    let ay = Math.max(-6, force / 4) - GRAVITY * (this.plunge && this.vy < 2 ? FALL_PULL : 1);
     this.vy += ay * dt;
+    // Water that climbs like a cliff (a reversed waterfall) lifts the hull, but mustn't fire it into the sky.
+    if (!touch && this.vy > 10 && track.h && Math.max(track.slopeAt(loc.s), track.slopeAt(loc.s - 12)) > 0.25) this.vy = 10;
     this.y += this.vy * dt;
 
     // --- ramps: a hard deck that overrides the water ---
@@ -195,6 +221,7 @@ export class Boat {
     }
     this.onRamp = onRamp;
     this.contact = onRamp ? 1 : touch;
+    if (this.contact > 0 && track.h) this.from = track.heightAt(loc.s);
 
     // --- attitude ---
     const spd = Math.hypot(this.vx, this.vz);
@@ -207,7 +234,7 @@ export class Boat {
       tr = slopeR * 0.6 + this.steer * 0.42 * clamp(spd / 30, 0, 1);
       kp = 70 * (0.3 + 0.7 * touch); dp = 11;
     } else {                                   // flying: nose slowly follows the arc
-      tp = clamp(Math.atan2(this.vy, Math.max(12, spd)) * 0.7 + 0.04, -0.35, 0.45);
+      tp = clamp(Math.atan2(this.vy, Math.max(12, spd)) * 0.7 + 0.04, this.plunge ? -0.62 : -0.35, 0.45);
       tr = this.steer * 0.35; kp = 9; dp = 3.5;
     }
     this.pitchRate += ((tp - this.pitch) * kp - this.pitchRate * dp) * dt;
@@ -217,10 +244,13 @@ export class Boat {
 
     // --- air time and landings ---
     if (this.contact < 0.02) {
-      this.airTime += dt;
+      if (!this.airTime) this.peak = this.y;
+      this.airTime += dt; this.peak = Math.max(this.peak, this.y);
     } else {
       if (this.airTime > 0.22) {
-        this.events.push({ type: 'land', air: this.airTime, power: clamp(this.airTime / 1.4, 0.15, 1) });
+        const fall = this.peak - this.y;
+        if (fall > 10 && this.speed > 15) { const g = Math.min(SURGE_MAX, fall * SURGE); this.vx += cfx * g; this.vz += cfz * g; }
+        this.events.push({ type: 'land', air: this.airTime, fall, power: clamp(Math.max(this.airTime / 1.4, fall / 16), 0.15, 1) });
       }
       this.airTime = 0;
       if (this.sinceJump > 0.3) this.hop = false;

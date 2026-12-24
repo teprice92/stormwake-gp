@@ -1,6 +1,7 @@
 import { Boat, normalizeBoost } from './boat.js';
 import { Driver } from './ai.js';
 import { Pickups } from './pickups.js';
+import { Drama } from './drama.js';
 import { clamp, damp, num, rng, smooth, wrapAngle } from './util.js';
 
 const IDLE = { throttle: 0, brake: 0, steer: 0, boost: false, jump: false, reset: false };
@@ -21,8 +22,8 @@ const HULL_R = 1.55, HULL_OFF = 1.7;
 
 /** Pure race simulation: boats, collisions, boost pickups, laps, order. */
 export class Race {
-  /** humans: array of boat defs (one per player); pool: boat defs for AI. */
-  constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN }) {
+  /** humans: array of boat defs (one per player); pool: boat defs for AI; found: collectables already in the player's collection, by index. */
+  constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN, found = [] }) {
     this.track = track;
     this.rules = rules;
     this.laps = Math.max(1, Math.round(num(laps, num(rules.laps, num(track.def.lapsDefault, 3)))));
@@ -33,6 +34,7 @@ export class Race {
     this.rubber = clamp(num(rules.rubberBand, 0.4), 0, 1);
     const boost = normalizeBoost(rules.boost);
     this.pickups = new Pickups(track, boost);
+    this.drama = new Drama(track, found);
     const aiCount = clamp(Math.round(num(rules.aiCount, 5)), 0, 12 - humans.length);
     this.entries = [];
     const first = Math.floor(this.random() * pool.length);
@@ -95,6 +97,7 @@ export class Race {
       if (inp.reset && e.resetCool <= 0) this._respawn(e);
       b.step(dt, this.time, inp, track);
     }
+    this.drama.step(dt, this.time, this.entries, live);
     this._solids();
     this._boats();
     // Nothing is up for grabs before GO, or for boats coasting round after the flag.
@@ -167,8 +170,9 @@ export class Race {
 
   _respawn(e) {
     e.resetCool = 2;
-    const b = e.boat;
-    b.place(this.track, b.loc.s, clamp(b.loc.lat, -this.track.half * 0.4, this.track.half * 0.4), this.time);
+    const b = e.boat, fall = this.track.fallAt(b.loc.s, 45, 12);
+    // On or near a waterfall, go back far enough to take it at speed.
+    b.place(this.track, fall ? fall.s0 - 60 : b.loc.s, clamp(b.loc.lat, -this.track.half * 0.4, this.track.half * 0.4), this.time);
     // Don't drop the boat inside a rock.
     for (const o of this.track.solids) {
       if (Math.hypot(o.x - b.x, o.z - b.z) < o.r + 4) { b.place(this.track, b.loc.s - o.r - 12, b.loc.lat, this.time); break; }

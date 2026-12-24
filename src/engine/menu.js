@@ -2,6 +2,7 @@ import { Track } from './track.js';
 import { fmtTime, num } from './util.js';
 import { playerColor } from './hud.js';
 import { VERSION } from './version.js';
+import { eyeCount } from './finds.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 const btn = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; };
@@ -14,6 +15,10 @@ function trackSvg(def) {
   s.setAttribute('viewBox', `${b.minX - pad} ${b.minZ - pad} ${w + pad * 2} ${h + pad * 2}`); s.setAttribute('aria-hidden', 'true');
   const path = (width, color) => { const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', `${d}Z`); p.setAttribute('fill', 'none'); p.setAttribute('stroke', color); p.setAttribute('stroke-width', width); p.setAttribute('stroke-linejoin', 'round'); s.append(p); };
   path(46, 'rgba(3,10,28,.45)'); path(20, '#fff');
+  for (const f of t.falls) {                         // waterfalls: a bar across the course
+    const a = t.at(f.s0, 0), l = 34, n = document.createElementNS(s.namespaceURI, 'path'); n.setAttribute('d', `M${a.x - a.tz * l} ${a.z + a.tx * l}L${a.x + a.tz * l} ${a.z - a.tx * l}`);
+    n.setAttribute('stroke', '#36c8ff'); n.setAttribute('stroke-width', 17); s.append(n);
+  }
   const c = document.createElementNS(s.namespaceURI, 'circle'); c.setAttribute('cx', t.x[0]); c.setAttribute('cy', t.z[0]); c.setAttribute('r', 22); c.setAttribute('fill', '#ff6a1a'); s.append(c);
   return s;
 }
@@ -134,7 +139,10 @@ export class Menu {
     });
     const extra = el('div', 'extras'), more = [btn('chip', 'TRACK EDITOR', () => g.toEditor()), this._gfx('chip'), this._full('chip'), this._install()].filter(Boolean);
     extra.append(...more);
+    // Shipped courses only, so the goal doesn't move when somebody saves a track.
+    const all = g.content.tracks.reduce((n, t) => n + eyeCount(t), 0), got = g.content.tracks.reduce((n, t) => n + g.finds.of(t).length, 0);
     this._screen('title', logo, list, extra, keys, el('div', 'version', `v${VERSION}`));
+    if (all) this.root.firstChild.append(el('div', 'eyes-total', `STORM EYES ${got}/${all}`));
     this._grid([...bs.map((b) => [b]), more], Math.max(0, g.players - 1));
     this.move = (a) => this._sideways(a, list, 2, bs.length);
     this.extras = more; this.installChanged();
@@ -147,7 +155,8 @@ export class Menu {
     const show = (i) => {                                    // the one place that marks the chosen track
       cards.forEach((c, j) => { c.classList.toggle('on', i === j); c.setAttribute('aria-pressed', String(i === j)); });
       const t = list[i];
-      pick.replaceChildren(el('b', '', t.def.name), el('span', '', t.random ? `A new generated course. ${g.touch.likely ? 'Tap REROLL RANDOM for another.' : 'Press R to reroll.'}` : t.def.description || ''));
+      const eyes = eyeCount(t.def);
+      pick.replaceChildren(el('b', '', t.def.name), ...(eyes && !t.random ? [el('em', '', `STORM EYES ${g.finds.of(t.def).length}/${eyes}`)] : []), el('span', '', t.random ? `A new generated course. ${g.touch.likely ? 'Tap REROLL RANDOM for another.' : 'Press R to reroll.'}` : t.def.description || ''));
     };
     const cards = list.map((t, i) => {
       const c = btn('card', '');
@@ -157,6 +166,8 @@ export class Menu {
       try { art.append(trackSvg(t.def)); } catch (e) { console.warn(`[stormwake] no preview for ${t.def.id}`, e); }
       if (t.custom) art.append(el('span', 'badge custom', 'CUSTOM'));
       if (t.random) art.append(el('span', 'badge', 'RANDOM'));
+      const eyes = t.random ? 0 : eyeCount(t.def);
+      if (eyes) { const got = g.finds.of(t.def).length, n = el('span', `eyes${got === eyes ? ' all' : ''}`, `${got}/${eyes}`); n.setAttribute('aria-label', `${got} of ${eyes} storm eyes`); art.append(n); }
       c.append(art, el('b', '', t.def.name));
       c.onselectitem = () => { g.pickTrack(i); show(i); };
       // First click chooses, so the footer (and EDIT THIS TRACK) can act on it. A click on the chosen track goes on.
@@ -275,8 +286,9 @@ export class Menu {
     const b = [btn('btn primary', 'RACE AGAIN', () => g.startRace()), btn('btn', 'CHANGE BOATS', () => g.toBoats()), btn('btn', 'CHANGE TRACK', () => g.toTracks()), btn('btn', 'TITLE', () => g.toTitle())];
     if (g.draft) b.splice(1, 0, btn('btn', 'BACK TO EDITOR', () => g.toEditor()));
     const foot = el('div', 'foot'); foot.append(...b);
-    const top = race.order[0];
-    box.append(el('h1', '', top.player >= 0 ? `PLAYER ${top.player + 1} WINS` : 'RACE RESULTS'), t, foot);
+    const top = race.order[0], { eyes, found } = race.drama, fresh = eyes.filter((o) => o.got && !o.had).length;
+    const note = eyes.length ? [el('p', 'eyes-line', `STORM EYES ${found}/${eyes.length}${fresh ? `, +${fresh} THIS RACE` : ''}`)] : [];
+    box.append(el('h1', '', top.player >= 0 ? `PLAYER ${top.player + 1} WINS` : 'RACE RESULTS'), t, ...note, foot);
     this._screen('results', box); this._grid([b]);
   }
 }

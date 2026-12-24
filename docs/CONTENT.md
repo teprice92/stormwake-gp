@@ -1,6 +1,6 @@
 # Authoring Stormwake GP content
 
-Use one plain JSON object per entry. All fields in the prompts below are required. Extra keys fail validation. Use nonblank text, unique IDs within each collection, finite numbers and six-digit hex colors including the leading #. Prefer short lowercase IDs with hyphens.
+Use one plain JSON object per entry. The drama fields below and boost tiers are optional. Extra keys fail validation. Use nonblank text, unique IDs within each collection, finite numbers and six-digit hex colors including the leading #. Prefer short lowercase IDs with hyphens.
 
 ## Import and check
 
@@ -23,6 +23,29 @@ Use validateBoat or validateRules for the other kinds. Fix each reported path, t
 
 Each [x,z] pair is in meters on the water plane. The engine closes the loop and derives checkpoints. Leave a straight near the start and give turns room for a 6 m boat. Width is positive in meters. Use 36–55 for racing. A prop's t follows the spline, with 0 and 1 at the same seam. Offset 0 is centered and ±1 are opposite edges. Scale 1 is normal size. Try paired buoys at ±0.9 and keep rocks near the edges.
 
+## Dramatic maps
+
+Omit any unused layer. Older flat tracks need no changes. All progress values use the main lap distance fraction, including on alternate paths. Positive offsets go right. Keep the main spline and its derived checkpoints continuous.
+
+The following JSON fragment shows a complete route and one icon. Merge props with the existing list.
+
+```json
+{
+  "elevation": [{"t":0,"height":0},{"t":0.4,"height":42},{"t":0.44,"height":-10},{"t":1,"height":0}],
+  "shortcuts": [{"id":"cove","start":0.2,"end":0.32,"offset":1.5}],
+  "props": [
+    {"type":"activator","shortcut":"cove","t":0.165,"offset":0.52,"scale":1},
+    {"type":"barrier","shortcut":"cove","t":0.2,"offset":0.84,"scale":1}
+  ],
+  "collectables": [{"t":0.26,"offset":0,"shortcut":"cove"}]
+}
+```
+
+- **Elevation** uses ordered keys with strictly increasing t from 0 to 1 and equal endpoint heights in meters. Rise gradually, hold a short crest, then drop 40–70 m over about 3–4% of the lap. Allow room to land before a tight turn.
+- **Shortcuts** have unique local IDs and 0 ≤ start < end ≤ 1. Branch from the bank and rejoin on the same lap. Offset gives the signed apex displacement in main course half-widths, with magnitude above 1. Aim inside a bend. Check both lines through each checkpoint.
+- **Entrance props** use normal t, offset and scale plus a shortcut ID. A green activator upstream signals the gate to open. The breakable barrier at the mouth offers a smash-through entry. Leave the main line clear.
+- **Collectables** use t in [0,1] and lateral offset in [-1,1]. Optional height is nonnegative meters above local water. Omit it for surface icons. Optional shortcut selects the branch centerline for lateral placement and requires t strictly between its ends. Keep array order stable for index-based saves. Ship ten distinct placements per course. Try 0.7–0.82 toward either bank, 4 m high about 24 m past a ramp in its lane, and a secret at the branch apex. Playtest reach at race speed.
+
 ## Boost pickups
 
 Since v0.4 all boats start at 0 boost. The ruleset field `boost.startAmount` is inert. Only pickups fill the meter. Air time, near misses and clean driving grant nothing. Remove `airPerSec` and `nearMiss` from older rules before importing.
@@ -44,16 +67,17 @@ generateBoat('ice-7')
 generateRuleset('ice-7')
 ```
 
-All options are optional. Theme accepts a shipped track ID (mango-bay, blue-rift, ion-quay, squall-line, copper-cut or tokyo-daybreak). Unknown themes use a seeded selection. Finite widths clamp to 36–55. Invalid lap counts use the selected track default. Save options alongside the seed for replay. Generated IDs depend on seed alone, so rename variants before shipping them together.
+Generated tracks include a seeded plunge, six edge icons and four aerial icons. All options are optional. Theme accepts a shipped track ID (mango-bay, blue-rift, ion-quay, squall-line, copper-cut or tokyo-daybreak). Unknown themes use a seeded selection. Finite widths clamp to 36–55. Invalid lap counts use the selected track default. Save options alongside the seed for replay. Generated IDs depend on seed alone, so rename variants before shipping them together.
 
 ## Copy-paste AI prompts
 
 ### Track
 
 ```text
-Design a coastal powerboat race through volcanic islands. Return one strict JSON object only, no Markdown or extra fields. Use this exact shape and replace all sample values.
+Design a coastal powerboat race through volcanic islands. Return one strict JSON object only, no Markdown or extra fields. Use this base shape, replace sample values and add the drama fields specified below.
 {"id":"example","name":"Example","description":"One sentence.","theme":{"sky":"#ff9345","water":"#006578","fog":"#ffc799","sun":"#fffedd","waveAmp":0.7,"waveSpeed":1},"spline":[[0,-200],[180,-160],[260,0],[170,140],[0,200],[-150,160],[-240,0],[-170,-190]],"width":44,"lapsDefault":3,"props":[{"type":"arch","t":0,"offset":0,"scale":1}]}
-Use 12–18 distinct [x,z] points in meters around a smooth loop without crossings. Minimum 8. Never repeat the start. Include a fast straight and a sweeping S bend. Width 36–55, positive integer lapsDefault, nonnegative waveAmp and waveSpeed, #RRGGBB colors. Place 12–20 props of type buoy, arch, ramp, rock or boost. Use boost props for collectible pickups only. Place one on a ramp approach. Each has t in [0,1] around the loop, offset in [-1,1] across it and positive scale. Center arches, keep rocks at edges and leave clear water after ramps.
+Use 12–18 distinct [x,z] points in meters around a smooth loop without crossings. Minimum 8. Never repeat the start. Include a fast straight and a sweeping S bend. Width 36–55, positive integer lapsDefault, nonnegative waveAmp and waveSpeed, #RRGGBB colors. Place 12–20 props of type buoy, arch, ramp, rock or boost. Use boost props only for fuel. Place one on a ramp approach. Each has t in [0,1] around the loop, offset in [-1,1] across it and positive scale. Center arches, keep rocks at edges and leave clear water after ramps.
+Add elevation as an array of {t,height} keys ordered strictly from t=0 to t=1 with matching endpoint heights. Include a 50 m plunge over 0.035 lap. Add shortcuts as an array with one {id,start,end,offset} inside a bend, 0 < start < end < 1, offset +1.5 right or -1.5 left. Add an activator prop before entry and a barrier prop at entry, both with shortcut set to that id and normal t, offset and scale. Add collectables as ten distinct {t,offset} objects. Place seven near clear banks, two with height 4 just beyond aligned ramps, and one with shortcut set to the id, offset 0 and t midway between start and end.
 ```
 
 ### Boat

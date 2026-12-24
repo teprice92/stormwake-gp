@@ -25,7 +25,7 @@ export class Hud {
       <div class="speedlines"></div><div class="vignette"></div>
       <div class="h-pos"><b data-k="pos"></b><sup data-k="ord"></sup><i data-k="of"></i></div>
       ${solo ? '' : `<div class="h-tag">P${entry.player + 1}</div>`}
-      <div class="h-lap"><span>LAP</span><b data-k="lap"></b><em data-k="time"></em><small data-k="best"></small></div>
+      <div class="h-lap"><span>LAP</span><b data-k="lap"></b><em data-k="time"></em><small data-k="best"></small><small class="h-eyes" data-k="eyes"></small></div>
       <canvas class="h-map" width="200" height="200"></canvas>
       <div class="h-speed"><div><b data-k="mph"></b><span>MPH</span></div>
         <div class="h-boost" data-k="meter"><i data-k="bar"></i><u></u></div><span class="h-bl" data-k="bl">BOOST</span></div>
@@ -36,7 +36,7 @@ export class Hud {
     el.querySelectorAll('[data-k]').forEach((n) => { this.k[n.dataset.k] = n; });
     this.lines = el.querySelector('.speedlines');
     this.map = el.querySelector('canvas').getContext('2d');
-    this._mapPath(race.track);
+    this._mapPath(race.track); this.seen = new Map();
     root.append(el);
     this.msgUntil = 0; this.lastCount = '';
   }
@@ -51,6 +51,13 @@ export class Hud {
     this.path = new Path2D();
     for (let i = 0; i < t.n; i += 3) this.path[i ? 'lineTo' : 'moveTo'](this.mx(t.x[i]), this.mz(t.z[i]));
     this.path.closePath();
+  }
+
+  /** A hidden path goes on the map once somebody has been down it. */
+  _sidePath(c) {
+    const t = this.race.track, p = {}, path = new Path2D();
+    for (let s = c.s0; s <= c.s1; s += 6) { t.at(s, c.side * c.centre(s), p); path[s === c.s0 ? 'moveTo' : 'lineTo'](this.mx(p.x), this.mz(p.z)); }
+    return path;
   }
 
   message(text, sub = '', dur = 1.9) {
@@ -74,6 +81,10 @@ export class Hud {
   event(ev) {
     switch (ev.type) {
       case 'pickup': this._gain(); return this.pop(ev.amount > 0.005 ? `BOOST  +${Math.round(ev.amount * 100)}%` : 'BOOST FULL', ev.tier);
+      case 'land': return ev.fall > 12 && this.pop(`${Math.round(ev.fall)} M DROP`);
+      case 'activate': return this.pop('GATE OPEN', 'green');
+      case 'smash': return this.pop('SMASH!', 'red');
+      case 'eye': return ev.fresh ? this.message(ev.count === ev.total ? 'ALL STORM EYES' : 'STORM EYE', `${ev.count} OF ${ev.total}`, 1.6) : this.pop('STORM EYE  FOUND BEFORE');
       case 'launch': return this.message('ROCKET START', '', 1.3);
       case 'checkpoint': return this.message('CHECKPOINT', ev.split > 0.005 ? `+${ev.split.toFixed(2)}` : 'FASTEST', 1.1);
       case 'lap': return this.message(ev.last ? 'FINAL LAP' : `LAP ${ev.lap}`, `${fmtTime(ev.time)}${ev.best ? '  BEST' : ''}`);
@@ -87,6 +98,8 @@ export class Hud {
     setText(k.lap, `${Math.min(e.lap, race.laps)}/${race.laps}`);
     setText(k.time, fmtTime(e.finishTime ?? Math.max(0, clock)));
     setText(k.best, Number.isFinite(e.bestLap) ? `BEST ${fmtTime(e.bestLap)}` : '');
+    const { eyes, found } = race.drama; setText(k.eyes, eyes.length ? `STORM EYES ${found}/${eyes.length}` : '');
+    if (b.path && !this.seen.has(b.path)) this.seen.set(b.path, this._sidePath(b.path));
     setText(k.mph, String(Math.round(Math.abs(b.speed) * 2.237)));
     k.bar.style.transform = `scaleX(${b.boost.toFixed(3)})`;
     setClass(this.el, 'boosting', b.boosting);
@@ -94,7 +107,7 @@ export class Hud {
     setText(k.bl, b.boosting ? 'BOOSTING' : b.boost > 0 ? 'ROCKETS READY' : 'GRAB A PICKUP');
     setClass(k.draft, 'on', b.draft > 0.12); k.pull.style.transform = `scaleX(${b.draft.toFixed(2)})`;
     const sl = clamp((Math.abs(b.speed) - 46) / 30, 0, 1);
-    this.lines.style.opacity = (sl * 0.35 + (b.boosting ? 0.45 : 0) + 0.3 * b.draft).toFixed(2);
+    this.lines.style.opacity = (sl * 0.35 + (b.boosting ? 0.45 : 0) + 0.3 * b.draft + (b.plunge ? 0.5 : 0)).toFixed(2);
     if (this.msgUntil && race.time > this.msgUntil) { k.msg.classList.remove('in'); this.msgUntil = 0; }
     const c = clock < -3 ? '' : clock < 0 ? String(Math.ceil(-clock)) : clock < 0.9 ? 'GO!' : '';
     if (c !== this.lastCount) { this.lastCount = c; k.count.textContent = c; k.count.classList.remove('in'); if (c) { void k.count.offsetWidth; k.count.classList.add('in'); } }
@@ -108,7 +121,12 @@ export class Hud {
     c.lineJoin = 'round';
     c.strokeStyle = 'rgba(3,10,28,.65)'; c.lineWidth = 13; c.stroke(this.path);
     c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 5; c.stroke(this.path);
-    const t = this.race.track; c.fillStyle = '#ff6a1a'; c.fillRect(this.mx(t.x[0]) - 4, this.mz(t.z[0]) - 4, 8, 8);
+    const t = this.race.track;
+    c.strokeStyle = '#4dffa0'; c.lineWidth = 3; for (const line of this.seen.values()) c.stroke(line);
+    // Waterfalls: a pale bar across the course at the lip.
+    for (const f of t.falls) { const a = t.at(f.s0, 0), l = 9; c.strokeStyle = '#4fd2ff'; c.lineWidth = 4; c.beginPath(); c.moveTo(this.mx(a.x) - a.tz * l, this.mz(a.z) + a.tx * l); c.lineTo(this.mx(a.x) + a.tz * l, this.mz(a.z) - a.tx * l); c.stroke(); }
+    for (const o of this.race.drama.keys) if (o.active) { c.fillStyle = '#2dff7a'; c.fillRect(this.mx(o.x) - 4, this.mz(o.z) - 4, 8, 8); }
+    c.fillStyle = '#ff6a1a'; c.fillRect(this.mx(t.x[0]) - 4, this.mz(t.z[0]) - 4, 8, 8);
     for (const p of this.race.pickups.list) if (p.active) { const r = p.tier === 'red' ? 3.5 : 2; c.fillStyle = PICKUP[p.tier]; c.fillRect(this.mx(p.x) - r, this.mz(p.z) - r, r * 2, r * 2); }
     for (let i = this.race.order.length - 1; i >= 0; i--) {
       const e = this.race.order[i], me = e === this.e;

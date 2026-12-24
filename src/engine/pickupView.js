@@ -77,7 +77,7 @@ export class PickupView {
       // Collected: swell and vanish in a blink. Returning: spring up out of the water.
       const k = p.active ? (p.takenAt < 0 ? 1 : smooth(0, 0.45, back) * (1 + 0.25 * Math.sin(clamp(back / 0.45, 0, 1) * Math.PI))) : gone < 0.14 ? 1 + gone * 7 : 0;
       const w = waveHeight(p.x, p.z, time), ph = i * 0.9, size = k * p.scale, pulse = 1 + 0.07 * Math.sin(time * 5 + ph);
-      const y = (p.air || (p.hover && w + p.hover) || w + FLOAT * Math.max(1, p.scale * 0.8)) + 0.22 * Math.sin(time * 2.4 + ph);
+      const y = ((p.air && p.y + p.air) || (p.hover && w + p.hover) || w + FLOAT * Math.max(1, p.scale * 0.8)) + 0.22 * Math.sin(time * 2.4 + ph);
       const set = (m, rx, ry, rz, s, yy) => m.setMatrixAt(i, M.compose(P.set(p.x, yy, p.z), Q.setFromEuler(E.set(rx, ry, rz)), S.setScalar(s)));
       set(core, 0, time * 2.6 + ph, 0, size * pulse, y);
       set(ring, 0.5 * Math.sin(time * 1.7 + ph), -time * 1.6 + ph, 0.35, size * 1.02, y);

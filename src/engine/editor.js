@@ -14,7 +14,7 @@ const TOOLS = [
   ['arch', 'ARCH', 'Click the course to put an arch over it'],
   ['rock', 'ROCK', 'Click the course to drop a rock'],
 ];
-const COLOR = { buoy: '#ff5a2a', ramp: '#ffc61a', arch: '#2fd4ff', rock: '#a99a8c', boost: '#1f8bff' };
+const COLOR = { buoy: '#ff5a2a', ramp: '#ffc61a', arch: '#2fd4ff', rock: '#a99a8c', boost: '#1f8bff', barrier: '#c98a4a', activator: '#2dff7a', eye: '#ffd257' };
 const RED_TIER = '#ff2a2a';
 const MIN_POINTS = 8, DRAFT = 'stormwake.draft';
 
@@ -99,7 +99,8 @@ export class Editor {
     this.edit((d) => { d.props.push({ type, t: 0, offset: 0, scale: 1 }); this.sel = { kind: 'prop', i: d.props.length - 1 }; this._placeProp(d.props.at(-1), x, z); });
   }
   _placeProp(p, x, z) {
-    const { s, lat } = this.track.locate(x, z);
+    const { s, lat } = this.track.locate(x, z), path = p.type === 'barrier' && this.track.shortcuts.find((q) => q.id === p.shortcut);
+    if (path) { p.t = fix(clamp(s, path.s0 + 1, path.s1 - 1) / this.track.length, 4); return; }      // it slides along its path
     p.t = fix(wrap01(s / this.track.length), 4) % 1;
     const o = clamp(lat / this.track.half, -1, 1); p.offset = Math.abs(o) < 0.07 ? 0 : fix(o, 2);
   }
@@ -109,12 +110,35 @@ export class Editor {
     d.spline = [...d.spline.slice(i), ...d.spline.slice(0, i)];
     // An arch on the old start line is the start gantry: it moves with the line.
     for (const p of d.props) if (!(p.type === 'arch' && Math.min(p.t, 1 - p.t) < 0.008)) p.t = fix(wrap01(p.t - shift), 4) % 1;
+    const to = (t) => fix(wrap01(t - shift), 4) % 1;
+    for (const o of d.collectables || []) o.t = to(o.t);
+    for (const c of d.shortcuts || []) { c.start = to(c.start); c.end = to(c.end); }
+    this._keepPaths(d);
+    if (d.elevation) {
+      const h = fix(this.track.heightAt(shift * this.track.length), 1), keys = d.elevation.slice(0, -1).map((k) => ({ ...k, t: to(k.t) })).filter((k) => k.t > 0.002 && k.t < 0.998);
+      d.elevation = [{ t: 0, height: h }, ...keys.sort((a, b) => a.t - b.t).filter((k, i, all) => !i || k.t > all[i - 1].t), { t: 1, height: h }];
+    }
+  }
+  /** A hidden path can't run across the start line. Drop one that now would, along with everything on it. */
+  _keepPaths(d) {
+    const gone = (d.shortcuts || []).filter((c) => c.start >= c.end).map((c) => c.id);
+    if (!gone.length) return;
+    const stay = (o) => !gone.includes(o.shortcut);
+    d.shortcuts = d.shortcuts.filter((c) => !gone.includes(c.id)); d.props = d.props.filter(stay); if (d.collectables) d.collectables = d.collectables.filter(stay);
+    this.toast('Removed a hidden path that crossed the start line');
   }
   setStart(i) { if (i > 0) this.edit((d) => { this._makeStart(d, i); this.sel = { kind: 'point', i: 0 }; }); }
   reverse() {
     this.edit((d) => {
       d.spline = [d.spline[0], ...d.spline.slice(1).reverse()];
-      for (const p of d.props) { p.t = fix(wrap01(1 - p.t), 4) % 1; p.offset = -p.offset || 0; }
+      for (const p of d.props) {
+        // An activator has to be met before its hidden path, so it keeps its lead on the mouth.
+        const c = p.type === 'activator' && (d.shortcuts || []).find((q) => q.id === p.shortcut);
+        p.t = fix(wrap01(c ? 1 - c.end - (c.start - p.t) : 1 - p.t), 4) % 1; p.offset = -p.offset || 0;
+      }
+      for (const o of d.collectables || []) { o.t = fix(wrap01(1 - o.t), 4) % 1; o.offset = -o.offset || 0; }
+      for (const c of d.shortcuts || []) { [c.start, c.end] = [fix(1 - c.end, 4), fix(1 - c.start, 4)]; c.offset = -c.offset; }
+      if (d.elevation) d.elevation = d.elevation.map((k) => ({ ...k, t: fix(1 - k.t, 4) })).reverse();
       this.sel = null;
     });
   }
@@ -354,7 +378,11 @@ export class Editor {
     const a = near(this.def.spline, 'point', 0), b = near(props, 'prop', 0);
     return this.tool === 'point' ? a || b : b;
   }
-  _propAt(o) { return this.track.at(o.t * this.track.length, o.offset * this.track.half); }
+  /** Barriers and some storm eyes sit on a hidden path; everything else is placed across the course. */
+  _propAt(o) {
+    const t = this.track, s = o.t * t.length, c = o.shortcut && o.type !== 'activator' && t.shortcuts.find((q) => q.id === o.shortcut);
+    return t.at(s, c ? c.side * c.centre(s) + o.offset * c.hw : o.offset * t.half);
+  }
 
   _down(e) {
     if (this.drag || !this.track) return;
@@ -433,6 +461,12 @@ export class Editor {
     for (let z = Math.ceil((v.z - h / 2 / s) / grid) * grid; Y(z) < h; z += grid) { c.moveTo(0, Y(z)); c.lineTo(w, Y(z)); }
     c.strokeStyle = 'rgba(140, 190, 255, .09)'; c.stroke();
     // Course.
+    // Hidden paths, under the course they leave and rejoin.
+    c.lineJoin = c.lineCap = 'round';
+    for (const q of t.shortcuts) {
+      const o = {}; c.beginPath(); for (let k = q.s0; k <= q.s1; k += 6) { t.at(k, q.side * q.centre(k), o); c.lineTo(X(o.x), Y(o.z)); }
+      c.strokeStyle = COLOR.activator; c.lineWidth = q.hw * 2 * s + 4; c.stroke(); c.strokeStyle = def.theme.water; c.lineWidth = q.hw * 2 * s; c.stroke();
+    }
     const skip = Math.max(1, Math.floor(5 / (t.ds * s))), path = new Path2D();   // a vertex every 5 px is plenty
     for (let i = 0; i < t.n; i += skip) path[i ? 'lineTo' : 'moveTo'](X(t.x[i]), Y(t.z[i])); path.closePath();
     c.lineJoin = c.lineCap = 'round';
@@ -452,6 +486,10 @@ export class Editor {
     const a = t.at(0, -t.half), b = t.at(0, t.half);
     c.lineCap = 'butt'; c.lineWidth = 7; c.strokeStyle = '#fff'; c.beginPath(); c.moveTo(X(a.x), Y(a.z)); c.lineTo(X(b.x), Y(b.z)); c.stroke();
     c.setLineDash([5, 5]); c.strokeStyle = '#06162e'; c.lineWidth = 4; c.stroke(); c.setLineDash([]);
+    // Waterfalls and storm eyes. Shown, not editable: they come from the JSON.
+    for (const f of t.falls) { const p = t.at(f.s0, -t.half, {}), q = t.at(f.s0, t.half, {}); c.strokeStyle = '#8fe6ff'; c.lineWidth = 6; c.beginPath(); c.moveTo(X(p.x), Y(p.z)); c.lineTo(X(q.x), Y(q.z)); c.stroke(); }
+    c.strokeStyle = COLOR.eye; c.lineWidth = 3;
+    for (const e of def.collectables || []) { const p = this._propAt(e); c.beginPath(); c.arc(X(p.x), Y(p.z), 5, 0, 7); c.stroke(); }
     // Props.
     def.props.forEach((p, i) => {
       const q = this._propAt(p), x = X(q.x), y = Y(q.z), on = sel?.kind === 'prop' && sel.i === i, k = clamp(num(p.scale), 0.3, 4);

@@ -4,6 +4,8 @@ import { Race } from './race.js';
 import { World } from './world.js';
 import { BoatView } from './boatView.js';
 import { PickupView } from './pickupView.js';
+import { DramaView } from './dramaView.js';
+import { Finds } from './finds.js';
 import { ChaseCamera, layout, columns, orbit } from './view.js';
 import { Hud } from './hud.js';
 import { Menu } from './menu.js';
@@ -41,7 +43,7 @@ export class Game {
     this.post = new Post(r);
     const saved = readStore('stormwake.quality');
     this.quality = QUALITY.includes(saved) ? saved : 'auto'; this.autoTier = 0;
-    this.custom = new CustomTracks(content.validateTrack);
+    this.custom = new CustomTracks(content.validateTrack); this.finds = new Finds();
     app.querySelector('#stage').append(r.domElement);
     this.hudRoot = app.querySelector('#huds');
     this.audio = new Audio();
@@ -90,6 +92,8 @@ export class Game {
   }
   /** Shipped tracks have their own music. Generated and editor tracks share the default. */
   get musicId() { const { id } = this.trackDef; return this.content.tracks.some((t) => t.id === id) ? id : null; }
+  /** Generated courses and unsaved drafts come and go, so what is found on them isn't kept. */
+  get _keeps() { const { def } = this.race.track; return this.content.tracks.includes(def) || (!this.draft && this.custom.list.includes(def)); }
   get rules() { return this.content.rules[this.rulesIndex]; }
 
   // ---- screens ----
@@ -209,13 +213,14 @@ export class Game {
   _clearRace() {
     for (const v of [...this.boatViews, ...this.showViews]) v.dispose();
     for (const h of this.huds) h.dispose();
-    this.pickupView?.dispose(); this.pickupView = null;
+    this.pickupView?.dispose(); this.dramaView?.dispose(); this.pickupView = this.dramaView = null;
     this.boatViews = []; this.showViews = []; this.huds = []; this.cams = []; this.race = null;
   }
   _setRace(race) {
     this.race = race;
     this.boatViews = race.entries.map((e) => new BoatView(this.world, e.boat));
     this.pickupView = new PickupView(this.world, race.pickups); this.pickupView.update(race.time);
+    this.dramaView = new DramaView(this.world, race.drama); this.dramaView.update(race.time, 0);
     // Spray from the previous race would otherwise be reborn as the clock restarts.
     const d = this.world.particles.dat; d.array.fill(-1000); d.clearUpdateRanges(); d.needsUpdate = true;
   }
@@ -233,7 +238,7 @@ export class Game {
     const { boats } = this.content;
     const humans = Array.from({ length: this.players }, (_, p) => boats[this.boatIndex[p]]);
     const pool = boats.filter((b) => !humans.includes(b));
-    this._setRace(new Race({ track: this.world.track, rules: this.rules, humans, pool: pool.length ? pool : boats, seed: Math.floor(Math.random() * 1e9) }));
+    this._setRace(new Race({ track: this.world.track, rules: this.rules, humans, pool: pool.length ? pool : boats, found: this.finds.of(this.trackDef), seed: Math.floor(Math.random() * 1e9) }));
     this.cams = humans.map(() => new ChaseCamera());
     this.huds = this.race.humans.map((e) => new Hud(this.hudRoot, e, this.race, humans.length === 1));
     this._layout();
@@ -289,7 +294,7 @@ export class Game {
     this.world.update(race.time, dt);
     const pull = new Map(); for (const h of race.humans) if (h.draftOf) pull.set(h.draftOf, Math.max(pull.get(h.draftOf) || 0, 0.25 + 0.75 * h.boat.draft));
     race.entries.forEach((e, i) => { this._events(e, this.boatViews[i]); this.boatViews[i].update(dt, race.time, pull.get(e) || 0); });
-    this.pickupView.update(race.time);
+    this.pickupView.update(race.time); this.dramaView.update(race.time, dt);
     this.world.particles.flush();
     if (this.state !== 'race' && this.state !== 'results') { this.audio.engines([]); return; }
     this.audio.engines(this.state === 'race' ? race.humans.map((e) => e.boat) : []);
@@ -306,16 +311,21 @@ export class Game {
   _events(e, view) {
     const human = e.player >= 0 && !this.race.attract;
     for (const ev of e.boat.events) {
-      if (ev.type === 'land') view.splash(this.race.time, ev.power, true);
+      if (ev.type === 'land') { view.splash(this.race.time, ev.power, true); if (ev.fall > 12) view.plunge(this.race.time, clamp(ev.fall / 45, 0.35, 1)); }
+      else if (ev.type === 'smash') view.splash(this.race.time, ev.power);
+      else if (ev.type === 'activate') view.collect(this.race.time, 'green');
+      else if (ev.type === 'eye') view.collect(this.race.time, 'gold');
       else if (ev.type === 'hit') view.splash(this.race.time, ev.power * 0.4);
       else if (ev.type === 'pickup') view.collect(this.race.time, ev.tier);
       else if (ev.type === 'jump') view.jump(this.race.time, ev.power);
       if (!human) continue;
       this.huds[e.player]?.event(ev);
+      if (ev.type === 'eye' && this._keeps) this.finds.add(this.race.track.def, ev.index);
       if (this.state !== 'race') continue;
       this._sound(ev);
-      if (ev.type === 'land' || ev.type === 'hit') { this.cams[e.player]?.bump(ev.power * (ev.type === 'hit' ? 1 : 0.8)); this.input.rumble(e.player, this.players, ev.power); }
-      if (ev.type === 'pickup') this.input.rumble(e.player, this.players, 0.25);
+      if (ev.type === 'land' || ev.type === 'hit') { this.cams[e.player]?.bump(ev.power * (ev.type === 'hit' ? 1 : 0.8) + (ev.fall > 12 ? 0.55 : 0)); this.input.rumble(e.player, this.players, ev.power); }
+      if (ev.type === 'smash') { this.cams[e.player]?.bump(0.9); this.input.rumble(e.player, this.players, 0.9); }
+      if (ev.type === 'pickup' || ev.type === 'eye' || ev.type === 'activate') this.input.rumble(e.player, this.players, 0.25);
       if (ev.type === 'jump') { this.cams[e.player]?.bump(0.4 * ev.power); this.input.rumble(e.player, this.players, 0.35); }
       if (ev.type === 'draft') this.input.rumble(e.player, this.players, 0.12);
       if (ev.type === 'boostStart') this.cams[e.player]?.bump(0.35);
@@ -339,6 +349,7 @@ export class Game {
     else if (ev.type === 'finish' && !this.finishCalled) { this.finishCalled = true; this.audio.finish(ev.rank); }
     else this.audio.play(ev.type === 'pickup' && ev.tier === 'red' ? 'pickupRed' : ev.type, ev.power);
     if (ev.type === 'pickup' && ev.fresh) this.armed = true;
+    if (ev.type === 'land' && ev.fall > 12) this.audio.play('splashdown', clamp(ev.fall / 45, 0.4, 1));
   }
 
   _attractView(dt) {

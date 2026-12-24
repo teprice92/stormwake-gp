@@ -50,10 +50,13 @@ export function createWater(uniforms) {
     uniforms,
     vertexShader: /* glsl */ `
       ${WAVE_GLSL}
-      varying vec3 vW; varying vec2 vG;
+      varying vec3 vW; varying vec2 vG; varying float vH;
       void main() {
         vec2 p = position.xz + uCenter;
         vec3 w = stormWave(p);
+        vH = w.x - gLevel;
+        // Far off, the cells are too big for a waterfall's edge. Tuck the grid under the sheet that terrain.js hangs there.
+        w.x -= smoothstep(0.25, 0.6, length(gFall)) * clamp(length(p - uCenter) * 0.05 - 2.0, 0.0, 7.0);
         vW = vec3(p.x, w.x, p.y); vG = w.yz;
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
@@ -61,7 +64,7 @@ export function createWater(uniforms) {
       uniform float uTime; uniform float uAmp; uniform vec3 uDeep; uniform vec3 uCrest; uniform float uFresnelMax; uniform sampler2D uNoise;
       uniform sampler2D uShore; uniform vec3 uShoreBox; // centre x, z and 1 / size
       ${SKY_GLSL} ${FOG_GLSL} ${SHADOW_GLSL}
-      varying vec3 vW; varying vec2 vG;
+      varying vec3 vW; varying vec2 vG; varying float vH;
       void main() {
         vec3 toEye = cameraPosition - vW; float dist = length(toEye); vec3 V = toEye / dist;
         vec4 n1 = texture2D(uNoise, vW.xz * 0.021 + uTime * vec2(0.011, 0.017));
@@ -83,7 +86,7 @@ export function createWater(uniforms) {
         float rg = max(dot(reflect(-V, Ng), uSunDir), 0.0);
         float px = max(length(dFdx(vW.xz)), length(dFdy(vW.xz)));   // fade before facets shrink below a pixel
         float glint = pow(rg, 600.0) / (1.0 + px * px * 6.0) * smoothstep(0.52, 0.66, n3.b * 0.5 + n4.b * 0.5) * pow(rs, 5.0) * sun / (1.0 + dist * 0.004);
-        float hh = vW.y / uAmp;                                  // about -0.75 .. 1.25
+        float hh = vH / uAmp;                                  // about -0.75 .. 1.25
         float lit = 0.55 + 0.45 * max(dot(N, uSunDir), 0.0) * sun; lit *= mix(0.62, 1.0, sun);
         // Distance to the nearest shoreline in metres, baked per track.
         vec2 suv = (vW.xz - uShoreBox.xy) * uShoreBox.z + 0.5;

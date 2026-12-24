@@ -45,6 +45,11 @@ h1 { font-size: clamp(32px, 5vh, 56px); line-height: 1; }
 .badge { position: absolute; left: 0; top: 12px; background: var(--orange); color: #1a0700; padding: 1px 12px; font-style: italic; font-weight: 800; }
 .badge.custom { background: var(--cyan); color: #02202b; }
 .badge { font-size: clamp(14px, 2vh, 18px); }
+/* Storm eyes found. The mark is a ring with an open centre, like the icon on the water. */
+.eyes { position: absolute; right: 8px; bottom: 6px; display: flex; align-items: center; gap: 6px; padding: 0 9px 0 7px; background: rgba(3, 10, 28, .82); color: #ffd257; font-size: clamp(14px, 2vh, 18px); font-style: italic; font-weight: 800; font-variant-numeric: tabular-nums; }
+.eyes::before { content: ""; width: .62em; height: .62em; border: .17em solid currentColor; border-radius: 50%; } .eyes.all { background: #ffd257; color: #2a1c00; }
+.pick-line em, .eyes-line, .eyes-total { color: #ffd257; font-style: italic; font-weight: 800; }
+.eyes-total { position: absolute; right: max(14px, var(--sr)); top: max(10px, var(--st)); font-size: 17px; pointer-events: none; }
 .card:hover { border-color: rgba(255, 255, 255, .55); } .card.on { border-color: var(--orange); } .card.on > b { background: var(--orange); color: #1a0700; } .card.sel { border-color: #fff; }
 .card:focus-visible { outline: none; }
 .chips, .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .lbl { font-weight: 600; color: var(--soft); margin-right: 4px; }
@@ -115,7 +120,7 @@ th { text-align: left; color: var(--soft); font-weight: 600; font-size: 16px; } 
 .h-bl { display: block; font-size: calc(2.2 * var(--u)); margin-top: calc(.7 * var(--u)); }
 .full .h-boost { border-color: #d4ff4a; box-shadow: 0 0 calc(2 * var(--u)) #8dff1f; } .h-boost.got { animation: gain .5s ease-out; } .boosting .h-boost i { background: linear-gradient(90deg, #fff, #2fd4ff); } .boosting .h-speed b { color: #aef0ff; }
 .h-msg { left: 0; right: 0; top: 20%; text-align: center; opacity: 0; transition: opacity .25s; } .h-msg.in { opacity: 1; animation: slam .28s cubic-bezier(.2, 1.4, .4, 1); } .h-msg b { display: block; font-size: calc(7 * var(--u)); } .h-msg span { font-size: calc(3.6 * var(--u)); color: #ffd98a; font-variant-numeric: tabular-nums; }
-.h-pops { left: 0; right: 0; top: 41%; display: grid; justify-items: center; gap: calc(.4 * var(--u)); } .h-pops div { font-size: calc(3.3 * var(--u)); color: #d4ff4a; animation: pop 1.3s forwards; white-space: pre; } .h-pops .blue { color: #8fd0ff; } .h-pops .red { color: #ff8d7a; font-size: calc(4.4 * var(--u)); }
+.h-pops { left: 0; right: 0; top: 41%; display: grid; justify-items: center; gap: calc(.4 * var(--u)); } .h-pops div { font-size: calc(3.3 * var(--u)); color: #d4ff4a; animation: pop 1.3s forwards; white-space: pre; } .h-pops .blue { color: #8fd0ff; } .h-pops .green { color: #6dffa4; font-size: calc(4.4 * var(--u)); } .h-lap .h-eyes { color: #ffd98a; opacity: 1; } .h-pops .red { color: #ff8d7a; font-size: calc(4.4 * var(--u)); }
 .h-draft { left: 50%; bottom: calc(5 * var(--u) + var(--ib)); transform: translateX(-50%); display: grid; justify-items: center; gap: calc(.6 * var(--u)); opacity: 0; transition: opacity .2s; } .h-draft.on { opacity: 1; } .h-draft b { font-size: calc(3 * var(--u)); color: #aef6ff; letter-spacing: .06em; } .h-draft i { width: calc(22 * var(--u)); height: calc(1.1 * var(--u)); background: rgba(3, 12, 34, .72); transform: skewX(-20deg); } .h-draft u { display: block; height: 100%; background: #5fe8ff; transform-origin: center; }
 .h-count { left: 0; right: 0; top: 26%; text-align: center; font-size: calc(23 * var(--u)); } .h-count.in { animation: count .9s forwards; }
 .h-warn { left: 0; right: 0; top: 42%; text-align: center; font-size: calc(8 * var(--u)); color: #ff4b3a; animation: blink .5s steps(2) infinite; }

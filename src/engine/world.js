@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { configureWaves, waveHeight, waveSample, waveState } from './waves.js';
+import { configureWaves, waterLevel, waveHeight, waveSample, waveState } from './waves.js';
 import { makeNoiseTexture, canvasTexture, plainDepth, softNear, shyInstances } from './glsl.js';
 import { createWater, bakeShore } from './water.js';
 import { createSky } from './sky.js';
 import { Particles } from './particles.js';
+import { buildBanks, Falls } from './terrain.js';
 import { resolveTheme } from './content.js';
 import { clamp, rng } from './util.js';
 
@@ -38,7 +39,7 @@ export class World {
   constructor(renderer, track) {
     this.track = track;
     const th = (this.theme = resolveTheme(track.def));
-    configureWaves(th.waveAmp, th.waveSpeed);
+    configureWaves(th.waveAmp, th.waveSpeed, (this.levels = track.levelField()));
     noiseTex ||= makeNoiseTexture();
     this.rand = rng(th.seed);
     this.scene = new THREE.Scene();
@@ -49,11 +50,19 @@ export class World {
     this.water = createWater(this.uniforms);
     this.particles = new Particles(this.uniforms);
     this.scene.add(this.sky, this.water, this.particles.mesh);
+    this.falls = new Falls(track, this.uniforms, this.scene);
     this._scenery(th);
     this._markers(th);
     this._props(th);
     this._shore(th);
     this._casters();
+  }
+
+  /** The course heights as a texture, read texel by texel in the shaders so that they agree with the physics to the millimetre. */
+  _levelTexture() {
+    const f = this.levels, t = new THREE.DataTexture(f ? f.data : new Float32Array(1), f ? f.n : 1, f ? f.n : 1, THREE.RedFormat, THREE.FloatType);
+    t.internalFormat = 'R32F'; t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true;
+    return t;
   }
 
   _uniforms(th) {
@@ -67,6 +76,7 @@ export class World {
     this.fogDensity = th.night ? 0.0021 : th.biome === 'arctic' ? 0.0019 : 0.0015;
     this.uniforms = {
       uTime: { value: 0 }, uAmp: { value: waveState.amp }, uWaveSpeed: { value: waveState.speed }, uCenter: { value: new THREE.Vector2() },
+      uLevel: { value: this._levelTexture() }, uLevelBox: { value: this.levels ? new THREE.Vector4(this.levels.x0, this.levels.z0, this.levels.k, this.levels.n) : new THREE.Vector4() },
       uNoise: { value: noiseTex }, uFresnelMax: { value: th.sunset ? 0.32 : 0.5 }, uDeep: { value: deep }, uCrest: { value: crest },
       uSkyTop: { value: top }, uSkyMid: { value: sky }, uFogColor: { value: fog }, uSunDir: { value: this.sunDir }, uSunColor: { value: sun },
       uNight: { value: th.night ? 1 : 0 }, uClouds: { value: clamp(waveState.amp * 0.6, 0.35, 1) }, uFogDensity: { value: this.fogDensity },
@@ -116,7 +126,7 @@ export class World {
     const { sun, uniforms: u } = this;
     if (!sun.castShadow) return;
     const e = cam.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, ahead = SPAN * 0.62;
-    const c = P.set(focus.x - (e[8] / l) * ahead, 0, focus.z - (e[10] / l) * ahead);
+    const c = P.set(focus.x - (e[8] / l) * ahead, waterLevel(focus.x, focus.z), focus.z - (e[10] / l) * ahead);
     // Snap to whole texels so shadow edges don't crawl as the boat moves.
     const step = (SPAN * 2) / sun.shadow.mapSize.x, a = c.dot(this.lightX), b = c.dot(this.lightY);
     c.addScaledVector(this.lightX, Math.round(a / step) * step - a).addScaledVector(this.lightY, Math.round(b / step) * step - b);
@@ -137,6 +147,7 @@ export class World {
 
   _shore() {
     const { track } = this, blobs = [];
+    for (const o of this.banks?.feet || []) blobs.push({ x: o.x, z: o.z, r: o.r, edge: () => o.r });
     for (const o of this.islands) {
       // Radius at which the average slope crosses the waterline.
       const q = Math.min(0.95, 2.6 / ((o.H + 4.2) * (this.theme.biome === 'neon' ? 1 : 0.8)));
@@ -156,7 +167,7 @@ export class World {
       for (let i = 0; i < n; i++) {
         const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * (b.r + far), R = rMin + rand() * (rMax - rMin);
         const x = b.cx + Math.cos(a) * d, z = b.cz + Math.sin(a) * d;
-        if (track.distance(x, z) < track.half + near + R * 1.25) continue;
+        if (track.distance(x, z, true) < track.half + near + R * 1.25) continue;
         if (islands.some((o) => Math.hypot(o.x - x, o.z - z) < (o.R + R) * 0.8)) continue;
         islands.push({ x, z, R, H: R * (hk + rand() * hk) });
       }
@@ -206,6 +217,8 @@ export class World {
       this.scene.add(land);
     }
     this.islands = islands;
+    this.banks = buildBanks(track, { low, mid, high, rock }, th.night);
+    if (this.banks) { this.scene.add(this.banks.mesh); if (this.banks.strips) this.scene.add(this.banks.strips); }
     this._plants(B.plants, islands);
     if (th.biome === 'arctic') this._icebergs();
   }
@@ -250,13 +263,13 @@ export class World {
         bits.push(tint(g, i % 2 ? '#3f9b3e' : '#2f7f38'));
       }
       const geo = mergeGeometries(bits); geo.computeVertexNormals();
-      const list = this._spots(islands, 0.6, 0.3, 0.93, 460, 0.7).map((s) => ({ m: mat4(s.x, s.y - 0.3, s.z, rand() * 6.3, 1.1 + rand() * 0.8).clone() }));
+      const list = [...(this.banks?.spots || []), ...this._spots(islands, 0.6, 0.3, 0.93, 460, 0.7)].map((s) => ({ m: mat4(s.x, s.y - 0.3, s.z, rand() * 6.3, 1.1 + rand() * 0.8).clone() }));
       this._instances(geo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 }), list, true);
     } else if (kind === 'pine') {
       const bits = [tint(new THREE.CylinderGeometry(0.2, 0.28, 1.6, 6).translate(0, 0.8, 0), '#4b3a2c')];
       for (let i = 0; i < 3; i++) bits.push(tint(new THREE.ConeGeometry(1.7 - i * 0.42, 2.7, 7).translate(0, 2.3 + i * 1.5, 0), '#24473b',
         (c, x, y) => { if (this.theme.biome === 'arctic') c.lerp(C('#e6f1f6'), clamp((y - 1 - i * 1.5) * 0.34, 0, 0.75)); }));
-      const list = this._spots(islands, 0.55, 0.2, 0.85, 420, 2).map((s) => ({ m: mat4(s.x, s.y - 0.4, s.z, rand() * 6.3, 0.9 + rand() * 1.1).clone() }));
+      const list = [...(this.banks?.spots || []), ...this._spots(islands, 0.55, 0.2, 0.85, 420, 2)].map((s) => ({ m: mat4(s.x, s.y - 0.4, s.z, rand() * 6.3, 0.9 + rand() * 1.1).clone() }));
       this._instances(mergeGeometries(bits), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }), list, true);
     } else this._city(islands);
   }
@@ -296,7 +309,7 @@ export class World {
     const { rand, track } = this, b = track.bounds, list = [];
     for (let i = 0; i < 400 && list.length < 60; i++) {
       const x = b.cx + (rand() * 2 - 1) * (b.r + 120), z = b.cz + (rand() * 2 - 1) * (b.r + 120), s = 2.5 + rand() * 6;
-      if (track.distance(x, z) < track.half + 11 + s * 1.3 || this.islands.some((o) => Math.hypot(o.x - x, o.z - z) < o.R + s)) continue;
+      if (track.distance(x, z, true) < track.half + 11 + s * 1.3 || this.islands.some((o) => Math.hypot(o.x - x, o.z - z) < o.R + s)) continue;
       (this.bergs ||= []).push({ x, z, s });
       list.push({ m: mat4(x, -s * 0.15, z, rand() * 6, s, s * (0.5 + rand() * 0.8), s).clone(), c: C('#dff3ff').lerp(C('#8fd0ea'), rand() * 0.6) });
     }
@@ -321,7 +334,9 @@ export class World {
     const spots = [], cols = [C(th.night ? '#ff2f7d' : '#ff4a1c'), C(th.night ? '#19e3ff' : '#ffffff')];
     const n = Math.floor(track.length / 17);
     for (let i = 0; i < n; i++) for (const side of [-1, 1]) {
-      track.at((i / n) * track.length, side * track.half, tmp);
+      const s = (i / n) * track.length;
+      track.at(s, side * track.half, tmp);
+      if (track.fallAt(s, 4, 0) || track.bank(s, side) > track.half + 4) continue;      // none down a fall, or across the mouth of a hidden path
       if (clear(tmp.x, tmp.z)) spots.push({ x: tmp.x, z: tmp.z, m: M.identity().clone(), c: (i % 2 ? cols[1] : cols[0]).clone().multiplyScalar(th.night ? 1.6 : 1) });
     }
     const g = mergeGeometries([new THREE.SphereGeometry(0.85, 12, 8).toNonIndexed(), new THREE.ConeGeometry(0.5, 1.5, 10).translate(0, 1.2, 0).toNonIndexed()]);
@@ -332,8 +347,8 @@ export class World {
     // Checkpoint pylons.
     const py = [], N = track.checkpointCount;
     for (let i = 1; i < N; i++) for (const side of [-1, 1]) {
-      track.at(i * track.checkpointLength, side * (track.half + 1.5), tmp);
-      if (clear(tmp.x, tmp.z)) py.push({ m: mat4(tmp.x, 3.6, tmp.z, 0, 1).clone(), c: C('#28f0c0').multiplyScalar(1.5) });
+      track.at(i * track.checkpointLength, side * (track.bank(i * track.checkpointLength, side) + 1.5), tmp);
+      if (clear(tmp.x, tmp.z)) py.push({ m: mat4(tmp.x, tmp.y + 3.6, tmp.z, 0, 1).clone(), c: C('#28f0c0').multiplyScalar(1.5) });
     }
     this._instances(new THREE.CylinderGeometry(0.28, 0.45, 9, 8), shyInstances(2.5, 7)(new THREE.MeshBasicMaterial()), py);
     // Jumps that cut a corner put the camera right through these, so they melt away as it gets close.
@@ -353,9 +368,9 @@ export class World {
       const k = track.k[track.index(s)];
       if (Math.abs(k) < 0.011) continue;
       const side = -Math.sign(k);
-      track.at(s, side * (track.half + 5), tmp);
+      track.at(s, side * (track.bank(s, side) + 5), tmp);
       if (track.distance(tmp.x, tmp.z) < track.half + 2) continue;
-      lists[Math.sign(k)].push({ m: mat4(tmp.x, 3.3, tmp.z, tmp.yaw + Math.PI + side * 0.5, 1).clone() });
+      lists[Math.sign(k)].push({ m: mat4(tmp.x, tmp.y + 3.3, tmp.z, tmp.yaw + Math.PI + side * 0.5, 1).clone() });
     }
     for (const d of [1, -1]) if (lists[d].length) {
       const map = board(d);
@@ -383,7 +398,7 @@ export class World {
     // Rocks.
     track.rocks.forEach((o, i) => {
       const m = new THREE.Mesh(this._rockGeo(i * 1.7 + 1, 0.24), std(th.biome === 'arctic' ? '#7c8b99' : th.night ? '#3b3f5c' : '#6d6156', { flatShading: true, roughness: 0.95 }));
-      m.position.set(o.x, 0.1 * o.scale, o.z); m.scale.set(o.r * 1.02, o.top * 0.95, o.r * 1.02); m.rotation.y = i * 2; scene.add(m);
+      m.position.set(o.x, o.y + 0.1 * o.scale, o.z); m.scale.set(o.r * 1.02, (o.top - o.y) * 0.95, o.r * 1.02); m.rotation.y = i * 2; scene.add(m);
     });
     // Ramps: curved deck with arrows, plus side skirts and a back.
     if (track.ramps.length) {
@@ -397,18 +412,18 @@ export class World {
       const f = (t, h) => -0.9 + (h + 0.9) * (0.65 * t + 0.35 * t * t);
       for (const r of track.ramps) {
         const top = new THREE.PlaneGeometry(r.w, r.l, 1, 10), p = top.attributes.position;
-        for (let i = 0; i < p.count; i++) { const v = p.getY(i); p.setXYZ(i, -p.getX(i), f(v / r.l + 0.5, r.h) + 0.02, v); }
+        for (let i = 0; i < p.count; i++) { const v = p.getY(i); p.setXYZ(i, -p.getX(i), f(v / r.l + 0.5, r.h) + 0.02 + v * r.grade, v); }
         top.computeVertexNormals();
         const pos = [];
         const quad = (A, B, D, F) => pos.push(...A, ...B, ...D, ...B, ...F, ...D);
         for (let i = 0; i < 10; i++) for (const sx of [-r.w / 2, r.w / 2]) {
           const z0 = (i / 10 - 0.5) * r.l, z1 = ((i + 1) / 10 - 0.5) * r.l;
-          quad([sx, f(i / 10, r.h), z0], [sx, f((i + 1) / 10, r.h), z1], [sx, -2, z0], [sx, -2, z1]);
+          quad([sx, f(i / 10, r.h) + z0 * r.grade, z0], [sx, f((i + 1) / 10, r.h) + z1 * r.grade, z1], [sx, -3, z0], [sx, -3, z1]);
         }
-        quad([-r.w / 2, r.h, r.l / 2], [r.w / 2, r.h, r.l / 2], [-r.w / 2, -2, r.l / 2], [r.w / 2, -2, r.l / 2]);
+        const lip = r.h + r.grade * (r.l / 2); quad([-r.w / 2, lip, r.l / 2], [r.w / 2, lip, r.l / 2], [-r.w / 2, -3, r.l / 2], [r.w / 2, -3, r.l / 2]);
         const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.computeVertexNormals();
         const g = new THREE.Group(); g.add(new THREE.Mesh(top, deck), new THREE.Mesh(sg, skirt));
-        g.position.set(r.x, 0, r.z); g.rotation.y = r.yaw; scene.add(g);
+        g.position.set(r.x, r.y, r.z); g.rotation.y = r.yaw; scene.add(g);
       }
     }
     // Arches.
@@ -431,12 +446,13 @@ export class World {
         const fl = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.1, 1.2, 12), std(accent)); fl.position.set((s * w) / 2, 0.2, 0);
         g.add(p, ring, fl);
       }
-      g.position.set(o.x, 0, o.z); g.rotation.y = o.yaw; scene.add(g);
+      g.position.set(o.x, o.y, o.z); g.rotation.y = o.yaw; scene.add(g);
     }
   }
 
   update(time, dt) {
     this.uniforms.uTime.value = time;
+    this.falls.update(time, dt, this.particles);
     const w = {};
     for (const { g, o } of this.bob) {
       waveSample(o.x, o.z, time, w);
@@ -457,7 +473,7 @@ export class World {
       for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); }
       if (o.isInstancedMesh) o.dispose();
     });
-    this.sun.dispose(); this.uniforms.uShore.value.dispose();
+    this.sun.dispose(); this.uniforms.uShore.value.dispose(); this.uniforms.uLevel.value.dispose();
     this.env.dispose();
   }
 }

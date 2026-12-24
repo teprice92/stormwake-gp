@@ -39,3 +39,5 @@ Shipped Dec 23, 2026 at Taylor's word: v0.5 — Suno soundtrack (menu + 6 tracks
 - Incremental: v0.6 boost economy/fairness/drafting/boost-jump, v0.7 dramatic maps, v0.8 chaos + per-boat transformations.
 
 - v0.6 shipped Dec 23, 2026: blue/red tiered pickups, fast respawn, AI fairness, drafting, boost jump; rulesets retuned plentiful.
+
+- v0.7 shipped Dec 23, 2026: dramatic maps — elevation/waterfall plunges, hidden paths, breakable barriers, green activators, 10 storm eyes per track persisted, hazards groundwork.

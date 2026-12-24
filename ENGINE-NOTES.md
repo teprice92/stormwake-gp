@@ -51,6 +51,12 @@ Add `&quality=high|medium|low|auto` to force a graphics tier without saving it. 
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
 
+## New in v0.7
+
+- Courses have height: waterfalls, raised water and gorges. Hidden paths with breakable barriers and green activators. Ten collectable storm eyes per track, saved in the browser. Moving hazards, as groundwork. See Dramatic maps below.
+- All of it comes from optional track fields. A track without them builds, looks and races as it did in v0.6.
+- New files, all in the `sw.js` precache list: `drama.js`, `dramaView.js`, `terrain.js`, `finds.js`. `VERSION` is 0.7.0 in `sw.js` and `version.js`.
+
 ## Controls
 
 | | P1 | P2 | Gamepad |
@@ -98,6 +104,36 @@ Open it from the title screen or track select. EDIT THIS TRACK opens a saved tra
 - Export copies or downloads the track JSON. Import takes a paste or a file, strips a Markdown code fence, and explains why a track is rejected.
 - Errors block saving and racing. Warnings (tight corner, overlap, rock on the grid) do not.
 - Point 1 is the start line. Props are stored by fraction of course length, so they slide a little when the course is reshaped. MAKE START LINE and REVERSE DIRECTION keep them in place.
+- Tracks with v0.7 fields open, race, save and export with them intact, and MAKE START LINE and REVERSE DIRECTION carry them along. The map draws falls, hidden paths and storm eyes. A hidden path that would cross a new start line is removed with a notice. A reversed waterfall becomes a steep climb.
+- There are no tools to add heights, hidden paths, barriers, activators or eyes. Write them in the JSON and import it.
+
+## Dramatic maps
+
+### Track fields the engine reads
+
+All optional. The first five match `src/content/schema.js`. The last two are engine-only: the schema rejects them today, so no shipped or saved track can use them until it is extended.
+
+| Field | Meaning in the engine |
+|---|---|
+| `elevation: [{t, height}]` | Height of the resting water in metres along the course, `t` 0 to 1 with equal ends. 0 is the open sea, negative is a gorge. Between keys the height never overshoots them. A descent steeper than 0.45 and at least 5 m tall becomes a waterfall with a sharp lip |
+| `shortcuts: [{id, start, end, offset}]` | A hidden path leaving the course at `start` and rejoining at `end`. `offset` is how far out its middle lies, in half-widths, with the sign giving the side. The engine pulls the line taut and keeps rock between path and course, so the real apex can differ. It can't cross the start line |
+| `collectables: [{t, offset, height?, shortcut?}]` | A storm eye. `height` is metres above the water, default 1.9. With `shortcut`, `offset` is across that path. **The index in this list is the save key: append new ones, never reorder** |
+| prop `{type: 'barrier', shortcut, t, offset, scale}` | Closes that path. The engine puts it just inside the mouth, wall to wall, and ignores `t` and `offset`. `scale` sets its height |
+| prop `{type: 'activator', shortcut, t, offset, scale}` | Opens that path's barrier for 14 s. Place it on the course ahead of the mouth |
+| barrier without `shortcut` (engine-only) | Stands on the course at `t`, `offset`; 14 m wide at scale 1 |
+| prop `{type: 'hazard', t, offset, scale, period?}` (engine-only) | A mine swinging across 45% of the half-width either side of `offset` every `period` seconds, default 6 |
+
+A shortcut without a barrier is simply open. An activator or barrier naming an unknown shortcut does nothing.
+
+### How it behaves
+
+- Hidden paths live in the course's own coordinates, `s` along and `lat` across. Laps, checkpoints, ranking and wrong-way need no special case, and a path can't skip a checkpoint. The course widens by up to 11 m towards each mouth.
+- Hidden paths are fast water, 1.45 times top speed. The risk is narrow water, rock on both sides, and the barrier: at 13 m/s or more it breaks and you keep 86% of your speed (94% boosting). Slower, you bounce, and the third knock breaks it. It mends after 30 s once nobody is near.
+- A fall counts as a plunge once the water has dropped 6 m below where the boat left it. Gravity is 1.5 times stronger, steering is lighter, the camera hangs back and opens by up to 17 degrees (4 with reduced motion), and landing throws a crown of spray and adds a little speed.
+- Respawning near a fall puts you 60 m before the lip. There are no pickups on falls.
+- AI boats stay on the main line and try a hidden path with a 16% chance a lap each. Only humans collect storm eyes.
+- The map shows falls as pale bars and activators in green. A hidden path appears on it once you have been down it.
+- Eyes save the moment they are taken, on shipped and saved custom tracks only. Random tracks and unsaved drafts show them but don't keep them. Eyes found earlier turn a dim blue.
 
 ## Boost
 
@@ -171,6 +207,14 @@ Each step the race tells every AI boat how close the nearest human behind is, an
 
 | What | Where |
 |---|---|
+| Speed of hidden paths | `CURRENT` 1.45 (top speed), `CURRENT_PUSH` 2.2 (thrust) in `boat.js` |
+| Feel of a plunge | `PLUNGE`, `FALL_PULL`, `FALL_STEER`, `FALL_TURN`, `SURGE` in `boat.js`; `this.fall` in `view.js` |
+| What counts as a waterfall | `FALL_SLOPE` 0.45, `FALL_MIN` 5 in `track.js` |
+| Barriers and activators | `SMASH` 13, `HOLD` 14, `MEND` 30, speed kept, in `drama.js` |
+| Reach of eyes and activators | `EYE_REACH` 4.4, `KEY_REACH` 5 in `drama.js` |
+| How often AI boats use hidden paths | `DARE` 0.16 in `ai.js` |
+| Width of the mouths | `FLARE` 11, `FLARE_IN` 85 in `track.js` |
+| Height and roughness of canyon banks | `buildBanks` in `terrain.js` |
 | Worth, reach, height and mix of pickups | `TIERS`, `HIGH_REACH`, `HOVER`, `CLUSTERS` in `pickups.js` |
 | How polite AI boats are | `CHASE`, `AI_RESPAWN`, `AHEAD` in `race.js`, `MANNERS` in `ai.js` |
 | Rubber band | `Race.step` |
@@ -294,13 +338,16 @@ The jump glitch was reported from real hardware without details. Four faults sho
 Simulation, no Three.js, runs in plain Node:
 - `waves.js`: one wave table generates both `waveHeight(x,z,t)` and the GLSL, so physics and rendering match.
 - `track.js`: arc-length sampled spline, curvature, checkpoints, props as colliders, ramp surface.
-- `boat.js`: four-point buoyancy, thrust, grip, ramps, air, boost.
+- `boat.js`: four-point buoyancy, thrust, grip, ramps, air, boost, plunges.
+- `drama.js`: barriers, activators, storm eyes and hazards for one race.
 - `pickups.js`: boost pickup placement, collection and respawn.
 - `ai.js`: racing line, braking for bends, avoidance, ramps, pickups, boost.
 - `race.js`: collisions, laps, ranking, rubber band. Boats push events (`land`, `hit`, `pickup`, `lap`...) that the presentation layer drains.
 
 Presentation:
 - `world.js` builds everything for a track. `resolveTheme` in `content.js` picks tropical, arctic, neon or storm scenery from the track's text and colours.
+- `terrain.js`: canyon banks, the rock beside hidden paths, and waterfalls. `dramaView.js`: barriers, activators, storm eyes, hazards.
+- `finds.js`: which storm eyes have been collected.
 - `water.js`, `sky.js`, `particles.js`, `boatModel.js` (with `boatGeo.js`, `boatShapes.js`, `boatLivery.js`), `pickupView.js`, `boatView.js` (wake, hull foam, landing ring, contact shadow, spray), `glsl.js`.
 - `post.js`: graphics tiers and bloom.
 - `editor.js` (editor screen), `customTracks.js` (themes, checks beyond the schema, storage, JSON import and export).
@@ -325,16 +372,36 @@ Lap count comes from the ruleset. `track.lapsDefault` is only used if a ruleset 
 
 - AUTO starts at HIGH. When frames run over 21 ms it lowers resolution, then the tier, then resolution again, down to LOW at 50%. A fixed tier only lowers resolution. Neither climbs back by itself: press G to reset.
 - `World.aim()` recentres the shadow camera on the water ahead of each viewport's boat before it draws, so shadows render once per viewport. The light sits at least 25 degrees up, higher than the visible sunset sun, or whole bays would be in shade.
+- Course heights are baked into one grid (`Track.levelField`), which JS reads directly and the shaders read as a float texture (`uLevel`), so boats sit on the water you see. A flat course skips it. Baking took 55 to 135 ms here.
+- Away from the course the water returns to sea level, hidden under the banks. Falls also get their own sheet of white water, because the moving water grid is too coarse for a cliff edge at a distance.
 - Water, wakes and foam are custom shaders. They read the same shadow map through `SHADOW_GLSL`.
 - Shore foam and shallows come from a distance-to-land texture baked per track (`bakeShore`).
 - Shadow casters use a depth material that ignores colour maps (`plainDepth` in `glsl.js`). Three's shared one leaked a texture per track change.
 
 ### Custom track storage
 
-`localStorage` keys: `stormwake.tracks` (saved list), `stormwake.draft` (last valid editor state), `stormwake.quality`, `stormwake.volume`, `stormwake.muted`, `stormwake.touch`. If storage is blocked, saves last until the tab closes and the editor says so.
+`localStorage` keys: `stormwake.tracks` (saved list), `stormwake.draft` (last valid editor state), `stormwake.quality`, `stormwake.volume`, `stormwake.muted`, `stormwake.touch`, `stormwake.eyes` (`{trackId: [indexes into collectables]}`). If storage is blocked, saves last until the tab closes and the editor says so.
 Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery field, so `resolveTheme` reads the biome from the id.
 
 ## Checked
+
+v0.7, in Node and headless Chromium with software GL, no page errors. The tracks, schema and generator were the content half's uncommitted v0.7 files, as they stood on 2026-12-23:
+- AI-only races, 6 boats, on the 6 shipped and 6 generated tracks: all 144 finish on Arcade and Hurricane, no respawns. Another 72 on v0.6 content, which has none of the new fields, all finish too.
+- Time from 100 m before a hidden path to 60 m after it, same boats and AI steering, 6 runs each. A smash is with the activator removed.
+
+| Track | Main line | Smash | Activator |
+|---|---|---|---|
+| Mango Bay | 8.09 s | 7.96 s | 9.18 s |
+| Blue Rift | 8.11 | 7.61 | 7.61 |
+| Ion Quay | 8.87 | 8.35 | 8.10 |
+| Squall Line | 8.84 | 7.82 | 7.51 |
+| Copper Cut | 9.77 | 9.63 | 9.09 |
+| Tokyo Daybreak | 9.11 | 9.06 | 8.69 |
+
+- The AI takes hidden paths clumsily and hits their walls more than the main line's, so these gains are probably low for a good driver. Mango Bay's activator costs it more than the smash.
+- In the browser: activator opens the gate, smash, an eye taken and saved, results, track select and title counts, 1P, 4P, touch at 844x390, a random track, v0.6 content, and the editor with a v0.7 track. Switching tracks and restarting doesn't grow GPU memory. Service worker 0.7.0 installs and reloads offline.
+- Start-line and reverse edits of all 6 tracks still validate. Three reversed ones were raced by AI and finish.
+- A track with two hazards and a barrier on the course: 6 of 6 finish.
 
 v0.6, in Node and headless Chromium with software GL, no page errors. The rules and tracks were the content half's v0.6 files:
 - A stand-in human (the AI's own steering at full skill, boosting whenever it can) against the AI field, 3 laps, 6 tracks, 3 seeds. "Available" is the share of water-level pickups near its line that were there when it arrived with an AI boat less than 170 m ahead.
@@ -399,6 +466,9 @@ v0.1:
 
 ## Not done, or not checked
 
+- v0.7 needs a person and a real GPU: frame rate at the top of a fall, 4P HIGH first (559 draws and 3.6 million triangles in one test frame), how a plunge feels and whether its camera is comfortable, how easy hidden paths and storm eyes are to spot, whether hidden paths are worth their risk to a human, and the new sounds, which nobody has heard.
+- No activator raises a ramp; activators only open barriers. No shipped track has a hazard.
+- Storm eyes unlock nothing yet, and are kept per browser, not per player.
 - v0.6 needs a person and a real GPU: how hard the AI should be now, how strong the slipstream feels, jump timing, LB and E as jump buttons, the size and brightness of the canisters at speed, 4P frame rate with twice the pickups, and whether the draft wind and jump sounds sit right in the mix.
 - v0.5 has not been heard by anyone. The character of the new effects, the balance of music, engines and announcer, and how tiring the engine gets over a long race need real speakers. Levels are in `LEVEL` (`sfx.js`) and `MUSIC`, `SFX`, `VOICE` (`audio.js`).
 - Sound on iPhone and Safari, and starting sound with only a gamepad, are untested.

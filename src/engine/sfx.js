@@ -60,10 +60,10 @@ function crashBuffer(c) {
   });
 }
 
-const GAP = { hit: 0.07, draft: 1.2, land: 0.06, move: 0.03 };      // scraping a wall reports a hit on every physics step
+const GAP = { plunge: 1, splashdown: 0.3, smash: 0.2, hit: 0.07, draft: 1.2, land: 0.06, move: 0.03 };      // scraping a wall reports a hit on every physics step
 
 // Measured against an engine at full throttle, so the cues that matter stay above it.
-const LEVEL = { count: 3.8, go: 1.9, land: 0.72, pickup: 1.3, pickupRed: 1.5, jump: 1.25, draft: 1.6, deploy: 2, stow: 1.8, boostStart: 1.7, checkpoint: 1.8, launch: 1.8, lap: 1.8, finish: 1.4 };
+const LEVEL = { count: 3.8, go: 1.9, land: 0.72, plunge: 1.3, splashdown: 1.1, smash: 1.2, activate: 1.6, eye: 1.6, pickup: 1.3, pickupRed: 1.5, jump: 1.25, draft: 1.6, deploy: 2, stow: 1.8, boostStart: 1.7, checkpoint: 1.8, launch: 1.8, lap: 1.8, finish: 1.4 };
 
 export class Sfx {
   constructor(ctx, out) {
@@ -135,6 +135,28 @@ export class Sfx {
       case 'hit':
         this._sample(this.crash, vary * (1.4 - 0.55 * p), 0.16 + 0.6 * p, 1800 + 8000 * p);
         return this._tone(130 * vary, 38, 0.16 + 0.14 * p, 0.15 + 0.5 * p);
+
+      // Over the edge: the stomach drops, then the wind comes up. And the bottom of it.
+      case 'plunge':
+        this._tone(420, 90, 1.5, 0.16, { type: 'triangle', attack: 0.15 });
+        return this._air('bandpass', 380, 3000, 2, 0.34, { q: 1.3, attack: 1.1 });
+      case 'splashdown':
+        this._tone(72, 24, 0.9, 0.75 * p); this._tone(120, 36, 0.35, 0.5 * p);
+        this._sample(this.splash, 0.55, 0.85 * p, 5200);
+        return this._air('lowpass', 1500, 220, 1.6, 0.4 * p, { delay: 0.08, attack: 0.05 });
+      // Boards giving way.
+      case 'smash':
+        this._sample(this.crash, 0.72 * vary, 0.8 * p, 7000); this._sample(this.crash, 1.35 * vary, 0.45 * p, 9000);
+        return this._tone(110, 32, 0.35, 0.55 * p);
+      // Green: two notes and heavy machinery letting go.
+      case 'activate':
+        this._bell(659, 0.3, 0.14, { bright: 1.4 }); this._bell(988, 0.5, 0.14, { delay: 0.1, bright: 1.4 });
+        this._tone(70, 48, 0.8, 0.28, { type: 'sawtooth', delay: 0.12, attack: 0.05, cut: 420, cutTo: 160 });
+        return this._air('lowpass', 900, 260, 0.8, 0.22, { delay: 0.12, attack: 0.08 });
+      // A storm eye: a rising run that hangs in the air.
+      case 'eye':
+        [880, 1109, 1319, 1760, 2217].forEach((f, i) => this._bell(f, 0.5 + 0.16 * i, 0.12, { delay: 0.065 * i, ratio: 2, bright: 1.2 }));
+        return this._air('highpass', 3500, 8000, 0.7, 0.06, { attack: 0.3 });
 
       // Sucked in, then three rising chimes.
       case 'pickup':

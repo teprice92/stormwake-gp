@@ -143,3 +143,61 @@ test('seeded races use automatic clusters within pickup tuning ranges', () => {
     assert.equal(generateTrack(seed).props.some(p => p.type === 'boost'), false)
   }
 })
+
+test('legacy tracks and each independent drama layer round-trip', () => {
+  const { elevation, shortcuts, collectables, ...legacy } = TRACKS[0]
+  legacy.props = legacy.props.filter(p => !p.shortcut)
+  for (const layer of [{}, { elevation }, { shortcuts }, { collectables: [{ t: .2, offset: 0 }] }])
+    valid(validateTrack, JSON.parse(JSON.stringify({ ...legacy, ...layer })))
+})
+
+test('every shipped course has a plunge, paired entrance and ten distinct challenges', () => {
+  for (const track of TRACKS) {
+    const { elevation, shortcuts, props, collectables } = track
+    assert.ok(elevation.some((key, i) => i && elevation[i-1].height - key.height >= 40 &&
+      key.t - elevation[i-1].t <= .05))
+    assert.equal(collectables.length, 10)
+    assert.equal(new Set(collectables.map(item => item.t)).size, 10)
+    assert.ok(collectables.some(item => Math.abs(item.offset) >= .7))
+    assert.ok(collectables.some(item => item.height > 0))
+    assert.ok(shortcuts.length)
+    for (const route of shortcuts) {
+      assert.ok(props.some(p => p.shortcut === route.id && p.type === 'activator' && p.t < route.start))
+      assert.ok(props.some(p => p.shortcut === route.id && p.type === 'barrier' && p.t === route.start))
+      assert.ok(collectables.some(item => item.shortcut === route.id))
+    }
+    for (const item of collectables.filter(item => item.height))
+      assert.ok(props.some(p => p.type === 'ramp' && p.offset === item.offset &&
+        p.t < item.t && item.t - p.t < .02))
+  }
+})
+
+test('invalid drama fields report the offending layer', () => {
+  const { elevation, shortcuts, collectables, props } = TRACKS[0]
+  for (const [key, value] of [
+    ['elevation', null], ['elevation', []], ['elevation', elevation.slice(1)],
+    ['elevation', [...elevation, { t: 1, height: 3 }]],
+    ['elevation', [elevation[0], elevation[2], elevation[1], elevation.at(-1)]],
+    ['elevation', [elevation[0], { t: .2, height: Infinity }, elevation.at(-1)]],
+    ['shortcuts', [...shortcuts, ...shortcuts]], ['shortcuts', [{ ...shortcuts[0], end: .1 }]],
+    ['shortcuts', [{ ...shortcuts[0], offset: .7 }]],
+    ...[{ t: 2 }, { height: -1 }, { offset: NaN }, { shortcut: 'unknown' },
+      { shortcut: 'reef', t: .9 }, { typo: true }].map(fields =>
+      ['collectables', [{ ...collectables[0], ...fields }]]),
+    ...props.filter(p => p.shortcut).map(p => ['props', [{ ...p, shortcut: 'missing' }]])
+  ]) {
+    const result = validateTrack({ ...TRACKS[0], [key]: value })
+    assert.ok(result.errors.some(error => error.startsWith('track.' + key)), key)
+  }
+})
+
+test('seeded drama replays with ten placements and varies across seeds', () => {
+  for (let seed = 0; seed < 64; seed++) {
+    const track = generateTrack(seed)
+    valid(validateTrack, track)
+    assert.equal(track.collectables.length, 10)
+    assert.deepEqual(track, generateTrack(String(seed)))
+  }
+  for (const field of ['collectables', 'elevation'])
+    assert.notDeepEqual(generateTrack(1)[field], generateTrack(2)[field])
+})

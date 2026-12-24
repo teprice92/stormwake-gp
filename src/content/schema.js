@@ -36,13 +36,18 @@ function check(value, shape, path, errors) {
 const result = errors => ({ ok: !errors.length, errors })
 const array = v => Array.isArray(v) ? null : 'expected array'
 
+const optional = (obj, fields) => Object.fromEntries(
+  Object.entries(fields).filter(([key]) => obj && Object.hasOwn(obj, key))
+)
+
 export function validateTrack(track) {
   const errors = []
   check(track, {
     ...identity, description: string, width: positive, lapsDefault: laps,
     theme: { sky: color, water: color, fog: color, sun: color,
       waveAmp: number(0), waveSpeed: number(0) },
-    spline: array, props: array
+    spline: array, props: array,
+    ...optional(track, { elevation: array, shortcuts: array, collectables: array })
   }, 'track', errors)
   const points = track?.spline
   if (Array.isArray(points)) {
@@ -58,9 +63,48 @@ export function validateTrack(track) {
       } else seen.add(point.join())
     }
   }
+  if (Array.isArray(track?.elevation)) {
+    const keys = track.elevation
+    if (keys.length < 2 || keys[0]?.t !== 0 || keys.at(-1)?.t !== 1 ||
+        keys[0]?.height !== keys.at(-1)?.height)
+      errors.push('track.elevation: span 0 to 1 with matching endpoint heights')
+    for (const [i, key] of keys.entries()) {
+      const path = 'track.elevation[' + i + ']'
+      check(key, { t: unit, height: number(-Infinity) }, path, errors)
+      if (i && Number.isFinite(key?.t) && Number.isFinite(keys[i-1]?.t) &&
+          key.t <= keys[i-1].t) errors.push(path + '.t: expected increasing progress')
+    }
+  }
+  const routes = new Map()
+  if (Array.isArray(track?.shortcuts)) {
+    for (const [i, route] of track.shortcuts.entries()) {
+      const path = 'track.shortcuts[' + i + ']'
+      check(route, { id: string, start: unit, end: unit,
+        offset: v => Number.isFinite(v) && Math.abs(v) > 1 ? null : 'expected apex beyond bank'
+      }, path, errors)
+      if (Number.isFinite(route?.start) && Number.isFinite(route.end) && route.start >= route.end)
+        errors.push(path + '.end: expected after start')
+      if (string(route?.id)) continue
+      if (routes.has(route.id)) errors.push(path + '.id: duplicate shortcut')
+      routes.set(route.id, route)
+    }
+  }
+  const reference = id => routes.has(id) ? null : 'expected existing shortcut id'
+  if (Array.isArray(track?.collectables)) {
+    for (const [i, item] of track.collectables.entries()) {
+      const path = 'track.collectables[' + i + ']'
+      check(item, { t: unit, offset: number(-1, 1),
+        ...optional(item, { height: number(0), shortcut: reference }) }, path, errors)
+      const route = routes.get(item?.shortcut)
+      if (route && Number.isFinite(item.t) && Number.isFinite(route.start) &&
+          Number.isFinite(route.end) && !(route.start < item.t && item.t < route.end))
+        errors.push(path + '.t: expected inside shortcut')
+    }
+  }
   if (Array.isArray(track?.props)) {
     for (const [i, prop] of track.props.entries()) {
-      check(prop, { type: choice('buoy', 'ramp', 'arch', 'rock', 'boost'),
+      check(prop, { type: choice('buoy', 'ramp', 'arch', 'rock', 'boost', 'barrier', 'activator'),
+        ...(['barrier', 'activator'].includes(prop?.type) ? { shortcut: reference } : {}),
         t: unit, offset: number(-1, 1), scale: positive,
         ...(prop?.type === 'boost' && Object.hasOwn(prop, 'tier')
           ? { tier: choice('blue', 'red') } : {})

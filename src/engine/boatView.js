@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createBoatModel } from './boatModel.js';
 import { hugMaterial } from './water.js';
 import { waveHeight } from './waves.js';
-import { SPRAY, MIST, FLAME, DROP, SPARK, SPARK_RED } from './particles.js';
+import { SPRAY, MIST, FLAME, DROP, SPARK, SPARK_RED, SPARK_GREEN, SPARK_GOLD } from './particles.js';
 import { clamp, damp, hashString } from './util.js';
 
 const TRAIL = 84, SPACING = 2.4;
@@ -185,12 +185,22 @@ export class BoatView {
     }
   }
 
-  /** A pickup bursts over the boat that took it. */
+  /** The end of a long fall: a crown of water, then a column standing where the boat went in. `size` 0..1. */
+  plunge(t, size) {
+    const b = this.boat, P = this.world.particles, n = Math.round(150 + 260 * size);
+    for (let i = 0; i < n; i++) {
+      const a = R() * Math.PI * 2, crown = i % 3 > 0, s = crown ? (9 + R() * 11) * (0.5 + 0.5 * size) : R() * 3.5, r = crown ? 2.2 : R() * 2;
+      P.emit(t, b.x + Math.cos(a) * r, b.y + 0.3, b.z + Math.sin(a) * r, b.vx * (crown ? 0.35 : 0.15) + Math.cos(a) * s, (crown ? 6 + R() * 9 : 12 + R() * 17) * (0.45 + 0.55 * size), b.vz * (crown ? 0.35 : 0.15) + Math.sin(a) * s,
+        0.9 + R() * 1.1, i % 4 === 1 ? 0.16 + R() * 0.2 : 0.8 + R() * 1.7 * size, i % 4 === 1 ? DROP : i % 5 ? SPRAY : MIST);
+    }
+  }
+
+  /** A pickup, activator or storm eye bursts over the boat that took it. */
   collect(t, tier) {
-    const b = this.boat, P = this.world.particles, red = tier === 'red', n = red ? 80 : 40;
+    const b = this.boat, P = this.world.particles, red = tier !== 'blue', n = red ? 80 : 40, kind = { blue: SPARK, red: SPARK_RED, green: SPARK_GREEN, gold: SPARK_GOLD }[tier] ?? SPARK;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2, s = 4 + R() * 7, up = 1 + R() * 7;
-      P.emit(t, b.x + Math.cos(a) * 1.2, b.y + 1.2, b.z + Math.sin(a) * 1.2, b.vx * 0.95 + Math.cos(a) * s, up, b.vz * 0.95 + Math.sin(a) * s, 0.35 + R() * 0.4, 0.3 + R() * 0.45, red ? SPARK_RED : SPARK);
+      P.emit(t, b.x + Math.cos(a) * 1.2, b.y + 1.2, b.z + Math.sin(a) * 1.2, b.vx * 0.95 + Math.cos(a) * s, up, b.vz * 0.95 + Math.sin(a) * s, 0.35 + R() * 0.4, 0.3 + R() * 0.45, kind);
     }
   }
 

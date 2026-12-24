@@ -1,3 +1,18 @@
+# Content handoff for v0.7
+
+| Course | Drop in meters | Lap interval | Hidden line | Edge / air / secret |
+| --- | ---: | --- | --- | --- |
+| Mango Bay | 52 | 48–51.5% | Right reef cut, 20–32% | 7 / 2 / 1 |
+| Blue Rift | 63 | 57–60% | Left ice channel, 22–34% | 7 / 2 / 1 |
+| Ion Quay | 45 | 33–36% | Left ferry slip, 40.5–50.5% | 7 / 2 / 1 |
+| Squall Line | 70 | 38.5–41% | Right through the eye, 49–61% | 7 / 2 / 1 |
+| Copper Cut | 59 | 80–83.5% | Right flume, 24–36% | 8 / 1 / 1 |
+| Tokyo Daybreak | 50 | 26–29% | Right rail bypass, 54–66% | 7 / 2 / 1 |
+
+Integration should verify the docs/CONTENT.md contract against engine consumption. Elevation keys use t and height. Shortcut offset is a signed apex in half-widths. Both entrance props refer to shortcut by ID. Icon t stays on the main lap clock even when offset is relative to a shortcut. Preserve track IDs and icon indices across saves.
+
+Playtest both entry methods, checkpoint credit, camera clearance at plunge bottoms and the 4 m aerial pickups. Check the split launch on Squall Line in particular. Its aerial target is on the main left ramp while the secret runs right. Copper Cut has one ramp so its tenth challenge is an extra bank pickup.
+
 # Content handoff for v0.6
 
 Every boat starts empty. Legacy startAmount values remain inert. Only pickups refill the meter. Drain, speed and field sizes stay unchanged.
