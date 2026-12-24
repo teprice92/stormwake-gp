@@ -7,6 +7,7 @@ import { PickupView } from './pickupView.js';
 import { DramaView } from './dramaView.js';
 import { ChaosView } from './chaosView.js';
 import { Finds } from './finds.js';
+import { saveLevel, savedLevel } from './difficulty.js';
 import { ChaseCamera, layout, columns, orbit } from './view.js';
 import { Hud } from './hud.js';
 import { Menu } from './menu.js';
@@ -44,6 +45,7 @@ export class Game {
     this.post = new Post(r);
     const saved = readStore('stormwake.quality');
     this.quality = QUALITY.includes(saved) ? saved : 'auto'; this.autoTier = 0;
+    this.difficulty = savedLevel();
     this.custom = new CustomTracks(content.validateTrack); this.finds = new Finds();
     app.querySelector('#stage').append(r.domElement);
     this.hudRoot = app.querySelector('#huds');
@@ -130,6 +132,7 @@ export class Game {
     clearTimeout(this.swap);
     this.swap = setTimeout(() => { if (this.state === 'tracks') this._attract(); }, 220);
   }
+  setDifficulty(id) { this.difficulty = id; saveLevel(id); }
   /** `button`: asked for by its button, which keeps the cursor. */
   reroll(button = false) {
     if (!this.content.randomTrack) return;
@@ -242,7 +245,7 @@ export class Game {
     const { boats } = this.content;
     const humans = Array.from({ length: this.players }, (_, p) => boats[this.boatIndex[p]]);
     const pool = boats.filter((b) => !humans.includes(b));
-    this._setRace(new Race({ track: this.world.track, rules: this.rules, humans, pool: pool.length ? pool : boats, found: this.finds.of(this.trackDef), chaos: this._passes, seed: Math.floor(Math.random() * 1e9) }));
+    this._setRace(new Race({ track: this.world.track, rules: this.rules, difficulty: this.difficulty, humans, pool: pool.length ? pool : boats, found: this.finds.of(this.trackDef), chaos: this._passes, seed: Math.floor(Math.random() * 1e9) }));
     this.cams = humans.map(() => new ChaseCamera());
     this.huds = this.race.humans.map((e) => new Hud(this.hudRoot, e, this.race, humans.length === 1));
     this._layout();

@@ -31,6 +31,6 @@ export const BOATS = [
   { id: 'stub-hydro', name: 'Skylance', description: 'Loose, very fast hydroplane.', hull: 'hydro', colors: { hull: '#c8102e', accent: '#ffffff' }, stats: { topSpeed: 0.95, accel: 0.7, handling: 0.35, boost: 0.8, weight: 0.25 } },
 ];
 export const RULESETS = [
-  { id: 'stub-arcade', name: 'Arcade', laps: 3, boost: { startAmount: 0, drainPerSec: 28, speedMult: 1.4, pickupAmount: 0.45, pickupSpacing: 75, pickupRespawnSec: 1.5 }, rubberBand: 0.5, collisions: true, aiCount: 5 },
-  { id: 'stub-duel', name: 'Duel (no AI)', laps: 3, boost: { startAmount: 0, drainPerSec: 28, speedMult: 1.4, pickupAmount: 0.45, pickupSpacing: 75, pickupRespawnSec: 1.5 }, rubberBand: 0, collisions: true, aiCount: 0 },
+  { id: 'stub-arcade', name: 'Arcade', laps: 3, boost: { startAmount: 0, drainPerSec: 21.5, speedMult: 1.4, pickupAmount: 0.45, pickupSpacing: 120, pickupRespawnSec: 2.2 }, rubberBand: 0.5, collisions: true, aiCount: 5 },
+  { id: 'stub-duel', name: 'Duel (no AI)', laps: 3, boost: { startAmount: 0, drainPerSec: 21.5, speedMult: 1.4, pickupAmount: 0.45, pickupSpacing: 120, pickupRespawnSec: 2.2 }, rubberBand: 0, collisions: true, aiCount: 0 },
 ];

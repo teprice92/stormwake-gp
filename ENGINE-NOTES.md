@@ -7,7 +7,7 @@ Covers `index.html`, `src/main.js` and `src/engine/`. No build step.
 Needs WebGL2. Three.js 0.170 and its addons are vendored in `vendor/`. Apart from its own files, the game only requests the Barlow Condensed font from Google Fonts, which is optional (offline, the browser logs one failed request and uses a fallback face).
 
 Quick start for testing: `?race=2&track=mango-bay&rules=arcade&split=columns`, or `?race=1&track=random&seed=42`.
-Add `&quality=high|medium|low|auto` to force a graphics tier without saving it. `?editor` opens the track editor.
+Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|auto` to force a graphics tier, neither of them saved. `?editor` opens the track editor.
 `window.STORMWAKE` is the live `Game` object.
 
 ## New in v0.2
@@ -50,6 +50,13 @@ Add `&quality=high|medium|low|auto` to force a graphics tier without saving it. 
 - AI boats leave pickups for humans, and what they do take comes back sooner. See Fairness.
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
+
+## New in v0.9
+
+- AI difficulty: Easy, Normal (default) or Hard, on the track screen, remembered. See Difficulty.
+- 37 to 41% fewer pickups on the map, and a full meter lasts about 30% longer. See the v0.9 table under Checked.
+- `tools/balance-sim.mjs` races without a browser and prints finish gaps, boost use and pickup counts.
+- New file, in the `sw.js` precache list: `difficulty.js`. `VERSION` is 0.9.0 in `sw.js` and `version.js`. `tests/balance.test.mjs` fails if the versions or the list drift apart.
 
 ## New in v0.8
 
@@ -158,12 +165,12 @@ Boost comes from pickups and nothing else. `Boat.collect()` is the only code tha
 | Field | Meaning | If absent |
 |---|---|---|
 | `startAmount` | ignored since v0.4: boats start empty | |
-| `drainPerSec` | meter used per second of boost, out of 100 | 26 |
+| `drainPerSec` | meter used per second of boost, out of 100 | 20 |
 | `speedMult` | top speed multiplier while boosting | 1.45 |
 | `pickupAmount` | meter per blue pickup, 0..1 | 0.45 |
 | `redMultiplier` | a red pickup is worth this many blue ones (1 to 5, capped at a full meter). **Optional, and `validateRules` rejects it today**: add it to the schema before using it | 2 |
-| `pickupSpacing` | metres between automatic clusters (25 at least) | 75 |
-| `pickupRespawnSec` | seconds until a collected pickup returns | 1.5 |
+| `pickupSpacing` | metres between automatic clusters (25 at least) | 120 |
+| `pickupRespawnSec` | seconds until a collected pickup returns | 2.2 |
 
 `drainPerSec` and `pickupAmount` are read by size: above 1 is out of 100, 1 or below is a fraction. So `pickupAmount: 1` is a full meter, not 1%. Old `airPerSec` and `nearMiss` fields are ignored.
 
@@ -175,7 +182,7 @@ Boost comes from pickups and nothing else. `Boat.collect()` is the only code tha
 | `red` | twice that | by the edge markers, past ramp lips, overhead | twin tanks, six-sided frame, tall beam |
 
 - `placePickups(track, spacing)` runs once per race, since spacing belongs to the ruleset. It works from the spline, so shipped, generated and editor tracks all get pickups. The layout is fixed for a given track id and spacing.
-- Clusters are spread evenly from 45 m after the line to 90 m before it, which keeps the grid clear. Each has a blue one where a boat cutting the bend will be (`racingLine`), and one more that cycles through `CLUSTERS`: another blue, a red at the edge, or a red overhead. Above 110 m of spacing the line gets two blue ones in a row.
+- Clusters are spread evenly from 45 m after the line to 90 m before it, which keeps the grid clear. Each has a blue one where a boat cutting the bend will be (`racingLine`), and what goes with it cycles through `CLUSTERS`: another blue, a red at the edge, a red overhead, or, since v0.9, nothing (two clusters in five). Above 200 m of spacing (`SPARSE`, 110 before v0.9) the line gets two blue ones in a row.
 - Overhead ones (`hover`) ride `HOVER` metres above the moving water, out of reach without a boost jump. They need a fairly straight run-up, so in a bend one waits for a later cluster. In big swell a boat now and then catches one off a crest.
 - Every ramp gets a red one 13 m past the lip and a blue one on the water beside it.
 - Automatic pickups keep clear of rocks, buoys, pillars, ramps and each other, and slide to a nearby spot if theirs is taken.
@@ -185,7 +192,28 @@ Boost comes from pickups and nothing else. `Boat.collect()` is the only code tha
 
 `pickupView.js` draws them in three instanced meshes per tier, however many there are. Lime now belongs to the meter alone; pickups, their pop-ups and map dots are blue or red. Green is kept free for v0.7's activators.
 
+### Difficulty (`difficulty.js`)
+
+`LEVELS` holds everything that differs, one commented field each. `Race` takes `difficulty` (an id, Normal if absent) and hands the level to every `Driver`. Saved under `stormwake.difficulty`. It applies from the next race, in every ruleset. The menu backdrop always uses Normal.
+
+| | Easy | Normal | Hard | v0.8 |
+|---|---|---|---|---|
+| Top speed, share of the boat's own | 82 to 92% | 90 to 100% | 98 to 100% | 88 to 100% |
+| Racing line (`line`), wander | none, 1.15 | 0.4, 0.8 | 0.75, 0.4 | none, 1 |
+| Seconds before it lights the rockets on clear water | 0.6 | 0.2 | 0 | 0 |
+| In the mood to boost | 40% | 65% | 95% | 55% |
+| Picks the most useful pickup, not the nearest | no | yes | yes | no |
+| Rocket start | never | 30% | 85% | never |
+| Slows down when ahead of you (`ease`) | 1.4x | 0.85x | 0.2x | 1x |
+| Leaves pickups for you when you are within | 200 m | 140 m | 60 m | 170 m |
+
+- No level exceeds the boat's own top speed, except through the ruleset's rubber band when it is behind.
+- The racing line (`lineOf`) is a string pulled tight round the course, worked out once per track. The blue pickups lie on the older, rougher line, so a boat follows the proper one only as far as its meter is full. Following it all the time was slower: 82.1 s against 79.9 s for two solo laps.
+- What an AI boat takes in front of you still comes back in time for you, on every level.
+
 ### Fairness (`race.js`, `ai.js`)
+
+The distances and strengths below are v0.8's. Difficulty now scales them.
 
 Each step the race tells every AI boat how close the nearest human behind is, and how far it leads the best human (`_mood`).
 
@@ -219,12 +247,13 @@ Each step the race tells every AI boat how close the nearest human behind is, an
 | What counts as a waterfall | `FALL_SLOPE` 0.45, `FALL_MIN` 5 in `track.js` |
 | Barriers and activators | `SMASH` 13, `HOLD` 14, `MEND` 30, speed kept, in `drama.js` |
 | Reach of eyes and activators | `EYE_REACH` 4.4, `KEY_REACH` 5 in `drama.js` |
-| How often AI boats use hidden paths | `DARE` 0.16 in `ai.js` |
+| Everything about how well the AI drives | `LEVELS` in `difficulty.js` |
+| How often AI boats use hidden paths | `dare` in `difficulty.js` |
 | Width of the mouths | `FLARE` 11, `FLARE_IN` 85 in `track.js` |
 | Height and roughness of canyon banks | `buildBanks` in `terrain.js` |
 | Worth, reach, height and mix of pickups | `TIERS`, `HIGH_REACH`, `HOVER`, `CLUSTERS` in `pickups.js` |
-| How polite AI boats are | `CHASE`, `AI_RESPAWN`, `AHEAD` in `race.js`, `MANNERS` in `ai.js` |
-| Rubber band | `Race.step` |
+| How polite AI boats are | `CHASE`, `AI_RESPAWN`, `AHEAD` in `race.js`, `chase`, `manners`, `restraint` in `difficulty.js` |
+| Rubber band | `Race.step`, times `ease` and `chaseUp` in `difficulty.js` |
 | Slipstream lane, build-up and AI share | `WAKE`, `DRAFT_IN`, `DRAFT_OUT`, `AI_DRAFT` in `race.js` |
 | Slipstream strength | `DRAFT_SPEED`, `DRAFT_ACCEL` in `boat.js` |
 | Jump cost and height, air steering | `JUMP_COST`, `JUMP_SPEED`, `JUMP_ON_RAMP`, `AIR_PUSH`, `AIR_PUSH_MAX` in `boat.js` |
@@ -431,10 +460,49 @@ Lap count comes from the ruleset. `track.lapsDefault` is only used if a ruleset 
 
 ### Custom track storage
 
-`localStorage` keys: `stormwake.tracks` (saved list), `stormwake.draft` (last valid editor state), `stormwake.quality`, `stormwake.volume`, `stormwake.muted`, `stormwake.touch`, `stormwake.eyes` (`{trackId: [indexes into collectables]}`). If storage is blocked, saves last until the tab closes and the editor says so.
+`localStorage` keys: `stormwake.tracks` (saved list), `stormwake.draft` (last valid editor state), `stormwake.quality`, `stormwake.volume`, `stormwake.muted`, `stormwake.touch`, `stormwake.difficulty`, `stormwake.eyes` (`{trackId: [indexes into collectables]}`). If storage is blocked, saves last until the tab closes and the editor says so.
 Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery field, so `resolveTheme` reads the biome from the id.
 
 ## Checked
+
+v0.9, in Node and headless Chromium with software GL. The browser logged only the blocked web font and the announcer's usual second file names.
+
+Pickups and drain, v0.8 to v0.9. Meter time is timed by holding boost on a full meter in a race. The stand-in player always drives the same way (the v0.8 AI's habits at full pace) against Normal in v0.9:
+
+| Ruleset | `drainPerSec` | Full meter | Spacing | Respawn | Pickups per track | Stand-in: pickups/min | Has boost |
+|---|---|---|---|---|---|---|---|
+| Arcade | 26 to 20 | 3.85 to 5.00 s (+30%) | 75 to 120 m | 1.2 to 2.2 s | 60.7 to 36.0 | 16.4 to 9.7 | 86 to 82% |
+| Hurricane | 42 to 32 | 2.38 to 3.12 s (+31%) | 60 to 85 | 0.8 to 1.5 | 73.8 to 46.7 | 19.0 to 12.2 | 80 to 78% |
+| Chill Cruise | 12 to 9 | 8.33 to 11.12 s (+33%) | 115 to 125 | 2 to 2.5 | 58.0 to 34.8 | no AI | no AI |
+| Boost Brawl | 15 to 11.5 | 6.68 to 8.70 s (+30%) | 55 to 85 | 0.6 to 1.2 | 78.8 to 46.7 | 20.8 to 11.4 | 95 to 93% |
+| Endurance | 38 to 29 | 2.63 to 3.45 s (+31%) | 90 to 140 | 1.5 to 2.6 | 52.3 to 31.2 | 14.6 to 8.6 | 72 to 63% |
+
+Rocket form is still on for most of a race, since each pickup now lasts longer. If boost should run dry more often, lower `pickupAmount` next.
+
+AI only, 6 boats, 6 shipped and 4 generated tracks. Mean finish of winner / whole field, seconds:
+
+| Ruleset | Seeds | Easy | Normal | Hard |
+|---|---|---|---|---|
+| Arcade | 3 | 131.8 / 139.2 | 119.4 / 126.3 | 113.9 / 119.1 |
+| Hurricane | 1 | 211.2 / 223.8 | 188.3 / 201.0 | 179.9 / 190.0 |
+| Boost Brawl | 1 | 125.4 / 133.8 | 108.1 / 115.8 | 101.8 / 108.0 |
+| Endurance | 1 | 355.4 / 372.4 | 324.5 / 342.3 | 320.9 / 331.8 |
+
+v0.8 on Arcade: 121.2 / 127.5. Every boat finishes everywhere, Chill Cruise with AI added included, with 3 respawns in all.
+
+Stand-in player against the best AI, 6 shipped tracks, seconds ahead (minus: behind) and wins:
+
+| Ruleset | Seeds | v0.8 | Easy | Normal | Hard |
+|---|---|---|---|---|---|
+| Arcade | 3 | +2.0, 13 of 18 | +8.4, 18 of 18 | -0.3, 8 of 18 | -7.7, 4 of 18 |
+| Hurricane | 3 | +0.9, 9 of 18 | +13.7, 16 of 18 | -2.9, 7 of 18 | -15.7, 3 of 18 |
+| Boost Brawl | 3 | +0.6, 11 of 18 | +6.6, 17 of 18 | -1.3, 8 of 18 | -11.5, 0 of 18 |
+| Endurance | 2 | +5.0, 9 of 12 | +19.9, 12 of 12 | -1.5, 7 of 12 | -12.3, 5 of 12 |
+
+- Use at least 3 seeds for this one. The seed also picks the player's boat, and with seed 1 alone Hard on Hurricane looked like +0.9.
+- Difficulty by mouse and keyboard, saved over a reload, `&ai=` not saved. Track select fits without page scrolling at 1920x1080, 1280x720, 1024x768, 844x390, 640x360 and 390x844; the cards scroll in the last two.
+- Service worker 0.9.0 installs, and the game reloads offline.
+- Tests: 27 of 27. Screenshots: `docs/stormwake-v09-title.png`, `-difficulty.png`, `-race.png`.
 
 v0.8, in Node and headless Chromium with software GL, no page errors. Content was the content half's uncommitted v0.8 files, as they stood on 2026-12-23:
 - AI races, 6 boats, traffic on: 6 shipped tracks on Arcade (two seeds) and Hurricane, 6 generated tracks on Arcade and Hurricane, and the shipped tracks with an AI driving a player's boat. Everyone finishes, no respawns, winners within a few seconds of a run without traffic.
@@ -525,6 +593,9 @@ v0.1:
 - With content blocked, the stubs load and race. The browser logs 404s in that case.
 
 ## Not done, or not checked
+
+- v0.9 needs a person: whether Normal is a fair fight and Hard is hard but not hopeless, whether Easy is too easy, whether boost feels earned with fewer pickups, and whether red ones are still worth the detour. The stand-in is an AI and boosts only on straights.
+- Difficulty can't be changed from the pause menu, only on the track screen.
 
 - v0.8 needs a person and a real GPU: 4P HIGH frame rate with traffic, whether warnings come early enough at boost speed, how the swell feels to ride, how readable each transformation is from the chase camera, and all the new sounds, which nobody has heard.
 - There is no announcer line for traffic, only the horn, siren and roar. The editor has no tool for `chaos`; it keeps the field if a track's JSON has it.

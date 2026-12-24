@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { TRACKS, chaosForTrack, DEFAULT_CHAOS } from '../src/content/tracks.js'
 import { BOATS } from '../src/content/boats.js'
-import { RULESETS } from '../src/content/rules.js'
-import { validateTrack, validateBoat, validateRules } from '../src/content/schema.js'
+import { RULESETS, AI_DIFFICULTIES, aiDifficulty } from '../src/content/rules.js'
+import { validateDifficulties, validateTrack, validateBoat, validateRules } from '../src/content/schema.js'
 import { generateTrack, generateBoat, generateRuleset } from '../src/content/generate.js'
 
 function valid(check, value) {
@@ -247,4 +247,37 @@ test('chaos schedules override, inherit or disable traffic', () => {
     const result = validateTrack({ ...legacy, chaos: [{ ...chaos[0], [key]: value }] })
     assert.ok(result.errors.some(e => e.startsWith('track.chaos[0].' + key + ':')))
   }
+})
+
+test('v0.9 spaces out clusters and extends equal charges by 25–35% over v0.6', () => {
+  const previous = {
+    arcade: [75, 1.2, 26], hurricane: [60, .8, 42], chill: [115, 2, 12],
+    'boost-brawl': [55, .6, 15], endurance: [90, 1.5, 38]
+  }
+  for (const { id, boost } of RULESETS) {
+    const [spacing, respawn, drain] = previous[id]
+    assert.ok(boost.pickupSpacing > spacing && boost.pickupRespawnSec > respawn, id)
+    const durationRatio = drain / boost.drainPerSec
+    assert.ok(durationRatio >= 1.25 && durationRatio <= 1.35, id)
+  }
+})
+
+test('difficulty is optional and Normal preserves AI behaviour', () => {
+  assert.deepEqual(validateDifficulties(AI_DIFFICULTIES).errors, [])
+  assert.deepEqual(aiDifficulty({}), { reaction: 1, lineAccuracy: 1, pickupAggression: 1, rubberBand: 1 })
+  for (const difficulty of ['easy', 'normal', 'hard']) {
+    const rules = { ...RULESETS[0], difficulty }
+    assert.ok(validateRules(rules).ok)
+    assert.equal(aiDifficulty(rules), AI_DIFFICULTIES[difficulty])
+  }
+  assert.equal(validateRules({ ...RULESETS[0], difficulty: 'expert' }).ok, false)
+  const table = structuredClone(AI_DIFFICULTIES)
+  table.easy.reaction = 0
+  table.hard.lineAccuracy = Infinity
+  delete table.normal.pickupAggression
+  table.hard.extra = 1
+  assert.deepEqual(validateDifficulties(table).errors.map(e => e.split(':')[0]), [
+    'difficulties.easy.reaction', 'difficulties.normal.pickupAggression',
+    'difficulties.hard.lineAccuracy', 'difficulties.hard.extra'
+  ])
 })

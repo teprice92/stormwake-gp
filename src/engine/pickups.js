@@ -12,11 +12,12 @@ const HIGH_REACH = 5.6;               // easier to hit in the air, where a boat 
 export const FLOAT = 1.9;             // height of a pickup's centre over the water
 export const HOVER = 5.2;             // height of one that takes a boost jump: a hull has to be 1.8 m up to touch it
 const UNDER = 3.4;                    // how far below a high pickup a hull may pass and still take it
+const SPARSE = 200;                   // metres between clusters above which the line gets a second blue one
 const GRID = 90, LEAD = 45;           // no automatic pickups on the starting grid, or in the first metres after the line
 
-// What goes with the blue one on the racing line, cluster by cluster. Always a second choice, so whoever is behind
-// has something left: another blue one off the line, a red one by the edge markers, or a red one overhead.
-const CLUSTERS = ['blue', 'red', 'blue', 'high', 'blue'];
+// What goes with the blue one on the racing line, cluster by cluster: another blue one off the line, a red one by the edge
+// markers, a red one overhead, or nothing. Whoever is behind still gets the blue one: see fairness in race.js.
+const CLUSTERS = ['blue', 'red', null, 'high', null];
 
 /** Metres right of the centre where a boat cutting the coming bend will be. */
 export const racingLine = (track, s) => clamp(track.k[track.index(s + 45)] * 90, -1, 1) * track.half * 0.35;
@@ -79,14 +80,14 @@ export function placePickups(track, spacing) {
     let extra = CLUSTERS[(start + i) % CLUSTERS.length];
     if (extra === 'high') { owed++; extra = 'blue'; }
     const at = [12, 24, 0, 36, -12].find((d) => d + 12 < gap && straight(s + d));
-    if (owed && extra === 'blue' && at !== undefined) { owed--; extra = 'high'; }
+    if (owed && extra !== 'red' && at !== undefined) { owed--; extra = 'high'; }
     flip = -flip;
     const away = Math.abs(line) > 2 ? -Math.sign(line) : flip;       // to the outside of a bend
     put(s, line);
-    if (gap > 110) put(s + 14, line);                                // sparse rules: two in a row on the line
+    if (gap > SPARSE) put(s + 14, line);                             // sparse rules: two in a row on the line
     if (extra === 'red') put(s + 10, away * track.half * 0.84, { tier: 'red' });
     else if (extra === 'high') put(s + at, line + away * track.half * 0.4, { tier: 'red', hover: HOVER });
-    else put(s + 10, line + away * track.half * 0.5);
+    else if (extra) put(s + 10, line + away * track.half * 0.5);
   }
   return out;
 }

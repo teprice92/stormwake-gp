@@ -119,8 +119,8 @@ Choose mono, catamaran or hydro for hull. Use contrasting #RRGGBB colors. Each s
 ### Rules
 
 ```text
-Design a short race with frequent collectible boost pickups. Return only one JSON object using these exact keys, replacing the sample values.
-{"id":"example","name":"Example","laps":3,"boost":{"startAmount":0,"drainPerSec":26,"speedMult":1.45,"pickupAmount":0.50,"pickupSpacing":75,"pickupRespawnSec":1.2},"rubberBand":0.45,"collisions":true,"aiCount":4}
+Design a short race with collectible boost pickups spaced so that boost feels earned. Return only one JSON object using these exact keys, replacing the sample values.
+{"id":"example","name":"Example","laps":3,"boost":{"startAmount":0,"drainPerSec":20,"speedMult":1.45,"pickupAmount":0.50,"pickupSpacing":120,"pickupRespawnSec":2.2},"rubberBand":0.45,"collisions":true,"aiCount":4}
 Use positive integer laps, nonnegative integer aiCount, boolean collisions and rubberBand in [0,1] where 0 disables catch-up. Assume a 100-point boost meter. Only pickups refill boost. Keep startAmount at 0 for compatibility. It has no effect since v0.4. Use nonnegative drainPerSec in points per second. Choose pickupAmount in [0,1] as a fraction of the full meter, positive pickupSpacing in meters between automatic clusters and positive pickupRespawnSec in seconds. Set speedMult at least 1, where 1.5 means 50% faster.
 ```
 

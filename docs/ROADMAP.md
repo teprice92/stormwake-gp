@@ -48,3 +48,5 @@ Shipped Dec 23, 2026 at Taylor's word: v0.5 — Suno soundtrack (menu + 6 tracks
 - AI difficulty settings: make AI harder (difficulty select).
 - Too many boost pickups on the map now — tone density back a little.
 - Boost usage/drain too high — eats through the meter too fast; tone drain down.
+
+- v0.9 shipped Dec 24, 2026: AI difficulty select (Easy / Normal / Hard, remembered, default Normal), pickup spacing widened, boost drain down ~25-35% (full meter lasts longer). Tests 29/29. To judge on a real GPU: is Normal a fair fight, is Hard beatable, does boost feel earned.

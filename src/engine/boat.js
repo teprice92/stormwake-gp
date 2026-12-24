@@ -24,8 +24,8 @@ const K_BUOY = 62, K_DAMP = 9.5; // heave spring / damping (per unit mass)
 export function normalizeBoost(b) {
   b = b || {};
   const part = (v, d) => { v = num(v, d); return v > 1 ? v / 100 : v; };
-  return { drain: Math.max(0.02, part(b.drainPerSec, 26)), red: clamp(num(b.redMultiplier, 2), 1, 5), mult: clamp(num(b.speedMult, 1.45), 1, 2.5),
-    pickup: clamp(part(b.pickupAmount, 0.45), 0, 1), spacing: clamp(num(b.pickupSpacing, 75), 25, 2000), respawn: clamp(num(b.pickupRespawnSec, 1.5), 0.5, 600) };
+  return { drain: Math.max(0.02, part(b.drainPerSec, 20)), red: clamp(num(b.redMultiplier, 2), 1, 5), mult: clamp(num(b.speedMult, 1.45), 1, 2.5),
+    pickup: clamp(part(b.pickupAmount, 0.45), 0, 1), spacing: clamp(num(b.pickupSpacing, 120), 25, 2000), respawn: clamp(num(b.pickupRespawnSec, 2.2), 0.5, 600) };
 }
 
 const S = [{}, {}, {}, {}];

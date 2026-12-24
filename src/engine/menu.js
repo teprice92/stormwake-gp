@@ -2,6 +2,7 @@ import { Track } from './track.js';
 import { fmtTime, num } from './util.js';
 import { playerColor } from './hud.js';
 import { VERSION } from './version.js';
+import { LEVELS } from './difficulty.js';
 import { eyeCount } from './finds.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -186,16 +187,26 @@ export class Menu {
     };
     chips.forEach((b, i) => { b.onselectitem = () => set(i); });
     rules.append(el('span', 'lbl', 'RULES'), ...chips, info);
-    set(g.rulesIndex);
+    // How good the rivals are. It holds for every ruleset and is remembered.
+    const rivals = el('div', 'chips'), say = el('p', 'hint');
+    const levels = LEVELS.map((l, i) => btn('chip', l.name, () => this._select(2, i)));
+    const grade = (i, save = true) => {
+      if (save) g.setDifficulty(LEVELS[i].id);
+      levels.forEach((b, j) => { b.classList.toggle('on', i === j); b.setAttribute('aria-pressed', String(i === j)); });
+      say.textContent = LEVELS[i].blurb;
+    };
+    levels.forEach((b, i) => { b.onselectitem = () => grade(i); });
+    rivals.append(el('span', 'lbl', 'AI RIVALS'), ...levels, say);
+    set(g.rulesIndex); grade(Math.max(0, LEVELS.findIndex((l) => l.id === g.difficulty)), false);
     const foot = el('div', 'foot');
     const back = btn('btn', 'BACK', () => g.toTitle()), next = btn('btn primary', 'CHOOSE BOATS', () => g.toBoats());
     const bottom = [back];
     if (g.content.randomTrack) bottom.push(btn('btn', 'REROLL RANDOM', () => g.reroll(true)));
     bottom.push(btn('btn', 'TRACK EDITOR', () => g.toEditor()), btn('btn', 'EDIT THIS TRACK', () => g.editSelected()), next);
     foot.append(...bottom);
-    this._screen('tracks', el('h1', '', 'CHOOSE YOUR WATER'), grid, pick, rules, foot);
+    this._screen('tracks', el('h1', '', 'CHOOSE YOUR WATER'), grid, pick, rules, rivals, foot);
     show(g.trackIndex);
-    this._grid([cards, chips, bottom], cursor ? 2 : 0, cursor ? Math.max(0, bottom.findIndex((b) => b.textContent === cursor)) : g.trackIndex);
+    this._grid([cards, chips, levels, bottom], cursor ? 3 : 0, cursor ? Math.max(0, bottom.findIndex((b) => b.textContent === cursor)) : g.trackIndex);
 
     // Cards fill the space between the title and the footer. Pick the column count that shows every track as large as
     // possible; past the point where they would be unreadable, this grid alone scrolls and keeps the cursor in view.

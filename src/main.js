@@ -1,5 +1,6 @@
 import { loadContent } from './engine/content.js';
 import { Game, QUALITY } from './engine/game.js';
+import { LEVELS } from './engine/difficulty.js';
 import { applyUpdate, registerWorker } from './engine/pwa.js';
 
 const app = document.querySelector('#app'), boot = document.querySelector('#boot');
@@ -14,9 +15,10 @@ async function run() {
   game.start();
   boot.remove();
 
-  // Quick start: ?race=2&track=mango-bay&rules=arcade
+  // Quick start: ?race=2&track=mango-bay&rules=arcade&ai=hard
   const q = new URLSearchParams(location.search);
   if (QUALITY.includes(q.get('quality'))) game.quality = q.get('quality');   // not saved
+  if (LEVELS.some((l) => l.id === q.get('ai'))) game.difficulty = q.get('ai');   // nor this
   if (q.has('race')) {
     const find = (list, id) => Math.max(0, list.findIndex((o) => o.id === id));
     game.players = Math.min(4, Math.max(1, Number(q.get('race')) || 2));

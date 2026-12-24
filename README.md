@@ -16,7 +16,8 @@ Hydro Thunder Hurricane formula. No install, no build step.
 - **Slipstream** — sit in a rival's whitewater to build up speed, then swing out and pass
 - **Dramatic maps** — plunge down 45 to 70 m waterfalls, race through canyons, and look for the hidden path on every track: smash its barrier, or hit the green activator to open the gate
 - **Storm eyes** — ten hidden collectables per track, saved in your browser
-- AI rivals leave pickups for a human close behind them
+- **AI difficulty** — Easy, Normal or Hard on the track screen, remembered. Hard rivals take the racing line, choose their pickups and rocket off the start
+- AI rivals leave pickups for a human close behind them (less so on Hard)
 - Animated wave water with real buoyancy physics, spray/wake particles, AI fleet, rubber-banding
 - **AI-generatable content**: tracks, boats and rulesets are plain validated JSON/JS —
   see [docs/CONTENT.md](docs/CONTENT.md) for the schema + copy-paste AI prompt pack
@@ -51,4 +52,4 @@ Orchestrated by Lando (Muse) with Claude Opus 5.6 (engine) and Codex Astra 6.3
 (content system) building in parallel against [docs/SPEC.md](docs/SPEC.md).
 Engine notes: [ENGINE-NOTES.md](ENGINE-NOTES.md) · Content notes: [CONTENT-NOTES.md](CONTENT-NOTES.md)
 
-Tests: `node --test tests/`
+Tests: `node --test tests/` · Balance report: `node tools/balance-sim.mjs`

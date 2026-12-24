@@ -149,10 +149,18 @@ export function validateBoat(boat) {
   return result(errors)
 }
 
+export function validateDifficulties(table) {
+  const errors = []
+  const preset = { reaction: positive, lineAccuracy: positive, pickupAggression: positive, rubberBand: positive }
+  check(table, { easy: preset, normal: preset, hard: preset }, 'difficulties', errors)
+  return result(errors)
+}
+
 export function validateRules(rules) {
   const errors = []
   check(rules, {
     ...identity, laps, rubberBand: unit, aiCount: number(0, Infinity, true),
+    ...optional(rules, { difficulty: choice('easy', 'normal', 'hard') }),
     collisions: v => typeof v === 'boolean' ? null : 'expected boolean',
     boost: { startAmount: number(0), drainPerSec: number(0), speedMult: number(1),
       pickupAmount: unit, pickupSpacing: positive, pickupRespawnSec: positive }

@@ -82,7 +82,7 @@ export function generateRuleset(seed) {
   const pickupAmount = roll(20, 50) / 100
   const pickupSpacing = roll(95, 280)
   const startAmount = roll(0, 100)
-  const drainPerSec = roll(15, 42)
+  const drainPerSec = roll(12, 32)
   const speedMult = roll(120, 185) / 100
   return {
     id: 'cup-' + key, name: 'Cup ' + key.toUpperCase(), laps,

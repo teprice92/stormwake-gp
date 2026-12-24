@@ -1,6 +1,7 @@
 import { Boat, normalizeBoost } from './boat.js';
 import { Driver } from './ai.js';
 import { Pickups } from './pickups.js';
+import { levelOf } from './difficulty.js';
 import { Drama } from './drama.js';
 import { Chaos, DEFAULT_CHAOS } from './chaos.js';
 import { clamp, damp, num, rng, smooth, wrapAngle } from './util.js';
@@ -10,7 +11,7 @@ const AI_NAMES = ['Riptide', 'Marlin', 'Vex', 'Coral', 'Bishop', 'Tempest', 'Jun
 export const COUNTDOWN = 3.6;
 
 // Fairness. AI boats share the pickups with the humans, so they are made to leave some.
-const CHASE = 170;             // metres: a human this close behind makes an AI boat leave most pickups alone
+const CHASE = 170;             // metres: what an AI boat takes with a human this close behind is back in time for them, at every difficulty
 const AI_RESPAWN = 0.6;        // what an AI boat takes is back sooner, as a share of the ruleset's respawn time
 const AHEAD = 160;             // metres in front of the best human at which an AI boat is as careful with boost as it gets
 
@@ -24,10 +25,11 @@ const HULL_R = 1.55, HULL_OFF = 1.7;
 /** Pure race simulation: boats, collisions, boost pickups, laps, order. */
 export class Race {
   /** humans: array of boat defs (one per player); pool: boat defs for AI; found: collectables already in the player's collection, by index;
-   *  chaos: timetable of passing traffic, [] for none. */
-  constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN, found = [], chaos = track.def.chaos ?? DEFAULT_CHAOS }) {
+   *  chaos: timetable of passing traffic, [] for none; difficulty: how well the AI drives, an id from difficulty.js. */
+  constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN, found = [], chaos = track.def.chaos ?? DEFAULT_CHAOS, difficulty }) {
     this.track = track;
     this.rules = rules;
+    this.level = levelOf(difficulty);
     this.laps = Math.max(1, Math.round(num(laps, num(rules.laps, num(track.def.lapsDefault, 3)))));
     this.time = 0;               // drives the water
     this.clock = -countdown;     // race clock, negative during the countdown
@@ -60,9 +62,9 @@ export class Race {
   }
 
   _add(boat, player) {
-    const skill = 0.88 + 0.12 * this.random();
+    const { pace } = this.level, skill = pace[0] + pace[1] * this.random();
     this.entries.push({
-      boat, player, id: this.entries.length, driver: new Driver(this.random, skill), skill,
+      boat, player, id: this.entries.length, driver: new Driver(this.random, skill, this.level), skill,
       progress: 0, lastS: 0, nextCp: 1, lap: 1, position: 1, wrongWay: 0,
       finishTime: null, lapStart: 0, bestLap: Infinity, launch: 0, resetCool: 0,
       mood: { chased: false, ahead: 0, gap: Infinity, closing: 1 }, wake: { lat: new Float32Array(TRAIL), at: new Int32Array(TRAIL).fill(-1e6) }, draftOf: null, drafting: false,
@@ -86,13 +88,13 @@ export class Race {
         inp = inputs[e.player] || IDLE;
         this._launch(e, inp, dt, live);
       } else {
-        if (e.player < 0) this._mood(e);
+        if (e.player < 0) { this._mood(e); if (live && e.launch >= 0) { if (this.random() < this.level.start) this._rocket(b); e.launch = -1; } }
         inp = e.driver.update(dt, b, track, boats, this.pickups, e.player < 0 ? e.mood : undefined);
         if (e.player >= 0) { b.pace = 0.8; }
         else {
           // Rubber band: chase when behind the best human, ease off when ahead. The front two chase with less help.
           const gap = this.humans.length ? clamp((lead - e.progress) / 220, -1, 1) : 0;
-          b.pace = e.skill * (1 + this.rubber * (gap < 0 ? 0.24 : e.position < 3 ? 0.11 : 0.2) * gap);
+          b.pace = e.skill * (1 + this.rubber * (gap < 0 ? 0.24 * this.level.ease : (e.position < 3 ? 0.11 : 0.2) * this.level.chaseUp) * gap);
         }
       }
       if (!live) inp = IDLE;
@@ -120,7 +122,7 @@ export class Race {
       const gap = e.progress - h.progress;
       if (gap > 0 && gap < m.gap) { m.gap = gap; m.closing = Math.max(20, h.boat.speed); }
     }
-    m.chased = m.gap < CHASE;
+    m.chased = m.gap < this.level.chase;
     m.ahead = best === -Infinity ? 0 : clamp((e.progress - best) / AHEAD, 0, 1);
   }
 
@@ -129,7 +131,7 @@ export class Race {
     const e = this.entries[this.boats.indexOf(boat)], usual = this.pickups.respawn;
     if (e.player >= 0) return usual;
     const early = usual * AI_RESPAWN;
-    return e.mood.chased ? Math.min(early, Math.max(0.3, (0.6 * e.mood.gap) / e.mood.closing)) : early;
+    return e.mood.gap < CHASE ? Math.min(early, Math.max(0.3, (0.6 * e.mood.gap) / e.mood.closing)) : early;
   }
 
   /** Slipstream: sitting in the whitewater a rival has left, close behind, builds up extra speed. */
@@ -164,12 +166,16 @@ export class Race {
     if (!live) { e.launch = inp.throttle > 0.5 ? e.launch + dt : 0; return; }
     if (e.launch >= 0) {
       if (e.launch > 0 && e.launch < 0.55) {
-        const b = e.boat;
-        b.vx += Math.sin(b.yaw) * 16; b.vz += Math.cos(b.yaw) * 16;
-        b.events.push({ type: 'launch' });            // a shove, not a refill: the meter is pickups only
+        this._rocket(e.boat);
       }
       e.launch = -1;
     }
+  }
+
+  /** A shove, not a refill: the meter is pickups only. */
+  _rocket(b) {
+    b.vx += Math.sin(b.yaw) * 16; b.vz += Math.cos(b.yaw) * 16;
+    b.events.push({ type: 'launch' });
   }
 
   _respawn(e) {

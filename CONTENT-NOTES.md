@@ -1,3 +1,17 @@
+# Content handoff for v0.9
+
+Taylor's playtest: too many pickups, and the meter drains too fast. Drain falls by about a quarter so a full meter lasts 30–33% longer. Clusters sit further apart and come back later. `pickupAmount` and `speedMult` are unchanged. This replaces the v0.6 table below.
+
+| Ruleset | Base points | Drain/s | Gap (m) | Respawn (s) | Boost / travel at 50 m/s (s) |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Arcade | 50 | 20 | 120 | 2.2 | 2.50 / 2.40 |
+| Hurricane | 55 | 32 | 85 | 1.5 | 1.72 / 1.70 |
+| Chill Cruise | 35 | 9 | 125 | 2.5 | 3.89 / 2.50 |
+| Boost Brawl | 60 | 11.5 | 85 | 1.2 | 5.22 / 1.70 |
+| Endurance | 45 | 29 | 140 | 2.6 | 1.55 / 2.80 |
+
+`generateRuleset` now rolls drain from 12–32 (was 15–42). Other rolls for a seed are unchanged. AI difficulty belongs to the engine and applies to every ruleset. Measured results are in ENGINE-NOTES.md.
+
 # Content handoff for v0.7
 
 | Course | Drop in meters | Lap interval | Hidden line | Edge / air / secret |
