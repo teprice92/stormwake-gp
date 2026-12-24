@@ -1,6 +1,7 @@
 import { Track } from './track.js';
 import { fmtTime, num } from './util.js';
 import { playerColor } from './hud.js';
+import { VERSION } from './version.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 const btn = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; };
@@ -133,7 +134,7 @@ export class Menu {
     });
     const extra = el('div', 'extras'), more = [btn('chip', 'TRACK EDITOR', () => g.toEditor()), this._gfx('chip'), this._full('chip'), this._install()].filter(Boolean);
     extra.append(...more);
-    this._screen('title', logo, list, extra, keys);
+    this._screen('title', logo, list, extra, keys, el('div', 'version', `v${VERSION}`));
     this._grid([...bs.map((b) => [b]), more], Math.max(0, g.players - 1));
     this.move = (a) => this._sideways(a, list, 2, bs.length);
     this.extras = more; this.installChanged();

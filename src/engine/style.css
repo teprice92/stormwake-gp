@@ -31,6 +31,7 @@ h1 { font-size: clamp(32px, 5vh, 56px); line-height: 1; }
 .choice.sel { background: linear-gradient(90deg, #ff5a14, #ff9a3c); border-color: #fff; transform: skewX(-12deg) translateX(8px); color: #1a0700; } .choice.sel span { color: #3b1500; }
 .extras { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; } .extras .chip { font-size: 19px; padding: 5px 20px; min-height: 40px; } .extras .chip.sel { background: #fff; color: #061018; }
 .extras .install { border-color: var(--orange); } .extras .note { font-size: 17px; font-weight: 600; font-style: normal; border-color: var(--line); }
+.version { position: absolute; right: max(14px, var(--sr)); bottom: max(10px, var(--sb)); font-size: 15px; font-weight: 700; letter-spacing: .08em; color: var(--soft); opacity: .85; pointer-events: none; }
 .keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 30px; font-size: 17px; }
 .keys > div { display: flex; gap: 10px; align-items: baseline; } .keys b { color: var(--p); font-style: italic; font-weight: 800; font-size: 21px; } .keys span { white-space: pre; } .keys span + span { color: var(--soft); }
 
