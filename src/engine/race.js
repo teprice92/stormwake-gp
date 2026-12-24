@@ -1,11 +1,22 @@
 import { Boat, normalizeBoost } from './boat.js';
 import { Driver } from './ai.js';
 import { Pickups } from './pickups.js';
-import { clamp, num, rng } from './util.js';
+import { clamp, damp, num, rng, smooth, wrapAngle } from './util.js';
 
-const IDLE = { throttle: 0, brake: 0, steer: 0, boost: false, reset: false };
+const IDLE = { throttle: 0, brake: 0, steer: 0, boost: false, jump: false, reset: false };
 const AI_NAMES = ['Riptide', 'Marlin', 'Vex', 'Coral', 'Bishop', 'Tempest', 'Juno', 'Kestrel', 'Otto', 'Nix'];
 export const COUNTDOWN = 3.6;
+
+// Fairness. AI boats share the pickups with the humans, so they are made to leave some.
+const CHASE = 170;             // metres: a human this close behind makes an AI boat leave most pickups alone
+const AI_RESPAWN = 0.6;        // what an AI boat takes is back sooner, as a share of the ruleset's respawn time
+const AHEAD = 160;             // metres in front of the best human at which an AI boat is as careful with boost as it gets
+
+// Slipstream: the band of whitewater behind a boat, in metres from it.
+const WAKE = { from: 5, full: 9, fade: 28, to: 46, core: 2.2, edge: 4.4 }, WAKE_SPEED = 18;
+const DRAFT_IN = 1.7, DRAFT_OUT = 0.8;       // how fast it builds and lingers, per second. Lingering is the slingshot
+const AI_DRAFT = 0.5;
+const TRAIL = 26, CELL = 2;                  // where a boat has been lately: a lateral position every 2 m
 const HULL_R = 1.55, HULL_OFF = 1.7;
 
 /** Pure race simulation: boats, collisions, boost pickups, laps, order. */
@@ -49,6 +60,7 @@ export class Race {
       boat, player, id: this.entries.length, driver: new Driver(this.random, skill), skill,
       progress: 0, lastS: 0, nextCp: 1, lap: 1, position: 1, wrongWay: 0,
       finishTime: null, lapStart: 0, bestLap: Infinity, launch: 0, resetCool: 0,
+      mood: { chased: false, ahead: 0, gap: Infinity, closing: 1 }, wake: { lat: new Float32Array(TRAIL), at: new Int32Array(TRAIL).fill(-1e6) }, draftOf: null, drafting: false,
     });
   }
 
@@ -60,6 +72,7 @@ export class Race {
     const { track, boats } = this;
     let lead = -Infinity;
     for (const h of this.humans) lead = Math.max(lead, h.progress);
+    this._draft(dt);
 
     for (const e of this.entries) {
       const b = e.boat;
@@ -68,12 +81,13 @@ export class Race {
         inp = inputs[e.player] || IDLE;
         this._launch(e, inp, dt, live);
       } else {
-        inp = e.driver.update(dt, b, track, boats, this.pickups);
+        if (e.player < 0) this._mood(e);
+        inp = e.driver.update(dt, b, track, boats, this.pickups, e.player < 0 ? e.mood : undefined);
         if (e.player >= 0) { b.pace = 0.8; }
         else {
-          // Rubber band: chase when behind the best human, ease off when ahead.
+          // Rubber band: chase when behind the best human, ease off when ahead. The front two chase with less help.
           const gap = this.humans.length ? clamp((lead - e.progress) / 220, -1, 1) : 0;
-          b.pace = e.skill * (1 + this.rubber * (gap > 0 ? 0.22 : 0.16) * gap);
+          b.pace = e.skill * (1 + this.rubber * (gap < 0 ? 0.24 : e.position < 3 ? 0.11 : 0.2) * gap);
         }
       }
       if (!live) inp = IDLE;
@@ -84,9 +98,58 @@ export class Race {
     this._solids();
     this._boats();
     // Nothing is up for grabs before GO, or for boats coasting round after the flag.
-    if (live) this.pickups.step(this.time, this.entries.filter((e) => e.finishTime === null).map((e) => e.boat));
+    if (live) this.pickups.step(this.time, this.entries.filter((e) => e.finishTime === null).map((e) => e.boat), (b) => this._respawnTime(b));
     for (const e of this.entries) this._progress(e, dt);
     this._rank();
+  }
+
+  /** What an AI boat should know about the humans: who is right behind, and how far it leads them all. */
+  _mood(e) {
+    const m = e.mood; let best = -Infinity;
+    m.gap = Infinity;
+    for (const h of this.humans) {
+      if (h.finishTime !== null) continue;
+      best = Math.max(best, h.progress);
+      const gap = e.progress - h.progress;
+      if (gap > 0 && gap < m.gap) { m.gap = gap; m.closing = Math.max(20, h.boat.speed); }
+    }
+    m.chased = m.gap < CHASE;
+    m.ahead = best === -Infinity ? 0 : clamp((e.progress - best) / AHEAD, 0, 1);
+  }
+
+  /** Whatever an AI boat takes in front of a human is back by the time the human gets there. */
+  _respawnTime(boat) {
+    const e = this.entries[this.boats.indexOf(boat)], usual = this.pickups.respawn;
+    if (e.player >= 0) return usual;
+    const early = usual * AI_RESPAWN;
+    return e.mood.chased ? Math.min(early, Math.max(0.3, (0.6 * e.mood.gap) / e.mood.closing)) : early;
+  }
+
+  /** Slipstream: sitting in the whitewater a rival has left, close behind, builds up extra speed. */
+  _draft(dt) {
+    const { entries, track } = this, L = track.length;
+    for (const e of entries) {
+      const c = Math.floor(e.progress / CELL), i = ((c % TRAIL) + TRAIL) % TRAIL;
+      e.wake.lat[i] = e.boat.loc.lat; e.wake.at[i] = e.boat.contact > 0.2 ? c : -1e6;
+    }
+    for (const e of entries) {
+      const b = e.boat; let best = 0, of = null;
+      if (this.clock > 0 && b.speed > WAKE_SPEED && b.contact > 0.02) for (const o of entries) {
+        if (o === e || o.boat.speed < WAKE_SPEED) continue;
+        let d = o.boat.loc.s - b.loc.s; if (d < -L / 2) d += L; else if (d > L / 2) d -= L;     // lapped boats count too
+        if (d < WAKE.from || d > WAKE.to || Math.abs(wrapAngle(o.boat.yaw - b.yaw)) > 1) continue;
+        const c = Math.floor((o.progress - d) / CELL), i = ((c % TRAIL) + TRAIL) % TRAIL;
+        if (o.wake.at[i] !== c) continue;
+        const q = smooth(WAKE.from, WAKE.full, d) * (1 - smooth(WAKE.fade, WAKE.to, d)) * (1 - smooth(WAKE.core, WAKE.edge, Math.abs(o.wake.lat[i] - b.loc.lat)));
+        if (q > best) { best = q; of = o; }
+      }
+      const want = best * (e.player >= 0 ? 1 : AI_DRAFT);
+      b.draft = want > b.draft ? Math.min(want, b.draft + DRAFT_IN * dt * want) : damp(b.draft, want, b.speed > WAKE_SPEED ? DRAFT_OUT : 6, dt);
+      if (b.draft < 0.005) b.draft = 0;
+      e.draftOf = best > 0.15 ? of : null;
+      if (!e.drafting && e.draftOf && b.draft > 0.4) { e.drafting = true; b.events.push({ type: 'draft' }); }
+      else if (e.drafting && b.draft < 0.15) e.drafting = false;
+    }
   }
 
   // Rocket start: hit the throttle within half a second of GO.

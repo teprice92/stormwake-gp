@@ -60,10 +60,10 @@ function crashBuffer(c) {
   });
 }
 
-const GAP = { hit: 0.07, land: 0.06, move: 0.03 };      // scraping a wall reports a hit on every physics step
+const GAP = { hit: 0.07, draft: 1.2, land: 0.06, move: 0.03 };      // scraping a wall reports a hit on every physics step
 
 // Measured against an engine at full throttle, so the cues that matter stay above it.
-const LEVEL = { count: 3.8, go: 1.9, land: 0.72, pickup: 1.3, deploy: 2, stow: 1.8, boostStart: 1.7, checkpoint: 1.8, launch: 1.8, lap: 1.8, finish: 1.4 };
+const LEVEL = { count: 3.8, go: 1.9, land: 0.72, pickup: 1.3, pickupRed: 1.5, jump: 1.25, draft: 1.6, deploy: 2, stow: 1.8, boostStart: 1.7, checkpoint: 1.8, launch: 1.8, lap: 1.8, finish: 1.4 };
 
 export class Sfx {
   constructor(ctx, out) {
@@ -115,7 +115,7 @@ export class Sfx {
   /** `p` is how hard, 0 to 1. */
   play(name, p = 1) {
     const now = this.c.currentTime;
-    if (now - (this.last[name] ?? -1) < (GAP[name] || 0)) return;
+    if (now - (this.last[name] ?? -9) < (GAP[name] || 0)) return;
     this.last[name] = now; this.level = LEVEL[name] ?? 1;
     const vary = 0.92 + 0.16 * Math.random();
     switch (name) {
@@ -141,6 +141,21 @@ export class Sfx {
         this._air('bandpass', 700, 5200, 0.16, 0.22, { q: 2.5, attack: 0.1 });
         this._tone(90, 180, 0.16, 0.25);
         return [784, 1175, 1568].forEach((f, i) => this._bell(f, 0.28 + 0.1 * i, 0.13, { delay: 0.06 + 0.055 * i }));
+
+      // The big one: the same idea an octave down, with a kick and a fuller chord on top.
+      case 'pickupRed':
+        this._air('bandpass', 400, 4200, 0.24, 0.3, { q: 2, attack: 0.14 });
+        this._tone(130, 40, 0.4, 0.5); this._brass(294, 0.4, 0.04, 0.1);
+        return [587, 880, 1175, 1760].forEach((f, i) => this._bell(f, 0.4 + 0.12 * i, 0.13, { delay: 0.08 + 0.05 * i }));
+
+      // Boost jump: a pneumatic kick, then air rushing under the hull.
+      case 'jump':
+        this._tone(95, 330, 0.2, 0.5, { attack: 0.006 }); this._air('lowpass', 5200, 500, 0.22, 0.4, { attack: 0.003 });
+        return this._air('bandpass', 700, 2600, 0.45, 0.16, { q: 1.4, delay: 0.08, attack: 0.14 });
+      // Locked into a slipstream. EngineVoice carries the rush while it lasts.
+      case 'draft':
+        this._air('bandpass', 500, 2400, 0.4, 0.26, { q: 2.2, attack: 0.22 });
+        return this._tone(330, 660, 0.3, 0.07, { type: 'triangle', attack: 0.12 });
 
       // Rocket form unfolding: servo, latch, pilot flames.
       case 'deploy':

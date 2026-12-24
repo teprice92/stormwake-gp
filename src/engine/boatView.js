@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { createBoatModel } from './boatModel.js';
 import { hugMaterial } from './water.js';
 import { waveHeight } from './waves.js';
-import { SPRAY, MIST, FLAME, DROP, SPARK } from './particles.js';
-import { clamp, hashString } from './util.js';
+import { SPRAY, MIST, FLAME, DROP, SPARK, SPARK_RED } from './particles.js';
+import { clamp, damp, hashString } from './util.js';
 
 const TRAIL = 84, SPACING = 2.4;
 const R = Math.random;
@@ -31,6 +31,7 @@ export class BoatView {
     g.setAttribute('position', this.wp); g.setAttribute('aSide', this.ws); g.setAttribute('aBirth', this.wb); g.setAttribute('aAlpha', this.wa);
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
     this.wake = new THREE.Mesh(g, hugMaterial(this.world.uniforms, {
+      extra: { uPull: 0 },
       head: 'attribute vec2 aSide; attribute float aBirth;',
       vertex: `float age = max(0.0, uTime - aBirth); w.xz += aSide * (0.9 + 3.4 * age / (0.6 + age * 0.4)); vA *= exp(-age * 0.55);`,
       body: `
@@ -44,7 +45,10 @@ export class BoatView {
         float milk = smoothstep(0.95, 0.2, e) * fresh * 0.42;
         vec3 white = mix(vec3(0.92), uFogColor, 0.22) * mix(1.0, 0.45, uNight) * mix(0.6, 1.0, sun);
         alpha = foam + milk * (1.0 - foam);
-        col = mix(uCrest * (0.5 + 0.7 * sun), white, foam / max(alpha, 0.001));`,
+        col = mix(uCrest * (0.5 + 0.7 * sun), white, foam / max(alpha, 0.001));
+        // Somebody is riding this wake: light up the lane they should stay in.
+        float lane = uPull * smoothstep(0.5, 0.15, e) * smoothstep(0.0, 0.25, fresh);
+        col = mix(col, vec3(0.35, 1.25, 1.5), lane * 0.75); alpha = max(alpha, lane * (0.3 + 0.35 * lace));`,
     }));
     this.wake.frustumCulled = false; this.wake.renderOrder = 3;
     this.world.scene.add(this.wake);
@@ -90,8 +94,10 @@ export class BoatView {
     this.world.scene.add(this.shadow);
   }
 
-  update(dt, time) {
+  /** `pull`: how hard a human is being pulled along in this boat's wake, 0..1. */
+  update(dt, time, pull = 0) {
     const b = this.boat, g = this.model.group;
+    this.wake.material.uniforms.uPull.value = damp(this.wake.material.uniforms.uPull.value, pull, 5, dt);
     this.model.update(dt, b.boost > 0, b.boosting, time, b.speed);
     // Up on the foils in rocket form. Looks only: the physics hull stays where it was.
     g.position.set(b.x, b.y + 0.32 + this.model.lift, b.z);
@@ -169,17 +175,32 @@ export class BoatView {
         P.emit(t, b.x + fx * 0.6 + rx * side * 2.2, b.y + 0.1, b.z + fz * 0.6 + rz * side * 2.2, b.vx * 0.72 + rx * side * (5 + R() * 4), 3.5 + R() * 3, b.vz * 0.72 + rz * side * (5 + R() * 4), 0.5 + R() * 0.35, 0.12 + R() * 0.14, DROP);
       }
     }
+    // Slipstream: air and spray torn back past both sides of the hull.
+    if (b.draft > 0.1) for (this.airCarry = (this.airCarry || 0) + dt * 70 * b.draft; this.airCarry > 1; this.airCarry--) {
+      const side = R() < 0.5 ? -1 : 1, out = side * (1.7 + R() * 1.6), front = 3 + R() * 5;
+      P.emit(t, b.x + fx * front + rx * out, b.y + 0.5 + R() * 1.6, b.z + fz * front + rz * out, b.vx * 0.45, 0.8 + R(), b.vz * 0.45, 0.35 + R() * 0.25, 0.14 + R() * 0.16, DROP);
+    }
     if (b.boosting) for (const [jx, jy, jz] of this.model.jets) if (R() < dt * 55) {
       P.emit(t, b.x + fx * jz - rx * jx, b.y + jy + 0.35 + this.model.lift, b.z + fz * jz - rz * jx, b.vx * 0.72 + (R() - 0.5) * 2, (R() - 0.2) * 2, b.vz * 0.72 + (R() - 0.5) * 2, 0.2 + R() * 0.2, 0.5 + R() * 0.35, FLAME);
     }
   }
 
   /** A pickup bursts over the boat that took it. */
-  collect(t) {
+  collect(t, tier) {
+    const b = this.boat, P = this.world.particles, red = tier === 'red', n = red ? 80 : 40;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, s = 4 + R() * 7, up = 1 + R() * 7;
+      P.emit(t, b.x + Math.cos(a) * 1.2, b.y + 1.2, b.z + Math.sin(a) * 1.2, b.vx * 0.95 + Math.cos(a) * s, up, b.vz * 0.95 + Math.sin(a) * s, 0.35 + R() * 0.4, 0.3 + R() * 0.45, red ? SPARK_RED : SPARK);
+    }
+  }
+
+  /** Boost jump: the rockets kick down and the hull leaves a hole in the water. */
+  jump(t, power) {
+    this.splash(t, 0.45 * power, true);
     const b = this.boat, P = this.world.particles;
-    for (let i = 0; i < 46; i++) {
-      const a = (i / 46) * Math.PI * 2, s = 4 + R() * 7, up = 1 + R() * 7;
-      P.emit(t, b.x + Math.cos(a) * 1.2, b.y + 1.2, b.z + Math.sin(a) * 1.2, b.vx * 0.95 + Math.cos(a) * s, up, b.vz * 0.95 + Math.sin(a) * s, 0.35 + R() * 0.4, 0.3 + R() * 0.45, SPARK);
+    for (let i = 0; i < 26; i++) {
+      const a = R() * Math.PI * 2, s = 1 + R() * 4;
+      P.emit(t, b.x + Math.cos(a), b.y + 0.2, b.z + Math.sin(a), b.vx * 0.85 + Math.cos(a) * s, -5 - R() * 5, b.vz * 0.85 + Math.sin(a) * s, 0.2 + R() * 0.25, 0.7 + R() * 0.6, FLAME);
     }
   }
 

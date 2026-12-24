@@ -1,6 +1,9 @@
 import { clamp, wrapAngle } from './util.js';
 
 const P = {};
+/** What a boat knows about the humans around it (race.js). This one has nobody to be fair to. */
+const FREE = { chased: false, ahead: 0 };
+const MANNERS = 6;             // seconds an AI boat goes without another pickup while a human is on its tail
 
 /** Steers a boat round the course: racing line, braking, avoidance, ramps, pickups, boost. */
 export class Driver {
@@ -12,16 +15,18 @@ export class Driver {
     this.lat = null;
     this.wantBoost = false;
     this.stuck = 0;
-    this.input = { throttle: 1, brake: 0, steer: 0, boost: false, reset: false };
+    this.fed = 0; this.meter = 0;              // seconds since it last took a pickup, and the meter then
+    this.input = { throttle: 1, brake: 0, steer: 0, boost: false, jump: false, reset: false };
   }
 
-  update(dt, boat, track, boats, pickups) {
+  /** `mood.chased`: a human is close behind. `mood.ahead`: 0 to 1, how far it leads the best human. */
+  update(dt, boat, track, boats, pickups, mood = FREE) {
     const inp = this.input, loc = boat.loc, v = Math.max(5, boat.speed);
     this.timer -= dt;
     if (this.timer < 0) {
       this.timer = 2 + this.random() * 4;
       this.lane = clamp(this.lane + (this.random() * 2 - 1) * 0.5, -0.62, 0.62);
-      this.wantBoost = this.random() < 0.55;
+      this.wantBoost = this.random() < 0.55 - 0.3 * mood.ahead;
     }
     if (this.lat === null) this.lat = loc.lat;
 
@@ -33,14 +38,19 @@ export class Driver {
 
     // Drift over to the next boost pickup if it is roughly in reach and there is room in the meter.
     // Ramps, solids and traffic below can all overrule it.
-    if (boat.boost < 0.95) {
-      let near = 95;
-      for (const p of pickups.list) {
-        if (!p.active || p.air) continue;             // the high ones come with the ramp
-        const d = ahead(p.s);
-        if (d > 3 && d < near && Math.abs(p.lat - loc.lat) < 3 + d * 0.13) { near = d; lat = p.lat; }
-      }
+    // With a human on its tail it takes one now and then and steers round the others. In the lead it leaves the red ones.
+    this.fed = boat.boost > this.meter + 0.02 ? 0 : this.fed + dt; this.meter = boat.boost;
+    const polite = mood.chased && (this.fed < MANNERS || boat.boost > 0.2);
+    const hops = !mood.chased && !mood.ahead && this.wantBoost && boat.boost > 0.3;
+    let target = null, near = 95;
+    if (boat.boost < 0.95 && !polite) for (const p of pickups.list) {
+      if (!p.active || p.air || (p.hover && !hops)) continue;          // those over ramps come with the ramp
+      if (p.tier === 'red' && (mood.chased || mood.ahead > 0)) continue;
+      const d = ahead(p.s);
+      if (d > 3 && d < near && Math.abs(p.lat - loc.lat) < 3 + d * 0.13) { near = d; target = p; }
     }
+    if (target) lat = target.lat;
+    inp.jump = !!target?.hover && near < v * 0.62 && Math.abs(target.lat - loc.lat) < 3;
 
     // Aim for a ramp if it is ahead and roughly in reach.
     let ramping = false;
@@ -50,6 +60,19 @@ export class Driver {
         // Commit if already lined up; otherwise it is up to the current mood.
         if (this.wantBoost || Math.abs(r.lat - loc.lat) < r.w * 0.6) { lat = r.lat; ramping = true; break; }
         lat = r.lat + Math.sign(loc.lat - r.lat || 1) * (r.w / 2 + 4);
+      }
+    }
+    if (polite && !ramping) {
+      let close = 60, spare = null;
+      for (const p of pickups.list) {
+        if (!p.active || p.air || p.hover) continue;
+        const d = ahead(p.s);
+        if (d > -3 && d < close && Math.abs(p.lat - lat) < p.r + 2) { close = d; spare = p; }
+      }
+      if (spare) {
+        const side = Math.sign(loc.lat - spare.lat || 1), clear = spare.r + 2.2;
+        lat = spare.lat + side * clear;
+        if (Math.abs(lat) > track.half - 3) lat = spare.lat - side * clear;
       }
     }
     // Dodge solid props, nearest first.
@@ -96,7 +119,7 @@ export class Driver {
     inp.brake = excess > 4 ? clamp(excess / 12, 0.2, 1) : 0;
 
     const straight = limit > boat.vmax * 1.25 && Math.abs(err) < 0.2;
-    inp.boost = straight && (boat.boosting || (this.wantBoost && boat.boost > 0.28));
+    inp.boost = straight && (boat.boosting || (this.wantBoost && boat.boost > 0.28 + 0.4 * mood.ahead));
 
     // Wedged against something: ask for a respawn.
     this.stuck = Math.abs(boat.speed) < 3 || Math.abs(err) > 2 ? this.stuck + dt : 0;

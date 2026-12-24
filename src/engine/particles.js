@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FOG_GLSL, OUTPUT_GLSL } from './glsl.js';
 import { WAVE_GLSL } from './waves.js';
 
-export const SPRAY = 0, MIST = 1, FLAME = 2, DROP = 3, SPARK = 4;
+export const SPRAY = 0, MIST = 1, FLAME = 2, DROP = 3, SPARK = 4, SPARK_RED = 5;
 
 /** One GPU point cloud for all spray. The CPU only writes spawn state into a ring. */
 export class Particles {
@@ -51,7 +51,7 @@ export class Particles {
           vec2 c = gl_PointCoord - 0.5; float r = length(c) * 2.0;
           if (r > 1.0) discard;
           vec3 col; float a;
-          if (vKind > 3.5) { col = mix(vec3(2.2, 2.6, 1.0), vec3(0.55, 1.8, 0.06), smoothstep(0.0, 0.4, vLife + r * 0.4)); a = (1.0 - r) * (1.0 - vLife); }
+          if (vKind > 3.5) { col = mix(vec3(2.2, 2.4, 2.6), vKind > 4.5 ? vec3(2.3, 0.2, 0.08) : vec3(0.08, 0.6, 2.3), smoothstep(0.0, 0.4, vLife + r * 0.4)); a = (1.0 - r) * (1.0 - vLife); }
           else if (vKind > 2.5) {
             col = (mix(vec3(1.0), uFogColor, 0.25) + uSunColor * vBack * 2.2) * mix(1.0, 0.6, uNight);
             a = smoothstep(1.0, 0.3, r) * (1.0 - vLife * vLife) * 0.95;

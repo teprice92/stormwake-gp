@@ -149,7 +149,7 @@ export class Track {
         this.ramps.push({ ...base, w: 10 * scale, l: 15 * scale, h: 3.3 * scale,
           fx: w.tx, fz: w.tz });
       } else if (p.type === 'boost') {
-        this.boosts.push(base);                // authored pickups; pickups.js adds the automatic ones per race
+        this.boosts.push({ ...base, tier: p.tier === 'red' ? 'red' : 'blue' });                // authored pickups; pickups.js adds the automatic ones per race
       } else if (p.type === 'arch') {
         const o = { ...base, span: Math.max(14, (this.width + 4) * scale), height: 9 + 3 * scale,
           start: Math.min(s, this.length - s) < 15 };

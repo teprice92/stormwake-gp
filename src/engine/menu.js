@@ -123,10 +123,10 @@ export class Menu {
     const bs = opts.map(([a, b], i) => { const x = btn('choice', '', () => g.choosePlayers(i + 1)); x.append(el('b', '', a), el('span', '', b)); return x; });
     list.append(...bs);
     const keys = el('div', 'keys');
-    const kb = [['P1', 'W A S D', 'SHIFT to boost'], ['P2', 'ARROW KEYS', 'ENTER to boost']], pad = ['PAD', 'RT / LT + STICK', 'X or RB to boost'];
-    const help = g.touch.offered ? [['TOUCH', 'LEFT THUMB steers', 'RIGHT THUMB gas, brake, boost'], null, pad, null]
+    const kb = [['P1', 'W A S D', 'SHIFT boost   E jump'], ['P2', 'ARROW KEYS', 'ENTER boost   . jump']], pad = ['PAD', 'RT / LT + STICK', 'X or RB boost   LB jump'];
+    const help = g.touch.offered ? [['TOUCH', 'LEFT THUMB steers', 'RIGHT THUMB gas, brake, boost, jump'], null, pad, null]
       : [...kb, pad, ['KEYS', g.fullscreen.supported ? 'P pause   M mute   F fullscreen' : 'P pause   M mute', '']];
-    [...help, ['BOOST', 'GRAB THE GREEN BOLTS', '']].forEach((row, i) => {
+    [...help, ['BOOST', 'BLUE CANISTERS ON THE LINE', 'BIG RED ONES OFF IT']].forEach((row, i) => {
       if (!row) return;
       const [p, m, b] = row;
       const k = el('div'); k.style.setProperty('--p', ['#ff7a2b', '#2fd4ff', '#c9d6ea', '#c9d6ea', '#d4ff4a'][i]); k.append(el('b', '', p), el('span', '', m), el('span', '', b)); keys.append(k);

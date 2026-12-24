@@ -18,19 +18,20 @@ const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left +
  *
  * Left thumb: a steering slider. Pressed on the pad it reads where the thumb is; pressed elsewhere in the
  * lower left, the pad comes to the thumb. Sliding past the end drags the pad along, so reversing is instant.
- * Right thumb: BRAKE, GAS and BOOST. The thumb can roll from one to another without lifting.
+ * Right thumb: BRAKE, GAS, BOOST and JUMP. The thumb can roll from one to another without lifting.
  */
 export class Touch {
   constructor(root, rotate, game) {
     this.root = root; this.rotate = rotate; this.game = game;
     const saved = readStore(STORE); this.mode = TOUCH_MODES.includes(saved) ? saved : 'auto';
     this.fingers = new Map();                       // pointerId -> what that finger is doing
-    this.state = { throttle: 0, brake: 0, steer: 0, boost: false, reset: false, back: false };
+    this.state = { throttle: 0, brake: 0, steer: 0, boost: false, jump: false, reset: false, back: false };
     this.lastTouch = false; this.padInUse = false; this.view = 'none';
     root.innerHTML = `
       <div class="t-zone t-left"><div class="t-pad"><i></i><i></i><div class="t-knob"></div></div></div>
       <div class="t-zone t-right"><div class="t-pedals">
         <div class="t-btn t-boost" data-pedal="boost"><b>BOOST</b></div>
+        <div class="t-btn t-jump" data-pedal="jump"><b>JUMP</b></div>
         <div class="t-btn t-brake" data-pedal="brake"><b>BRAKE</b></div>
         <div class="t-btn t-gas" data-pedal="gas"><b>GAS</b></div></div></div>
       <div class="t-top">
@@ -38,7 +39,7 @@ export class Touch {
         <button type="button" tabindex="-1" class="t-btn" data-act="pause" aria-label="Pause"><b class="t-bars"></b></button>
         <button type="button" tabindex="-1" class="t-btn" data-hold="reset" aria-label="Respawn"><b>RESET</b></button></div>`;
     const $ = (s) => root.querySelector(s);
-    this.pad = $('.t-pad'); this.knob = $('.t-knob'); this.boostEl = $('.t-boost');
+    this.pad = $('.t-pad'); this.knob = $('.t-knob'); this.boostEl = $('.t-boost'); this.jumpEl = $('.t-jump');
     this.pedals = [...root.querySelectorAll('[data-pedal]')]; this.holds = [...root.querySelectorAll('[data-hold]')];
 
     root.addEventListener('pointerdown', (e) => this._down(e));
@@ -105,7 +106,7 @@ export class Touch {
     if (g.state === 'race') g.huds[0].touch(view === 'full');       // left alone in the pause menu, so nothing jumps
     if (view !== 'full') return;
     const m = Math.ceil(g.race.humans[0].boat.boost * 100);
-    if (m !== this.meter) { this.meter = m; this.boostEl.style.setProperty('--m', `${m}%`); this.boostEl.classList.toggle('armed', m > 0); }
+    if (m !== this.meter) { this.meter = m; this.boostEl.style.setProperty('--m', `${m}%`); for (const el of [this.boostEl, this.jumpEl]) el.classList.toggle('armed', m > 0); }
   }
 
   /** Fit the controls into player 1's part of the screen: `rect` in 0..1, the screen `W` by `H`. */
@@ -145,8 +146,10 @@ export class Touch {
       this.knob.style.transform = `translate(${f.d * R}px, 0)`;
     } else if (f.kind === 'pedal') {
       // Off every pedal, keep the last one: thumbs drift.
-      let best = REACH;
+      let best = REACH; const was = f.name;
       for (const s of f.spots) { const q = Math.hypot(e.clientX - s.x, e.clientY - s.y) / (s.w / 2); if (q < best) { best = q; f.name = s.name; } }
+      // Rolled from BOOST onto JUMP: the rockets stay lit through the hop, which is what steers it.
+      if (f.name !== was) f.lit = f.name === 'jump' && was === 'boost';
     }
     this._sync();
   }
@@ -165,8 +168,8 @@ export class Touch {
     const s = this.state, all = [...this.fingers.values()], has = (n) => all.some((f) => f.name === n);
     const steer = all.find((f) => f.kind === 'steer');
     s.steer = steer ? steerCurve(steer.d) : 0;
-    s.boost = has('boost'); s.brake = has('brake') ? 1 : 0;
-    s.throttle = has('gas') || s.boost ? 1 : 0;      // one thumb does both, so an empty meter must not cut the gas
+    s.jump = has('jump'); s.boost = has('boost') || all.some((f) => f.lit); s.brake = has('brake') ? 1 : 0;
+    s.throttle = has('gas') || s.boost || s.jump ? 1 : 0;      // one thumb does both, so an empty meter must not cut the gas
     s.reset = has('reset'); s.back = has('back');
     for (const el of this.pedals) el.classList.toggle('down', has(el.dataset.pedal));
     for (const el of this.holds) el.classList.toggle('down', has(el.dataset.hold));

@@ -102,7 +102,35 @@ test('authored pickups follow the intended racing lines', () => {
   ]) {
     const track = TRACKS.find(item => item.id === id)
     valid(validateTrack, track)
-    assert.deepEqual(track.props.filter(p => p.type === 'boost'), [{ type: 'boost', t, offset, scale: 1 }])
+    assert.deepEqual(track.props.filter(p => p.type === 'boost' && p.t === t).map(p => p.offset), [offset])
+  }
+})
+
+test('only boost props accept an optional blue or red tier', () => {
+  const prop = { type: 'boost', t: .5, offset: 0, scale: 1 }
+  const track = { ...TRACKS[0], props: [prop] }
+  valid(validateTrack, track)
+  for (const tier of ['blue', 'red']) {
+    prop.tier = tier
+    valid(validateTrack, track)
+  }
+  for (const [type, tier] of [['boost', 'green'], ['rock', 'red']]) {
+    Object.assign(prop, { type, tier })
+    assert.match(validateTrack(track).errors[0], /^track\.props\[0\]\.tier:/)
+  }
+})
+
+test('authored reds reward reachable edge lines', () => {
+  const reds = TRACKS.flatMap(track => track.props.filter(p => p.tier === 'red'))
+  assert.ok(reds.length >= 4)
+  for (const p of reds) assert.ok(Math.abs(p.offset) >= .7 && Math.abs(p.offset) <= .8)
+})
+
+test('Arcade and Hurricane cover a cluster interval at 50 m/s on base pickups', () => {
+  for (const id of ['arcade', 'hurricane']) {
+    const b = RULESETS.find(r => r.id === id).boost
+    assert.ok(100 * b.pickupAmount / b.drainPerSec >= b.pickupSpacing / 50)
+    assert.ok(b.pickupRespawnSec <= b.pickupSpacing / 50)
   }
 })
 

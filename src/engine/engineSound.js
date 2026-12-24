@@ -34,7 +34,8 @@ export class EngineVoice {
     this.low = loop(loops.low, this.lowG); this.high = loop(loops.high, this.highG);
     this.waterG = gain(this.bus); this.water = filter('bandpass', 0.5, this.waterG);
     this.jetG = gain(this.bus); this.jet = filter('lowpass', 1.2, this.jetG);
-    this.hiss = loop(noise, this.water, this.jet);
+    this.windG = gain(this.bus); this.wind = filter('bandpass', 3, this.windG);
+    this.hiss = loop(noise, this.water, this.jet, this.wind);
     this.whineG = gain(this.bus); this.whine = c.createOscillator(); this.whine.type = 'triangle'; this.whine.connect(this.whineG); this.whine.start();
   }
 
@@ -53,6 +54,8 @@ export class EngineVoice {
     set(this.tone.frequency, 500 + 2600 * scream + 1100 * b.throttle + (air ? 900 : 0));
     set(this.water.frequency, 480 + 1000 * k); set(this.waterG.gain, (air ? 0.008 : 0.13 * k * (0.5 + 0.5 * wet)) * share, 0.05);
     set(this.jet.frequency, boost ? 1500 + 900 * k : 300, 0.12); set(this.jetG.gain, (boost ? 0.24 : armed ? 0.02 : 0) * share, boost ? 0.04 : 0.14);
+    // Slipstream: a hollow rush that climbs in pitch as the pull builds.
+    const draft = b.draft || 0; set(this.wind.frequency, 700 + 1500 * draft, 0.1); set(this.windG.gain, 0.42 * draft * share, 0.08);
     set(this.whine.frequency, armed ? (boost ? 1650 : 760) + 240 * k : 320, 0.22); set(this.whineG.gain, (boost ? 0.014 : armed ? 0.005 : 0) * share, 0.12);
     return change;
   }

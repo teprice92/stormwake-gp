@@ -1,16 +1,20 @@
-# Content handoff for v0.3
+# Content handoff for v0.6
 
-Taylor wants drivers to choose a line to collect boost. Only pickups refill the starting charge. The schema rejects airPerSec and nearMiss. Starting points, drain and speed stay unchanged.
+Every boat starts empty. Legacy startAmount values remain inert. Only pickups refill the meter. Drain, speed and field sizes stay unchanged.
 
-| Ruleset | Points | Spacing (m) | Respawn (s) | Reason |
-| --- | ---: | ---: | ---: | --- |
-| Arcade | 30 | 180 | 5 | Give regular bursts while leaving room to miss a cluster. |
-| Hurricane | 40 | 145 | 4 | Offset the empty start and high drain. |
-| Chill Cruise | 25 | 200 | 5 | A full start and slow drain already allow long bursts. |
-| Boost Brawl | 50 | 95 | 2 | Keep pickups available in a crowded race. |
-| Endurance | 20 | 280 | 9 | Encourage saving short bursts across eight laps. |
+At a reference 50 m/s, a base pickup lasts 100 × pickupAmount / drainPerSec seconds. Compare that with spacing / 50 for the time to the next cluster. These estimates assume one hit per cluster and exclude turns, misses, the grid gap and red bonuses.
 
-Mango Bay teaches pickup placement on the first ramp approach. Squall Line favors one of the paired ramps. Copper Cut invites a detour toward the edge before a rock. Generated tracks use automatic clusters alone.
+| Ruleset | Base points | Gap (m) | Respawn (s) | Boost / travel (s) | Reason |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Arcade | 50 | 75 | 1.2 | 1.92 / 1.50 | Bank 0.42 s per clean hit to cover occasional misses. |
+| Hurricane | 55 | 60 | 0.8 | 1.31 / 1.20 | Cover the 42-point drain and refresh quickly behind six rivals. |
+| Chill Cruise | 35 | 115 | 2 | 2.92 / 2.30 | Slow drain allows longer sightseeing stretches with fewer targets. |
+| Boost Brawl | 60 | 55 | 0.6 | 4.00 / 1.10 | Rapid refills let drivers recover after collisions in the tightest pack. |
+| Endurance | 45 | 90 | 1.5 | 1.18 / 1.80 | Cover two thirds of cruising time. At 70 m/s coverage rises to 92%, rewarding sustained speed. |
+
+All respawns fit within one reference interval. Closely spaced rivals still need engine pickup fairness. Verify actual boost uptime in traffic during playtesting.
+
+Engine handoff: propagate optional boost prop tier ("blue" or "red") through Track.boosts to pickup placement and payout. Legacy props omit it. Mango Bay, Blue Rift and Ion Quay add edge reds. Copper Cut promotes its existing detour before the rock. All four centers sit 4.4–5.72 m inside the boundary. Mango Bay and Squall Line retain their ramp approach pickups.
 
 The catalog now contains six courses, ten boats and five rulesets. All original IDs remain in place. See docs/CONTENT.md for design briefs and seeded replay guidance.
 

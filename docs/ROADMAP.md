@@ -31,3 +31,11 @@ Playtest verdict (v0.2, real GPU): likes it a lot for a first iteration. Physics
 Shipped Dec 23, 2026 at Taylor's word: v0.4 — smooth hulls/canopies/engines/liveries for all 10 boats, rocket form whenever meter > 0 (start at 0), track-select fits screen (hover no longer changes selection), high-jump fixes (checkpoint light-shaft washout, water popping, blocky shadows, mid-race shader stutter); tests 13/13. Real-GPU checks left: high jump, 4P HIGH frame rate in rocket form, paint/glow readability, physical gamepads. Note: ruleset startAmount is now inert (content docs may want updating).
 
 Shipped Dec 23, 2026 at Taylor's word: v0.5 — Suno soundtrack (menu + 6 tracks + final-lap variants + results sting, trimmed to matched ~58-70s loops, 80kbps, base64 in repo; originals backed up outside repo), ElevenLabs announcer (Unstoppable John voice; title call on first start press, countdown, final lap, finish 1-10, boost/big-air/wrong-way), redone SFX + volume sliders, phone touch controls (analog steer slider, GAS/BRAKE/BOOST pedals, AUTO/ON/OFF, portrait rotate screen). Tests 13/13. Real-device checks left: touch feel/frame rate, iPhone first-tap audio, notch clearance, 4P HIGH frame rate.
+
+## v0.6+ (Taylor playtest Dec 23, 2026 — see docs/HURRICANE-DESIGN-BRIEF.md)
+- Boosts regenerate faster; AI hog pickups and run away — player starved of boost.
+- Maps more dramatic: big drops, hidden paths, collectables, NPC chaos boats.
+- Transformations too plane-like for some boats; per-boat transformation sequences + machine sounds.
+- Incremental: v0.6 boost economy/fairness/drafting/boost-jump, v0.7 dramatic maps, v0.8 chaos + per-boat transformations.
+
+- v0.6 shipped Dec 23, 2026: blue/red tiered pickups, fast respawn, AI fairness, drafting, boost jump; rulesets retuned plentiful.

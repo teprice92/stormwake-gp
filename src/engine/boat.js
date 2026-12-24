@@ -3,6 +3,10 @@ import { clamp, num, damp, wrapAngle } from './util.js';
 
 export const GRAVITY = 15;
 const HALF_LEN = 2.7, HALF_BEAM = 1.2;
+// Boost jump: a hop bought with meter. The full price gives 3 to 4 m of height and about 1.3 s in the air.
+const JUMP_COST = 0.18, JUMP_SPEED = 11.5, JUMP_ON_RAMP = 0.35;    // share of the meter, m/s upwards, share of that added on a ramp
+const AIR_PUSH = 15, AIR_PUSH_MAX = 9;                            // sideways nudge while boosting in the air, m/s2 and m/s
+const DRAFT_SPEED = 0.15, DRAFT_ACCEL = 0.6;                      // what a full slipstream adds, as a share of top speed and thrust
 const K_BUOY = 62, K_DAMP = 9.5; // heave spring / damping (per unit mass)
 
 /** Ruleset boost block to engine units. The meter runs 0..1. Rulesets write startAmount and drainPerSec out of 100
@@ -12,8 +16,8 @@ const K_BUOY = 62, K_DAMP = 9.5; // heave spring / damping (per unit mass)
 export function normalizeBoost(b) {
   b = b || {};
   const part = (v, d) => { v = num(v, d); return v > 1 ? v / 100 : v; };
-  return { drain: Math.max(0.02, part(b.drainPerSec, 26)), mult: clamp(num(b.speedMult, 1.45), 1, 2.5),
-    pickup: clamp(part(b.pickupAmount, 0.3), 0, 1), spacing: clamp(num(b.pickupSpacing, 130), 25, 2000), respawn: clamp(num(b.pickupRespawnSec, 6), 0.5, 600) };
+  return { drain: Math.max(0.02, part(b.drainPerSec, 26)), red: clamp(num(b.redMultiplier, 2), 1, 5), mult: clamp(num(b.speedMult, 1.45), 1, 2.5),
+    pickup: clamp(part(b.pickupAmount, 0.45), 0, 1), spacing: clamp(num(b.pickupSpacing, 75), 25, 2000), respawn: clamp(num(b.pickupRespawnSec, 1.5), 0.5, 600) };
 }
 
 const S = [{}, {}, {}, {}];
@@ -40,6 +44,9 @@ export class Boat {
     this.steer = 0;
     this.boost = 0;            // everyone starts empty; above 0 the boat wears its rocket form
     this.boosting = false;
+    this.draft = 0;            // slipstream, 0..1, set by the race
+    this.hop = false;          // in the air because of a boost jump
+    this.jumpHeld = false; this.sinceJump = 9;
     this.contact = 1;
     this.airTime = 0;
     this.offCourse = false;
@@ -53,7 +60,7 @@ export class Boat {
     this.y = waveSample(p.x, p.z, t, S[0]).h;
     this.vx = this.vy = this.vz = this.pitch = this.roll = this.yawRate = this.pitchRate = this.rollRate = 0;
     this.steer = this.airTime = this.speed = 0;
-    this.boosting = false;
+    this.boosting = this.hop = false; this.draft = 0;
     track.locate(this.x, this.z, -1, this.loc);
     // `locate` is global here; on tight courses pin it to the requested section.
     const i = track.index(s), d = Math.abs(((this.loc.i - i + track.n * 1.5) % track.n) - track.n / 2);
@@ -61,10 +68,10 @@ export class Boat {
   }
 
   /** The only way to refill the meter: touching a boost pickup. */
-  collect(amount) {
+  collect(amount, tier = 'blue') {
     const before = this.boost;
     this.boost = Math.min(1, this.boost + amount);
-    this.events.push({ type: 'pickup', amount: this.boost - before, fresh: before === 0 });
+    this.events.push({ type: 'pickup', amount: this.boost - before, tier, fresh: before === 0 });
   }
 
   step(dt, t, input, track) {
@@ -83,11 +90,22 @@ export class Boat {
       this.boost = Math.max(0, this.boost - this.boostRules.drain * dt);
     } else this.boosting = false;
 
+    // --- boost jump: from the water, a ramp, or a moment after leaving either ---
+    this.sinceJump += dt;
+    if (input.jump && !this.jumpHeld && this.boost > 0 && this.sinceJump > 0.35 && (inWater > 0.1 || (this.airTime < 0.12 && !this.hop))) {
+      const paid = Math.min(this.boost, JUMP_COST), power = 0.55 + 0.45 * (paid / JUMP_COST);   // the last drops still buy a small one
+      this.boost -= paid;
+      this.vy = this.onRamp ? this.vy + JUMP_SPEED * JUMP_ON_RAMP * power : Math.max(0, this.vy) * 0.3 + JUMP_SPEED * power;
+      this.hop = true; this.sinceJump = 0;
+      this.events.push({ type: 'jump', power });
+    }
+    this.jumpHeld = !!input.jump;
+
     // --- thrust and drag ---
-    const vm = this.vmax * this.pace * (this.boosting ? this.boostMult : 1);
+    const vm = this.vmax * this.pace * (this.boosting ? this.boostMult : 1) * (1 + DRAFT_SPEED * this.draft);
     const grip = 0.12 + 0.88 * inWater;
     const thr = this.boosting ? 1 : input.throttle;
-    const acc = this.accel * (this.boosting ? 2.1 : 1);
+    const acc = this.accel * (this.boosting ? 2.1 : 1) * (1 + DRAFT_ACCEL * this.draft);
     if (u < vm) u += acc * thr * (1 - Math.max(0, u / vm) ** 2) * grip * dt;
     else u = damp(u, vm, 0.9 * grip, dt);                   // bleed off excess boost speed
     if (thr < 0.05) u = damp(u, 0, 0.35 * grip, dt);        // coast
@@ -100,9 +118,11 @@ export class Boat {
     const fast = 1 - 0.3 * clamp((au - 25) / 45, 0, 1);
     const brakeTurn = 1 + 0.35 * input.brake * (u > 8 ? 1 : 0);
     const want = -this.steer * this.turn * low * fast * brakeTurn * (u < -0.5 ? -1 : 1);
-    this.yawRate = damp(this.yawRate, want, inWater > 0.1 ? 6.5 : 1.6, dt);
+    this.yawRate = damp(this.yawRate, want, inWater > 0.1 ? 6.5 : this.boosting ? 3 : 1.6, dt);
     u *= 1 - Math.min(0.02, Math.abs(this.yawRate) * 0.10 * inWater * dt);   // turning scrubs speed
     v *= Math.exp(-this.grip * (0.03 + 0.97 * inWater) * dt);
+    // Rockets steer in the air, where the hull can't.
+    if (this.boosting && inWater < 0.1 && v * this.steer < AIR_PUSH_MAX * Math.abs(this.steer)) v += this.steer * AIR_PUSH * dt;
     this.yaw = wrapAngle(this.yaw + this.yawRate * dt);
 
     this.vx = fx * u + rx * v; this.vz = fz * u + rz * v;
@@ -203,6 +223,7 @@ export class Boat {
         this.events.push({ type: 'land', air: this.airTime, power: clamp(this.airTime / 1.4, 0.15, 1) });
       }
       this.airTime = 0;
+      if (this.sinceJump > 0.3) this.hop = false;
     }
 
     this.speed = this.vx * cfx + this.vz * cfz;

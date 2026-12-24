@@ -9,7 +9,10 @@ Hydro Thunder Hurricane formula. No install, no build step.
 
 ## Features
 - **Local split-screen 1–4P** (2P on one keyboard, 3–4P with gamepads; pads supported for all)
-- **Hurricane-style boost** — grab glowing boost pickups scattered around the track; while you have boost your boat runs in rocket form, foils and wings out, and folds back when the meter is empty (boats start at 0 boost)
+- **Hurricane-style boost** — blue canisters sit on the racing line, big red ones off it, over ramps and overhead. While you have boost your boat runs in rocket form, foils and wings out, and folds back when the meter is empty (boats start at 0 boost)
+- **Boost jump** — spend a chunk of the meter to hop: reach the red canisters overhead, or leap a rival. Keep boosting in the air to steer
+- **Slipstream** — sit in a rival's whitewater to build up speed, then swing out and pass
+- AI rivals leave pickups for a human close behind them
 - Animated wave water with real buoyancy physics, spray/wake particles, AI fleet, rubber-banding
 - **AI-generatable content**: tracks, boats and rulesets are plain validated JSON/JS —
   see [docs/CONTENT.md](docs/CONTENT.md) for the schema + copy-paste AI prompt pack
@@ -24,6 +27,7 @@ Hydro Thunder Hurricane formula. No install, no build step.
 | Throttle / brake | W / S | ↑ / ↓ | RT / LT |
 | Steer | A D | ← → | Left stick |
 | Boost | Shift / Space | Enter | X / RB |
+| Boost jump (needs boost) | E | . (period) or Numpad 0 | LB |
 | Respawn | R | Backspace | View |
 
 **Touch (P1)** — hold the phone sideways. They appear on phones and tablets and hide while a gamepad drives P1.
@@ -31,7 +35,7 @@ Hydro Thunder Hurricane formula. No install, no build step.
 | Thumb | Control |
 |---|---|
 | Left | Slide to steer, further is sharper. Starts wherever you press in the lower left |
-| Right | GAS, BRAKE (hold to reverse), BOOST. BOOST also holds the gas; roll between them without lifting |
+| Right | GAS, BRAKE (hold to reverse), BOOST, JUMP. BOOST and JUMP also hold the gas; roll between them without lifting. From BOOST onto JUMP keeps the rockets lit |
 | Top buttons | LOOK (hold to look back), pause, RESET (respawn) |
 
 Pause menu → TOUCH CONTROLS: AUTO / ON / OFF, remembered on the device.

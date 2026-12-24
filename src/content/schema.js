@@ -61,7 +61,10 @@ export function validateTrack(track) {
   if (Array.isArray(track?.props)) {
     for (const [i, prop] of track.props.entries()) {
       check(prop, { type: choice('buoy', 'ramp', 'arch', 'rock', 'boost'),
-        t: unit, offset: number(-1, 1), scale: positive }, 'track.props[' + i + ']', errors)
+        t: unit, offset: number(-1, 1), scale: positive,
+        ...(prop?.type === 'boost' && Object.hasOwn(prop, 'tier')
+          ? { tier: choice('blue', 'red') } : {})
+      }, 'track.props[' + i + ']', errors)
     }
   }
   return result(errors)

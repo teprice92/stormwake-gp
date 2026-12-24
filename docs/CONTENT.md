@@ -27,7 +27,12 @@ Each [x,z] pair is in meters on the water plane. The engine closes the loop and 
 
 Since v0.4 all boats start at 0 boost. The ruleset field `boost.startAmount` is inert. Only pickups fill the meter. Air time, near misses and clean driving grant nothing. Remove `airPerSec` and `nearMiss` from older rules before importing.
 
-The engine places clusters every `pickupSpacing` meters along the spline. Generated tracks rely on these clusters. For a specific racing line, add a prop such as `{"type":"boost","t":0.055,"offset":0.24,"scale":1}` before a ramp. Each pickup restores `pickupAmount` of the full meter (0.30 gives 30 points) and returns after `pickupRespawnSec` seconds. Spacing and respawn time must be positive.
+Automatic clusters use positive `pickupSpacing` in meters and return after positive `pickupRespawnSec` in seconds. Generated tracks rely on these clusters. Set `pickupAmount` as the base fraction of a full meter (0.50 gives 50 points).
+
+Only boost props accept an optional `tier` of `"blue"` or `"red"`. Existing props can omit it. Keep scale at 1 for normal collection reach.
+
+- Place small blue pickups on the racing line. Give drivers fuel before a ramp, for example `{"type":"boost","t":0.055,"offset":0.24,"scale":1}`.
+- Reward a deliberate detour with a larger red pickup. Try `{"type":"boost","t":0.43,"offset":0.76,"scale":1,"tier":"red"}` near an edge. Leave space to steer back before the next obstacle. For airborne rewards past ramps, rely on automatic jump placement. Authored props have no height field.
 
 ## Seeded content
 
@@ -63,7 +68,7 @@ Choose mono, catamaran or hydro for hull. Use contrasting #RRGGBB colors. Each s
 
 ```text
 Design a short race with frequent collectible boost pickups. Return only one JSON object using these exact keys, replacing the sample values.
-{"id":"example","name":"Example","laps":3,"boost":{"startAmount":0,"drainPerSec":26,"speedMult":1.45,"pickupAmount":0.30,"pickupSpacing":180,"pickupRespawnSec":5},"rubberBand":0.45,"collisions":true,"aiCount":4}
+{"id":"example","name":"Example","laps":3,"boost":{"startAmount":0,"drainPerSec":26,"speedMult":1.45,"pickupAmount":0.50,"pickupSpacing":75,"pickupRespawnSec":1.2},"rubberBand":0.45,"collisions":true,"aiCount":4}
 Use positive integer laps, nonnegative integer aiCount, boolean collisions and rubberBand in [0,1] where 0 disables catch-up. Assume a 100-point boost meter. Only pickups refill boost. Keep startAmount at 0 for compatibility. It has no effect since v0.4. Use nonnegative drainPerSec in points per second. Choose pickupAmount in [0,1] as a fraction of the full meter, positive pickupSpacing in meters between automatic clusters and positive pickupRespawnSec in seconds. Set speedMult at least 1, where 1.5 means 50% faster.
 ```
 
@@ -79,6 +84,6 @@ Swap the first sentence of the track prompt for one of these briefs to explore v
 
 Try Salt Shaker on the open ocean, Sidewinder in the canyon and Pocket Comet on the bay. Tug Life favors short bursts out of turns.
 
-Boost Brawl starts six opponents with collisions enabled and strong catch-up. Endurance runs eight laps with 20 points per pickup. For a custom race, `generateRuleset(seed)` rolls 2–8 laps, 1–6 AI boats, collisions, catch-up and pickup settings of 20–50% per pickup, 95–280 m between clusters and 2–9 s to respawn.
+Boost Brawl starts six opponents with collisions enabled and strong catch-up. Endurance runs eight laps with 45 base points per pickup. For a custom race, `generateRuleset(seed)` rolls 2–8 laps, 1–6 AI boats, collisions, catch-up and pickup settings of 20–50% per pickup, 95–280 m between clusters and 2–9 s to respawn.
 
 The generator copies the selected theme and default lap count while building its own spline and props. Expanding the theme pool can change automatic selections for older seeds. Save the full JSON for exact replay across versions.

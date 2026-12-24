@@ -44,6 +44,13 @@ Add `&quality=high|medium|low|auto` to force a graphics tier without saving it. 
 - Touch controls for player 1, a rotate hint for phones held upright, and menus sized for thumbs. See Touch below. New file: `touch.js`, in the precache list.
 - **Release step:** also bump `AUDIO_VERSION` in `sw.js` when a file in `assets/audio/` is replaced. Adding a file doesn't need it.
 
+## New in v0.6
+
+- Two tiers of pickup, blue and red, and denser placement. See Boost below.
+- AI boats leave pickups for humans, and what they do take comes back sooner. See Fairness.
+- Slipstream and boost jump. See their sections.
+- No new files. The precache list is unchanged, `VERSION` is 0.6.0.
+
 ## Controls
 
 | | P1 | P2 | Gamepad |
@@ -51,6 +58,7 @@ Add `&quality=high|medium|low|auto` to force a graphics tier without saving it. 
 | Throttle / brake, reverse | W / S | Up / Down | RT or A / LT or B |
 | Steer | A D | Left Right | Left stick or d-pad |
 | Boost | Left Shift or Space | Enter, Right Shift or Right Ctrl | X or RB |
+| Boost jump | E | . (period) or Numpad 0 | LB |
 | Respawn | R | Backspace | View |
 | Look back | Q | / | Y |
 
@@ -62,7 +70,7 @@ Gamepads go to the last players: one pad in a 2P race drives P2, two pads drive 
 `touch.js` owns the on-screen controls. `Input.read()` merges `touch.state` into player 1's input, next to the keyboard and pads, so the simulation doesn't know about it.
 
 - Steering is an analog slider: 62 px from centre to full lock at 844x390, with a small dead zone and a gentle curve near the centre. A press on the pad reads the thumb's position, a press elsewhere in the lower left brings the pad to the thumb. Past full lock the pad is dragged along, so reversing needs no travel back.
-- GAS, BRAKE and BOOST belong to whichever pedal is nearest the thumb, so it can roll between them. BOOST also holds the gas, so an empty meter doesn't stop the boat. The ring around BOOST is the meter.
+- GAS, BRAKE, BOOST and JUMP belong to whichever pedal is nearest the thumb, so it can roll between them. BOOST and JUMP also hold the gas, so an empty meter doesn't stop the boat. Rolling from BOOST onto JUMP keeps boosting, which is what steers a hop. The ring around BOOST is the meter.
 - Shown in a race when TOUCH CONTROLS (pause menu, stored in `stormwake.touch`) is ON, or is AUTO and all of these hold: the main pointer is a finger, or the last pointer used was one; and no gamepad assigned to player 1 is in use. Connecting or using such a pad hides them, disconnecting it or touching the screen mid-race brings them back. In 2P with one pad the pad is P2's, so P1 keeps the controls.
 - OFF on a touch device leaves the pause button, or there would be no way back to the setting.
 - While they are up, `.hud.touch` moves the map to the top left and speed and boost to the bottom centre. Sizes come from `--k`, set from player 1's viewport in `place()`, down to 0.58 in split views.
@@ -98,7 +106,7 @@ Boost comes from pickups and nothing else. `Boat.collect()` is the only code tha
 - Every boat starts at 0, in every ruleset. `startAmount` is still required by the content schema, but the engine ignores it. Rocket start (throttle within about half a second before GO) is a shove forward and leaves the meter alone.
 - Any boost above 0 can be fired. The old 6% minimum is gone, so a boat in rocket form can always boost. AI boats burn down to 0 for the same reason.
 - `boat.stats.boost` scales how much of `speedMult` a boat gets.
-- Everyone shares the same pickups. A collected one vanishes for all boats and returns after `pickupRespawnSec`. A boat with a full meter still takes it.
+- Everyone shares the same pickups. A collected one vanishes for all boats and returns after `pickupRespawnSec`, or sooner if an AI boat took it (see Fairness). A boat with a full meter still takes it.
 
 ### Ruleset contract
 
@@ -109,23 +117,67 @@ Boost comes from pickups and nothing else. `Boat.collect()` is the only code tha
 | `startAmount` | ignored since v0.4: boats start empty | |
 | `drainPerSec` | meter used per second of boost, out of 100 | 26 |
 | `speedMult` | top speed multiplier while boosting | 1.45 |
-| `pickupAmount` | meter per pickup, 0..1 | 0.3 |
-| `pickupSpacing` | metres between automatic clusters (25 at least) | 130 |
-| `pickupRespawnSec` | seconds until a collected pickup returns | 6 |
+| `pickupAmount` | meter per blue pickup, 0..1 | 0.45 |
+| `redMultiplier` | a red pickup is worth this many blue ones (1 to 5, capped at a full meter). **Optional, and `validateRules` rejects it today**: add it to the schema before using it | 2 |
+| `pickupSpacing` | metres between automatic clusters (25 at least) | 75 |
+| `pickupRespawnSec` | seconds until a collected pickup returns | 1.5 |
 
 `drainPerSec` and `pickupAmount` are read by size: above 1 is out of 100, 1 or below is a fraction. So `pickupAmount: 1` is a full meter, not 1%. Old `airPerSec` and `nearMiss` fields are ignored.
 
 ### Pickup placement (`pickups.js`)
 
-- `placePickups(track, spacing)` runs once per race, since spacing belongs to the ruleset. It works from the spline, so shipped, generated and editor tracks all get pickups. The layout is fixed for a given track id and spacing.
-- Clusters are spread evenly from 45 m after the line to 90 m before it, which keeps the grid clear. Each has one or two pickups on different lines, some at 80% of the half width near the edge markers, mirrored on alternate clusters.
-- A ramp near a cluster takes it over: one pickup hangs 13 m past the lip for whoever jumps, one sits on the water beside the ramp.
-- Automatic pickups keep clear of rocks, buoys, pillars, ramps and each other, and slide to a nearby spot if theirs is taken.
-- Track props `{ type: 'boost', t, offset, scale }` are added on top. `scale` sizes the pickup and its reach. One placed on a ramp floats above the deck.
-- Reach is 4.2 m from the hull's centre line.
-- AI drifts towards the nearest pickup ahead that it can reach without a hard turn. Ramps, solids and traffic take priority. It starts a boost above 28% meter, about one pickup.
+| Tier | Worth | Where automatic ones go | Look |
+|---|---|---|---|
+| `blue` | `pickupAmount` | on the racing line, plus a second choice beside it | one small canister, round hoop, short beam |
+| `red` | twice that | by the edge markers, past ramp lips, overhead | twin tanks, six-sided frame, tall beam |
 
-`pickupView.js` draws them in three instanced meshes, however many there are. Lime is reserved for boost: pickups, meter, minimap dots and pop-ups.
+- `placePickups(track, spacing)` runs once per race, since spacing belongs to the ruleset. It works from the spline, so shipped, generated and editor tracks all get pickups. The layout is fixed for a given track id and spacing.
+- Clusters are spread evenly from 45 m after the line to 90 m before it, which keeps the grid clear. Each has a blue one where a boat cutting the bend will be (`racingLine`), and one more that cycles through `CLUSTERS`: another blue, a red at the edge, or a red overhead. Above 110 m of spacing the line gets two blue ones in a row.
+- Overhead ones (`hover`) ride `HOVER` metres above the moving water, out of reach without a boost jump. They need a fairly straight run-up, so in a bend one waits for a later cluster. In big swell a boat now and then catches one off a crest.
+- Every ramp gets a red one 13 m past the lip and a blue one on the water beside it.
+- Automatic pickups keep clear of rocks, buoys, pillars, ramps and each other, and slide to a nearby spot if theirs is taken.
+- Track props `{ type: 'boost', t, offset, scale, tier }` are added on top. `tier` is optional: `'red'`, or anything else (or nothing) for blue, so older tracks load unchanged. `scale` sizes the pickup and its reach. One placed on a ramp floats above the deck. There is no field for height.
+- Reach is 4.2 m from the hull's centre line for blue, 4.6 m for red, 5.6 m overhead.
+- The editor draws reds in red and keeps `tier` through save, export and import, but can't set it.
+
+`pickupView.js` draws them in three instanced meshes per tier, however many there are. Lime now belongs to the meter alone; pickups, their pop-ups and map dots are blue or red. Green is kept free for v0.7's activators.
+
+### Fairness (`race.js`, `ai.js`)
+
+Each step the race tells every AI boat how close the nearest human behind is, and how far it leads the best human (`_mood`).
+
+- **Human within 170 m behind:** it steers round pickups it could reach, except for one about every 6 s when it is nearly empty. It never goes for red.
+- **Anything an AI boat takes is back sooner:** after 60% of `pickupRespawnSec`, or with a human behind, in 60% of the time the human needs to get there, whichever is less (0.3 s at least). This is the part that guarantees boost to whoever trails.
+- **In the lead:** blue only, and it lights the rockets less often and on a fuller meter, up to the full effect 160 m ahead of the best human.
+- **Behind the humans:** it takes everything, and jumps for the overhead ones.
+- **Rubber band:** easing off when ahead went from 16% to 24% of pace, catch-up from 22% to 20%, and 11% for the front two. All are still multiplied by the ruleset's `rubberBand`.
+- The pickup rules and the boost restraint apply in every ruleset, including those with `rubberBand: 0`.
+
+### Slipstream (`Race._draft`)
+
+- Every boat remembers its lateral position for the last 50 m, so the lane is the whitewater you see, not a line behind the rival's present position.
+- Full strength 9 to 28 m back and within 2.2 m of the wake's centre, fading out at 46 m and 4.4 m. Both boats must do 18 m/s. It takes about 0.6 s to build and lingers for a second or so after leaving: that is the slingshot.
+- A full slipstream adds 15% top speed and 60% thrust, on top of boost. It never touches the meter. AI boats get half.
+- Feedback: the wake lane glows cyan, SLIPSTREAM bar, spray torn past the hull, wider view, wind in the engine sound, a whoosh and a light rumble when it locks.
+
+### Boost jump (`Boat.step`)
+
+- A press, not a hold. Works on water, on a ramp, or up to 0.12 s after leaving either, whenever the meter is above 0. It costs 18% of the meter. With less than that left it takes everything and jumps lower, down to 55% of the launch speed.
+- About 3.4 to 4 m high and 1.35 s long. On a ramp it adds about a third of that to the launch.
+- Boosting in the air pushes the boat sideways with the stick, up to 9 m/s, and turns it faster. Without boost the air handling is as before.
+- "Big air" from the announcer needs 1.6 s for a boost jump, 0.9 s otherwise.
+
+### Tuning knobs
+
+| What | Where |
+|---|---|
+| Worth, reach, height and mix of pickups | `TIERS`, `HIGH_REACH`, `HOVER`, `CLUSTERS` in `pickups.js` |
+| How polite AI boats are | `CHASE`, `AI_RESPAWN`, `AHEAD` in `race.js`, `MANNERS` in `ai.js` |
+| Rubber band | `Race.step` |
+| Slipstream lane, build-up and AI share | `WAKE`, `DRAFT_IN`, `DRAFT_OUT`, `AI_DRAFT` in `race.js` |
+| Slipstream strength | `DRAFT_SPEED`, `DRAFT_ACCEL` in `boat.js` |
+| Jump cost and height, air steering | `JUMP_COST`, `JUMP_SPEED`, `JUMP_ON_RAMP`, `AIR_PUSH`, `AIR_PUSH_MAX` in `boat.js` |
+| Colours and beam height | `LOOK` in `pickupView.js` |
 
 ### Rocket form (`boatModel.js`)
 
@@ -284,6 +336,22 @@ Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery fie
 
 ## Checked
 
+v0.6, in Node and headless Chromium with software GL, no page errors. The rules and tracks were the content half's v0.6 files:
+- A stand-in human (the AI's own steering at full skill, boosting whenever it can) against the AI field, 3 laps, 6 tracks, 3 seeds. "Available" is the share of water-level pickups near its line that were there when it arrived with an AI boat less than 170 m ahead.
+
+| Ruleset | Has boost, v0.5 | v0.6 | Available, v0.5 | v0.6 | Finish against the best AI, v0.5 | v0.6 |
+|---|---|---|---|---|---|---|
+| Arcade | 12% of the time | 86% | 49% | 86% | 2.7 s behind | 2.3 s ahead |
+| Hurricane | 10% | 84% | 36% | 87% | 7.1 s behind | 0.6 s ahead |
+| Boost Brawl | 52% | 95% | 49% | 82% | 2.3 s behind | 0.8 s behind |
+| Endurance | 5% | 71% | 42% | 85% | 2.5 s behind | 1.7 s ahead |
+
+- A sloppier one (80% throttle, boosts half the time) wins 10 of 18 Arcade races and 8 of 18 on Hurricane. One that never leaves the racing line wins all 18 on Arcade, so a strong driver may find Arcade too easy.
+- AI-only races on the 6 shipped and 4 generated tracks: all finish. Arcade winning times are 97 to 153 s, 4 to 16% quicker than v0.5.
+- Jumps from 12 to 15 run-ups per track: 62 of 87 took the overhead pickup with a crude bot, 7 of 87 touched one without jumping (all in big swell). Every ramp jump at 48 m/s took the one past the lip.
+- Real key events for both players, a simulated pad and touch events: jump, no jump on an empty meter, no repeat while held, rolling from BOOST to JUMP to GAS.
+- 1P, 4P, touch at 844x390, the editor with a red pickup, restarts without GPU memory growth, service worker 0.6.0 with an offline reload, new sounds rendered offline for level, and the content tests.
+
 Touch controls, in headless Chromium with touch emulation and software GL, no page errors. Input came from simulated touch events, not real fingers:
 - Gas, brake to reverse, half and full steering both ways, steering with gas and boost at once, three fingers, look back, respawn, pause with the gas held.
 - AUTO, ON and OFF, saved. A simulated pad connecting, driving and disconnecting, in 1P and 2P. Desktop with a mouse: hidden by default.
@@ -331,6 +399,7 @@ v0.1:
 
 ## Not done, or not checked
 
+- v0.6 needs a person and a real GPU: how hard the AI should be now, how strong the slipstream feels, jump timing, LB and E as jump buttons, the size and brightness of the canisters at speed, 4P frame rate with twice the pickups, and whether the draft wind and jump sounds sit right in the mix.
 - v0.5 has not been heard by anyone. The character of the new effects, the balance of music, engines and announcer, and how tiring the engine gets over a long race need real speakers. Levels are in `LEVEL` (`sfx.js`) and `MUSIC`, `SFX`, `VOICE` (`audio.js`).
 - Sound on iPhone and Safari, and starting sound with only a gamepad, are untested.
 - v0.4 has not been run on a real GPU. Look first at a high jump on the track where the glitch was seen, 4P frame rate on HIGH with every boat in rocket form, paint and bloom brightness, and how readable the rocket form is in split-screen.

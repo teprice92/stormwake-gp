@@ -1,32 +1,38 @@
-import { clamp, hashString, rng } from './util.js';
+import { waveHeight } from './waves.js';
+import { clamp, hashString, num, rng } from './util.js';
 
 // Boost pickups: where they go on a course, and who has collected them. No Three.js in here.
 
-const REACH = 4.2;                  // metres from the hull's centre line at scale 1, about 3x the visible radius
-export const FLOAT = 1.9;           // height of a pickup's centre over the water
-const GRID = 90, LEAD = 45;         // no automatic pickups on the starting grid, or in the first metres after the line
+/** `amount` multiplies the ruleset's pickupAmount. Red is worth a detour, or a jump. */
+export const TIERS = {
+  blue: { amount: 1, reach: 4.2 },    // reach: metres from the hull's centre line at scale 1, about 3x the visible radius
+  red: { amount: 2, reach: 4.6 },
+};
+const HIGH_REACH = 5.6;               // easier to hit in the air, where a boat can hardly steer
+export const FLOAT = 1.9;             // height of a pickup's centre over the water
+export const HOVER = 5.2;             // height of one that takes a boost jump: a hull has to be 1.8 m up to touch it
+const UNDER = 3.4;                    // how far below a high pickup a hull may pass and still take it
+const GRID = 90, LEAD = 45;           // no automatic pickups on the starting grid, or in the first metres after the line
 
-// Lateral slots (-1..1 of the half width) for one cluster. A boat on one line usually gets one pickup,
-// so a cluster is a choice of lines rather than a pile. Mirrored on alternate clusters.
-const CLUSTERS = [
-  [-0.3, 0.42],
-  [0.8, -0.12],                     // one hugging the edge markers, one easy
-  [0],
-  [-0.62, 0.62],
-  [0.3, -0.84],
-];
+// What goes with the blue one on the racing line, cluster by cluster. Always a second choice, so whoever is behind
+// has something left: another blue one off the line, a red one by the edge markers, or a red one overhead.
+const CLUSTERS = ['blue', 'red', 'blue', 'high', 'blue'];
+
+/** Metres right of the centre where a boat cutting the coming bend will be. */
+export const racingLine = (track, s) => clamp(track.k[track.index(s + 45)] * 90, -1, 1) * track.half * 0.35;
 
 /** World-space pickups for a track: its own `boost` props plus automatic clusters every `spacing` metres. */
 export function placePickups(track, spacing) {
   const out = [], L = track.length, random = rng(hashString(track.def.id) ^ 0xb0057);
-  const add = (s, lat, scale = 1, air = 0) => {
+  // `air` is a fixed height, for those hung over ramps. `hover` is a height over the moving water.
+  const add = (s, lat, { tier = 'blue', scale = 1, air = 0, hover = 0 } = {}) => {
     const w = track.at(s, lat);
-    out.push({ x: w.x, z: w.z, s: ((s % L) + L) % L, lat, scale, air, r: REACH * scale, active: true, backAt: 0, takenAt: -100 });
+    out.push({ x: w.x, z: w.z, s: ((s % L) + L) % L, lat, tier, scale, air, hover, r: (hover ? HIGH_REACH : TIERS[tier].reach) * scale, active: true, backAt: 0, takenAt: -100 });
   };
   const deck = {};
   for (const o of track.boosts) {
     const ramp = track.rampAt(o.x, o.z, deck);        // an author may put one on a ramp: float it over the deck
-    add(o.s, o.lat, o.scale, ramp ? Math.max(0, ramp.h) + FLOAT : 0);
+    add(o.s, o.lat, { tier: o.tier, scale: o.scale, air: ramp ? Math.max(0, ramp.h) + FLOAT : 0 });
   }
 
   // Clear of every solid and ramp in world space, so sections that pass close by count too.
@@ -40,30 +46,41 @@ export function placePickups(track, spacing) {
       && !out.some((o) => Math.hypot(o.x - x, o.z - z) < 9);
   };
   const edge = track.half - 3.2;                      // reachable without leaving the course
-  const put = (s, slot) => {
+  const put = (s, lat, opts) => {
     // Try the wanted line, then slide along the course and towards the middle until something is clear.
     for (const [ds, k] of [[0, 1], [9, 1], [-9, 1], [0, 0.6], [16, 0.8], [0, -0.5], [-16, 0.3], [20, 0]]) {
-      const lat = clamp(slot * track.half * k, -edge, edge);
-      if (free(s + ds, lat)) { add(s + ds, lat); return; }
+      const at = clamp(lat * k, -edge, edge);
+      if (free(s + ds, at)) { add(s + ds, at, opts); return; }
     }
   };
 
+  // Every ramp: a red one in the air for whoever jumps, a blue one on the water beside it for whoever doesn't.
+  for (const r of track.ramps) {
+    add(r.s + r.l / 2 + 13, r.lat, { tier: 'red', air: r.h + 2.2 });
+    const side = -Math.sign(r.lat) || (random() < 0.5 ? -1 : 1);
+    put(r.s, r.lat + side * (r.w / 2 + 7));
+  }
+
   const room = L - GRID - LEAD;
   if (room < 40) return out;
-  const n = Math.max(1, Math.round(room / spacing)), gap = room / n, used = new Set();
+  const n = Math.max(1, Math.round(room / spacing)), gap = room / n;
   const start = Math.floor(random() * CLUSTERS.length);
-  let flip = random() < 0.5 ? -1 : 1;
+  // A hull in the air flies straight on, so one overhead needs a straight run-up. In a bend it waits for the next cluster.
+  const straight = (s) => { for (let d = -36; d <= 12; d += 6) if (Math.abs(track.k[track.index(s + d)]) > 0.0075) return false; return true; };
+  let flip = random() < 0.5 ? -1 : 1, owed = 0;
   for (let i = 0; i < n; i++) {
-    const s = LEAD + (i + 0.5) * gap;
+    const s = LEAD + (i + 0.5) * gap, line = racingLine(track, s) + (random() - 0.5) * 0.2 * track.half;
+    let extra = CLUSTERS[(start + i) % CLUSTERS.length];
+    if (extra === 'high') { owed++; extra = 'blue'; }
+    const at = [12, 24, 0, 36, -12].find((d) => d + 12 < gap && straight(s + d));
+    if (owed && extra === 'blue' && at !== undefined) { owed--; extra = 'high'; }
     flip = -flip;
-    // A nearby ramp takes over this cluster: one pickup in the air for whoever jumps, one on the water beside it.
-    const ramp = track.ramps.find((r) => !used.has(r) && Math.abs(r.s - s) < Math.min(gap / 2, 60));
-    if (ramp) {
-      used.add(ramp);
-      add(ramp.s + ramp.l / 2 + 13, ramp.lat, 1, ramp.h + 2.2);
-      const side = -Math.sign(ramp.lat) || flip;
-      put(ramp.s, clamp((ramp.lat + side * (ramp.w / 2 + 7)) / track.half, -0.85, 0.85));
-    } else for (const slot of CLUSTERS[(start + i) % CLUSTERS.length]) put(s, slot * flip);
+    const away = Math.abs(line) > 2 ? -Math.sign(line) : flip;       // to the outside of a bend
+    put(s, line);
+    if (gap > 110) put(s + 14, line);                                // sparse rules: two in a row on the line
+    if (extra === 'red') put(s + 10, away * track.half * 0.84, { tier: 'red' });
+    else if (extra === 'high') put(s + at, line + away * track.half * 0.4, { tier: 'red', hover: HOVER });
+    else put(s + 10, line + away * track.half * 0.5);
   }
   return out;
 }
@@ -71,26 +88,30 @@ export function placePickups(track, spacing) {
 /** The pickups of one race, shared by every boat. Collected ones come back after `respawn` seconds. */
 export class Pickups {
   constructor(track, rules) {
-    this.amount = rules.pickup; this.respawn = rules.respawn;
+    this.amount = rules.pickup; this.respawn = rules.respawn; this.red = num(rules.red, TIERS.red.amount);
     this.list = placePickups(track, rules.spacing);
   }
 
-  step(time, boats) {
+  /** How much of the meter a pickup is worth, 0..1. */
+  worth(p) { return Math.min(1, this.amount * (p.tier === 'red' ? this.red : TIERS.blue.amount)); }
+
+  /** `waitFor(boat)`: seconds until something that boat took is back, if not the usual. */
+  step(time, boats, waitFor) {
     for (const p of this.list) {
       if (!p.active) { if (time < p.backAt) continue; p.active = true; }
       let best = null, bd = p.r;
       for (const b of boats) {
         const dx = p.x - b.x, dz = p.z - b.z;
         if (Math.abs(dx) > p.r + 3 || Math.abs(dz) > p.r + 3) continue;
-        const up = b.y - (p.air || FLOAT);
-        if (up > 3.6 || (p.air && up < -3.4)) continue;               // sailing over a low one, or under a high one
+        const high = p.hover ? waveHeight(p.x, p.z, time) + p.hover : p.air, up = b.y - (high || FLOAT);
+        if (up > 3.6 || (high && up < -UNDER)) continue;              // sailing over a low one, or under a high one
         const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), a = clamp(dx * fx + dz * fz, -2, 2.4);
         const d = Math.hypot(dx - fx * a, dz - fz * a);
         if (d < bd) { bd = d; best = b; }
       }
       if (!best) continue;
-      p.active = false; p.takenAt = time; p.backAt = time + this.respawn;
-      best.collect(this.amount);
+      p.active = false; p.takenAt = time; p.backAt = time + (waitFor?.(best) ?? this.respawn);
+      best.collect(this.worth(p), p.tier);
     }
   }
 }

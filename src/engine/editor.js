@@ -14,7 +14,8 @@ const TOOLS = [
   ['arch', 'ARCH', 'Click the course to put an arch over it'],
   ['rock', 'ROCK', 'Click the course to drop a rock'],
 ];
-const COLOR = { buoy: '#ff5a2a', ramp: '#ffc61a', arch: '#2fd4ff', rock: '#a99a8c', boost: '#b8ff2e' };
+const COLOR = { buoy: '#ff5a2a', ramp: '#ffc61a', arch: '#2fd4ff', rock: '#a99a8c', boost: '#1f8bff' };
+const RED_TIER = '#ff2a2a';
 const MIN_POINTS = 8, DRAFT = 'stormwake.draft';
 
 /** Top-down track editor. Edits a plain track JSON; the 3D game never sees a half-finished one. */
@@ -454,7 +455,7 @@ export class Editor {
     // Props.
     def.props.forEach((p, i) => {
       const q = this._propAt(p), x = X(q.x), y = Y(q.z), on = sel?.kind === 'prop' && sel.i === i, k = clamp(num(p.scale), 0.3, 4);
-      c.save(); c.translate(x, y); c.rotate(Math.atan2(q.tz, q.tx)); c.fillStyle = COLOR[p.type]; c.strokeStyle = on ? '#fff' : '#04101f'; c.lineWidth = on ? 3 : 1.5;
+      c.save(); c.translate(x, y); c.rotate(Math.atan2(q.tz, q.tx)); c.fillStyle = p.tier === 'red' ? RED_TIER : COLOR[p.type]; c.strokeStyle = on ? '#fff' : '#04101f'; c.lineWidth = on ? 3 : 1.5;
       if (p.type === 'ramp') {
         const L = Math.max(16, 15 * k * s), W = Math.max(11, 10 * k * s);
         c.beginPath(); c.rect(-L / 2, -W / 2, L, W); c.fill(); c.stroke(); c.fillStyle = '#04101f'; c.beginPath(); c.moveTo(L * 0.3, 0); c.lineTo(-L * 0.12, -W * 0.3); c.lineTo(-L * 0.12, W * 0.3); c.fill();

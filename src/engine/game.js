@@ -20,6 +20,7 @@ import { install } from './pwa.js';
 
 const STEP = 1 / 120;
 const BIG_AIR = 0.9;        // seconds. Waves give under 0.8, ramps 1.5 to 2, so this is called in mid-flight
+const BIG_HOP = 1.6;        // a boost jump alone stays under 1.5, and is too common to shout about
 const WRONG_WAY = 2;        // seconds before the announcer steps in; the HUD warns sooner
 export const QUALITY = ['auto', ...TIER_ORDER];
 
@@ -286,7 +287,8 @@ export class Game {
     this.inputs = race.humans.map((e) => this.input.read(e.player, this.players));
     if (dt > 0) for (let i = 0; i < n; i++) race.step(h, this.inputs);
     this.world.update(race.time, dt);
-    race.entries.forEach((e, i) => { this._events(e, this.boatViews[i]); this.boatViews[i].update(dt, race.time); });
+    const pull = new Map(); for (const h of race.humans) if (h.draftOf) pull.set(h.draftOf, Math.max(pull.get(h.draftOf) || 0, 0.25 + 0.75 * h.boat.draft));
+    race.entries.forEach((e, i) => { this._events(e, this.boatViews[i]); this.boatViews[i].update(dt, race.time, pull.get(e) || 0); });
     this.pickupView.update(race.time);
     this.world.particles.flush();
     if (this.state !== 'race' && this.state !== 'results') { this.audio.engines([]); return; }
@@ -306,13 +308,16 @@ export class Game {
     for (const ev of e.boat.events) {
       if (ev.type === 'land') view.splash(this.race.time, ev.power, true);
       else if (ev.type === 'hit') view.splash(this.race.time, ev.power * 0.4);
-      else if (ev.type === 'pickup') view.collect(this.race.time);
+      else if (ev.type === 'pickup') view.collect(this.race.time, ev.tier);
+      else if (ev.type === 'jump') view.jump(this.race.time, ev.power);
       if (!human) continue;
       this.huds[e.player]?.event(ev);
       if (this.state !== 'race') continue;
       this._sound(ev);
       if (ev.type === 'land' || ev.type === 'hit') { this.cams[e.player]?.bump(ev.power * (ev.type === 'hit' ? 1 : 0.8)); this.input.rumble(e.player, this.players, ev.power); }
       if (ev.type === 'pickup') this.input.rumble(e.player, this.players, 0.25);
+      if (ev.type === 'jump') { this.cams[e.player]?.bump(0.4 * ev.power); this.input.rumble(e.player, this.players, 0.35); }
+      if (ev.type === 'draft') this.input.rumble(e.player, this.players, 0.12);
       if (ev.type === 'boostStart') this.cams[e.player]?.bump(0.35);
       if (ev.type === 'respawn' && this.cams[e.player]) this.cams[e.player].ready = false;
     }
@@ -323,7 +328,7 @@ export class Game {
   _remarks(race) {
     const racing = race.clock > 0 ? race.humans.filter((e) => e.finishTime === null) : [];
     if (racing.some((e) => e.wrongWay > WRONG_WAY)) this.audio.remark('wrong-way');
-    if (racing.some((e) => e.boat.airTime > BIG_AIR)) this.audio.remark('big-air');
+    if (racing.some((e) => e.boat.airTime > (e.boat.hop ? BIG_HOP : BIG_AIR))) this.audio.remark('big-air');
     if (this.armed) this.audio.remark('boost');
     this.armed = false;
   }
@@ -332,7 +337,7 @@ export class Game {
   _sound(ev) {
     if (ev.type === 'lap' && ev.last && !this.lastLapCalled) { this.lastLapCalled = true; this.audio.finalLap(); }
     else if (ev.type === 'finish' && !this.finishCalled) { this.finishCalled = true; this.audio.finish(ev.rank); }
-    else this.audio.play(ev.type, ev.power);
+    else this.audio.play(ev.type === 'pickup' && ev.tier === 'red' ? 'pickupRed' : ev.type, ev.power);
     if (ev.type === 'pickup' && ev.fresh) this.armed = true;
   }
 

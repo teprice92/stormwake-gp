@@ -1,8 +1,8 @@
 import { clamp } from './util.js';
 
 const KEYS = {
-  left: { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], boost: ['ShiftLeft', 'Space'], reset: ['KeyR'], back: ['KeyQ'] },
-  right: { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], boost: ['Enter', 'NumpadEnter', 'ShiftRight', 'ControlRight'], reset: ['Backspace'], back: ['Slash'] },
+  left: { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], boost: ['ShiftLeft', 'Space'], jump: ['KeyE'], reset: ['KeyR'], back: ['KeyQ'] },
+  right: { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], boost: ['Enter', 'NumpadEnter', 'ShiftRight', 'ControlRight'], jump: ['Period', 'Numpad0'], reset: ['Backspace'], back: ['Slash'] },
 };
 const MENU = {
   KeyW: ['up', 0], KeyS: ['down', 0], KeyA: ['left', 0], KeyD: ['right', 0], Space: ['ok', 0], ShiftLeft: ['ok', 0],
@@ -50,19 +50,19 @@ export class Input {
   }
 
   read(player, players) {
-    const o = { throttle: 0, brake: 0, steer: 0, boost: false, reset: false, back: false };
+    const o = { throttle: 0, brake: 0, steer: 0, boost: false, jump: false, reset: false, back: false };
     const on = (l) => l.some((c) => this.down.has(c));
     const sets = players === 1 ? [KEYS.left, KEYS.right] : player === 0 ? [KEYS.left] : player === 1 ? [KEYS.right] : [];
     for (const k of sets) {
       if (on(k.up)) o.throttle = 1;
       if (on(k.down)) o.brake = 1;
       o.steer += (on(k.right) ? 1 : 0) - (on(k.left) ? 1 : 0);
-      o.boost ||= on(k.boost); o.reset ||= on(k.reset); o.back ||= on(k.back);
+      o.boost ||= on(k.boost); o.jump ||= on(k.jump); o.reset ||= on(k.reset); o.back ||= on(k.back);
     }
     if (player === 0 && this.touch) {              // all zero while the controls are hidden
       const t = this.touch.state;
       o.throttle = Math.max(o.throttle, t.throttle); o.brake = Math.max(o.brake, t.brake); o.steer += t.steer;
-      o.boost ||= t.boost; o.reset ||= t.reset; o.back ||= t.back;
+      o.boost ||= t.boost; o.jump ||= t.jump; o.reset ||= t.reset; o.back ||= t.back;
     }
     this.pads().forEach((p, j, all) => {
       if (this.padPlayer(j, players, all.length) !== player) return;
@@ -71,6 +71,7 @@ export class Input {
       o.brake = Math.max(o.brake, b(6), b(1));                       // LT or B
       o.steer += dz(p.axes[0] || 0) + b(15) - b(14);
       o.boost ||= b(2) > 0.5 || b(5) > 0.5;                          // X or RB
+      o.jump ||= b(4) > 0.5;                                         // LB
       o.reset ||= b(8) > 0.5;                                        // View
       o.back ||= b(3) > 0.5;                                         // Y
     });

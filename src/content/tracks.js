@@ -1,5 +1,6 @@
 const arch = t => ({ type: 'arch', t, offset: 0, scale: 1 })
 const boost = (t, offset) => ({ type: 'boost', t, offset, scale: 1 })
+const red = (t, offset) => ({ ...boost(t, offset), tier: 'red' })
 const ramp = (t, offset, scale = 1) => ({ type: 'ramp', t, offset, scale })
 const rock = (t, offset, scale) => ({ type: 'rock', t, offset, scale })
 const gate = t => [-.88, .88].map(offset => ({ type: 'buoy', t, offset, scale: 1 }))
@@ -13,7 +14,7 @@ export const TRACKS = [
     spline: [[0,-175],[140,-186],[264,-134],[296,-30],[232,52],[130,45],
       [80,135],[-25,212],[-171,195],[-276,102],[-290,-12],[-215,-125],[-115,-148]],
     props: [arch(0), boost(.055, .24), ramp(.075, .24), ...gate(.16), rock(.23,-.93,1.4),
-      ...gate(.32), rock(.4,.92,1), arch(.51), ramp(.61,-.32), ...gate(.71),
+      ...gate(.32), red(.36,-.78), rock(.4,.92,1), arch(.51), ramp(.61,-.32), ...gate(.71),
       rock(.77,-.95,1.7), ramp(.89,0,1.25), ...gate(.96)]
   },
   {
@@ -25,7 +26,7 @@ export const TRACKS = [
       [206,103],[230,239],[147,344],[32,323],[-38,220],[-145,188],
       [-201,98],[-155,-6],[-198,-123],[-152,-245]],
     props: [arch(0), ...gate(.09), rock(.14,.95,1.8), ramp(.2,-.24), ...gate(.26),
-      rock(.31,-.94,1.5), ...gate(.38), arch(.49), rock(.55,.93,2),
+      rock(.31,-.94,1.5), ...gate(.38), red(.43,.76), arch(.49), rock(.55,.93,2),
       ...gate(.65), ramp(.72,.35,1.2), rock(.81,-.92,1.7), ...gate(.88), ramp(.94,0)]
   },
   {
@@ -38,7 +39,7 @@ export const TRACKS = [
       [-332,4],[-228,-49],[-170,-174]],
     props: [arch(0), ramp(.065,-.35), ramp(.065,.35), ...gate(.15), arch(.24),
       ramp(.29,0), ...gate(.38), ...gate(.46), arch(.5), ...gate(.57),
-      ramp(.64,.3,1.15), arch(.73), ...gate(.81), ...gate(.92)]
+      ramp(.64,.3,1.15), arch(.73), red(.77,-.8), ...gate(.81), ...gate(.92)]
   },
   {
     id: 'squall-line', name: 'Squall Line',
@@ -60,7 +61,7 @@ export const TRACKS = [
       [591,-49],[540,46],[422,61],[314,139],[213,125],[98,42],
       [-20,52],[-145,154],[-266,134],[-315,40],[-258,-70],[-143,-125]],
     props: [arch(0), ...gate(.07), rock(.12,.96,1.7), rock(.19,-.96,2), ...gate(.26),
-      rock(.31,.98,2.2), arch(.38), boost(.405, -.72), rock(.44,-.94,1.6), ...gate(.51),
+      rock(.31,.98,2.2), arch(.38), red(.405, -.72), rock(.44,-.94,1.6), ...gate(.51),
       rock(.58,.96,1.9), rock(.65,-.97,2), ...gate(.72), rock(.79,.97,2.1),
       ...gate(.86), ramp(.93,.22)]
   },
