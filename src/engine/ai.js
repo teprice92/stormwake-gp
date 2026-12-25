@@ -13,6 +13,8 @@ const RING = {
   slide: 0.3,       // share of its sideways slide it steers against
   slew: 60,         // how fast its aim crosses the course: late means a steep angle, and a steep angle means missing the next one
 };
+// In bad weather: share of its grip in bends it no longer counts on, metres it keeps further from the edges, and share of its drift it steers against.
+const FOUL = { hold: 0.14, edge: 2.5, slide: 0.55 };
 const LINE_ROOM = 0.62;        // share of the half width the racing line may use: clear of the edge markers and of most rocks
 
 /** The racing line of a track: a string pulled tight round the course, then smoothed. `lat` and its curvature `k`, per sample. */
@@ -57,8 +59,8 @@ export class Driver {
   }
 
   /** `mood.chased`: a human is close behind. `mood.ahead`: 0 to 1, how far it leads the best human.
-   *  `goal`: its next ring in Ring Master (rings.js), else null. */
-  update(dt, boat, track, boats, pickups, mood = FREE, goal = null) {
+   *  `goal`: its next ring in Ring Master (rings.js), else null. `foul`: 0 to 1, how bad the weather is. */
+  update(dt, boat, track, boats, pickups, mood = FREE, goal = null, foul = 0) {
     const inp = this.input, { level } = this, loc = boat.loc, v = Math.max(5, boat.speed);
     this.timer -= dt;
     if (this.timer < 0) {
@@ -179,7 +181,8 @@ export class Driver {
         lat = b.loc.lat + Math.sign(loc.lat - b.loc.lat || 1) * 5;
       }
     }
-    if (!path) lat = clamp(lat, -track.half + 3, track.half - 3);
+    const shore = track.half - 3 - FOUL.edge * foul;
+    if (!path) lat = clamp(lat, -shore, shore);
     const slew = (path ? 40 : ringing ? RING.slew : level.slew) * dt;
     this.lat += clamp(lat - this.lat, -slew, slew);
 
@@ -189,7 +192,8 @@ export class Driver {
     if (gate && !(path.barrier?.key?.active && lat === path.barrier.key.lat)) track.at(Math.max(gate, loc.s + 16), path.side * path.centre(Math.max(gate, loc.s + 16)), P);
     else track.at(path && !ringing ? path.ahead(loc.s, look) : loc.s + (mark > 9 && mark < look * 4 ? mark : look), this.lat, P);
     // For a ring it steers by where the hull is really going: the bow alone would let it slide past on the outside.
-    const slide = ringing && boat.speed > 8 ? wrapAngle(Math.atan2(boat.vx, boat.vz) - boat.yaw) * RING.slide : 0;
+    // The same goes for a crosswind: it points the bow up into it, or it would be set down onto the bank.
+    const slide = (ringing || foul) && boat.speed > 8 ? wrapAngle(Math.atan2(boat.vx, boat.vz) - boat.yaw) * Math.max(ringing ? RING.slide : 0, FOUL.slide * foul) : 0;
     const err = wrapAngle(Math.atan2(P.x - boat.x, P.z - boat.z) - boat.yaw - slide);
     inp.steer = clamp(-err * 2.6, -1, 1);
 
@@ -200,7 +204,7 @@ export class Driver {
       const s = path ? path.ahead(loc.s, d) : loc.s + d; if (gate && s < gate) continue;
       const k = Math.abs(path && s > path.s0 && s < path.s1 ? Math.min(0.03, Math.abs(path.bend(s))) : line ? track.k[track.index(s)] * (1 - W) + line.k[track.index(s)] * W : track.k[track.index(s)]);
       if (k < 0.004) continue;
-      const hold = (boat.turn * (0.68 + 0.14 * this.skill + level.hold)) / k;
+      const hold = (boat.turn * (0.68 + 0.14 * this.skill + level.hold) * (1 - FOUL.hold * foul)) / k;
       limit = Math.min(limit, Math.sqrt(hold * hold + 2 * 15 * Math.max(0, d - 8)));
     }
     // And for rings: slow enough to turn onto this one, and from there onto the next.

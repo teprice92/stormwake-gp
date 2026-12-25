@@ -217,3 +217,21 @@ export function validateGhost(ghost) {
   if (samples.at(-1)[0] !== timeSec) errors.push('ghost.samples: last time must equal timeSec')
   return result(errors)
 }
+
+export function validateWeatherPhase(value) {
+  const errors = []
+  check(value, {
+    waveAmpMult: number(1, 1.5), windStrength: unit, gustiness: unit,
+    rainIntensity: unit, fogDensity: unit, lightningHz: number(0, .2)
+  }, 'phase', errors)
+  return result(errors)
+}
+
+export function validateWeatherProfile(value) {
+  const errors = []
+  check(value, {
+    peak: choice('chop', 'squall', 'storm'),
+    calmSec: number(12, 30), peakSec: number(8, 16)
+  }, 'profile', errors)
+  return result(errors)
+}

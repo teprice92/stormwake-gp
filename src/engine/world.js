@@ -4,6 +4,7 @@ import { configureWaves, waterLevel, waveHeight, waveSample, waveState } from '.
 import { makeNoiseTexture, canvasTexture, plainDepth, softNear, shyInstances } from './glsl.js';
 import { createWater, bakeShore } from './water.js';
 import { createSky } from './sky.js';
+import { WeatherView } from './weatherView.js';
 import { Particles } from './particles.js';
 import { buildBanks, Falls } from './terrain.js';
 import { resolveTheme } from './content.js';
@@ -56,6 +57,7 @@ export class World {
     this._props(th);
     this._shore(th);
     this._casters();
+    this.weather = new WeatherView(this);
   }
 
   /** The course heights as a texture, read texel by texel in the shaders so that they agree with the physics to the millimetre. */
@@ -81,6 +83,7 @@ export class World {
       uSkyTop: { value: top }, uSkyMid: { value: sky }, uFogColor: { value: fog }, uSunDir: { value: this.sunDir }, uSunColor: { value: sun },
       uNight: { value: th.night ? 1 : 0 }, uClouds: { value: clamp(waveState.amp * 0.6, 0.35, 1) }, uFogDensity: { value: this.fogDensity },
       uShadowMap: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }, uShadowTexel: { value: 1 / 2048 },
+      uRain: { value: 0 }, uFlash: { value: 0 }, uBolt: { value: new THREE.Vector2() },
       uShore: { value: null }, uShoreBox: { value: new THREE.Vector3() },
     };
     this.scene.fog = new THREE.FogExp2(fog, this.fogDensity);
@@ -97,7 +100,7 @@ export class World {
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.12;
     sun.shadow.intensity = th.night ? 0.75 : 0.88;
     this.uniforms.uShadowMat.value = sun.shadow.matrix;
-    this.sun = sun;
+    this.sun = sun; this.hemi = hemi;
     this.lightX = new THREE.Vector3(0, 1, 0).cross(this.lightDir).normalize();
     this.lightY = this.lightDir.clone().cross(this.lightX);
     // Weak fill from behind the camera keeps boats readable against the sun.
@@ -450,8 +453,10 @@ export class World {
     }
   }
 
-  update(time, dt) {
-    this.uniforms.uTime.value = time;
+  /** `weather`: the race's, or null for fair weather. `boats`: the players'. */
+  update(time, dt, weather = null, boats = []) {
+    this.weather.update(weather, dt, time, boats);          // first: it may set the sea
+    this.uniforms.uTime.value = time; this.uniforms.uAmp.value = waveState.amp;
     this.falls.update(time, dt, this.particles);
     const w = {};
     for (const { g, o } of this.bob) {

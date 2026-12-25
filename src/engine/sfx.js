@@ -63,7 +63,7 @@ function crashBuffer(c) {
 const GAP = { plunge: 1, splashdown: 0.3, smash: 0.2, hit: 0.07, draft: 1.2, land: 0.06, move: 0.03 };      // scraping a wall reports a hit on every physics step
 
 // Measured against an engine at full throttle, so the cues that matter stay above it.
-const LEVEL = { count: 3.8, go: 1.9, land: 0.72, plunge: 1.3, splashdown: 1.1, smash: 1.2, activate: 1.6, eye: 1.6, pickup: 1.3, pickupRed: 1.5, ring: 1.6, ringMiss: 1.1, jump: 1.25, draft: 1.6, 'hail-police': 1.5, 'hail-tour': 1.7, 'hail-creature': 1.5, boostStart: 1.7, checkpoint: 1.8, launch: 1.8, lap: 1.8, finish: 1.4 };
+const LEVEL = { count: 3.8, go: 1.9, land: 0.72, plunge: 1.3, splashdown: 1.1, smash: 1.2, activate: 1.6, eye: 1.6, pickup: 1.3, pickupRed: 1.5, ring: 1.6, ringMiss: 1.1, jump: 1.25, draft: 1.6, 'hail-police': 1.5, 'hail-tour': 1.7, 'hail-creature': 1.5, foul: 1.4, fair: 1.5, gust: 1.2, thunder: 1.5, boostStart: 1.7, checkpoint: 1.8, launch: 1.8, lap: 1.8, finish: 1.4 };
 
 export class Sfx {
   constructor(ctx, out) {
@@ -232,6 +232,14 @@ export class Sfx {
       case 'hail-creature':
         this._tone(95, 38, 1.5, 0.5, { type: 'sawtooth', attack: 0.25, cut: 700, cutTo: 160 }); this._tone(142, 61, 1.3, 0.25, { type: 'square', delay: 0.06, attack: 0.3, cut: 520, cutTo: 140 });
         return this._air('bandpass', 260, 620, 1.4, 0.35, { q: 1.6, attack: 0.4 });
+
+      // Weather. Foul: a low horn and a far rumble. Fair: two soft rising notes. A gust: air rising before it arrives.
+      case 'foul': this._brass(147, 0.7, 0.07, 0, 1300); this._brass(139, 0.9, 0.07, 0.42, 1100); return this._air('lowpass', 240, 90, 1.8, 0.5, { delay: 0.2, attack: 0.3 });
+      case 'fair': this._bell(587, 0.6, 0.09, { ratio: 2, bright: 0.8 }); return this._bell(880, 0.9, 0.09, { delay: 0.16, ratio: 2, bright: 0.8 });
+      case 'gust': return this._air('bandpass', 320, 1100, 2.6, 0.2 + 0.4 * p, { q: 1.4, attack: 0.6, hold: 0.5 });
+      // Thunder comes after its flash, later and duller the further off it struck.
+      case 'thunder': { const delay = 0.35 + 1.5 * p, near = 1 - p; if (near > 0.4) this._air('bandpass', 1800, 500, 0.35, 0.4 * near, { delay, q: 0.6, attack: 0.004 });
+        this._air('lowpass', 420 - 200 * p, 60, 2.6, 0.75 - 0.3 * p, { delay, attack: 0.05 + 0.2 * p }); return this._tone(62, 28, 1.8, 0.4 - 0.2 * p, { delay, attack: 0.08 }); }
 
       // Ignition: a punch, fuel catching, then the climb. EngineVoice carries the burn itself.
       case 'boostStart':

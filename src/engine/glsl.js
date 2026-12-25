@@ -9,12 +9,15 @@ uniform vec3 uFogColor;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform float uNight;
+uniform float uFlash;              // lightning, 0..1
+uniform vec2 uBolt;                // which way it struck, and its shape
 vec3 skyGradient(vec3 d) {
   float h = max(d.y, 0.0);
   vec3 c = mix(uFogColor, uSkyMid, smoothstep(0.0, 0.28, h));
   c = mix(c, uSkyTop, smoothstep(0.18, 0.95, h));
   float s = max(dot(d, uSunDir), 0.0);
   c += uSunColor * (0.22 * pow(s, 6.0) + 0.35 * pow(s, 48.0)) * mix(1.0, 0.45, uNight);
+  if (uFlash > 0.0) c += vec3(0.5, 0.6, 0.85) * uFlash * (0.35 + 0.65 * pow(max(dot(d.xz, vec2(sin(uBolt.x), cos(uBolt.x))), 0.0), 3.0)) * mix(1.0, 0.6, uNight);
   return c;
 }
 `;

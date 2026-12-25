@@ -52,6 +52,26 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
 
+## New in v0.13
+
+- Dynamic weather during races. See below. Time trials are always calm, and drive exactly as in v0.12.
+- New files, both in the `sw.js` precache list: `weather.js` (simulation, no Three.js) and `weatherView.js` (light, haze, rain, spray). `VERSION` is 0.13.0 in `sw.js` and `version.js`.
+- `tools/weather-sim.mjs` races every track with the weather on and off, on the real waves. `tests/weather-engine.test.mjs` covers the engine side. `tests/index.js` now imports every test file, so `node --test tests/` runs the lot.
+
+### Weather
+
+The content half owns the phases, the timetable and which track gets what: `docs/CONTENT.md`, "v0.13 dynamic weather". `content.js` hands over `content.weather` (`weatherAt`) and `content.forecast` (`weatherForTrack`), or null if they are missing, and then it is always calm.
+
+- **`Race.weather`** is a `Weather`. Each physics step it takes one sample for everybody. Without the `weather` option (menus, `balance-sim.mjs`) it stays calm. It has its own random stream, so weather never changes the grid or the AI's moods. A sample with a missing or non-numeric field counts as calm.
+- **Sea**: `setSea(k)` in `waves.js` scales the track's own wave height, for physics and shaders at once, up to 3 m. The pace of the waves never changes, because their phase is time times speed and the whole sea would jump.
+- **Wind**: a sideways push of up to `WIND` 7.2 m/s2 on a boat of average weight, less on heavy ones. 35% of it blows all the time, the rest comes in gusts. Weaker head-on, in the air and in hidden paths. None at a standstill, before GO, or down a waterfall. It swings slowly, by about 24 degrees at most.
+- **Gusts** (`GUST`): 1.4 s of warning, 0.8 s to build, 1.1 s at full strength, 1.2 s to go, then 2.6 to 4.6 s of rest. Hands off the wheel, one gust moves a boat 1 m (chop), 2 to 3 m (squall) or 3 to 5 m (storm).
+- **Lightning** is only light and sound. The content's rate is saved up, not rolled for, so flashes come about as often as it says. One smooth flash each, at least 2.5 s apart, a fifth as bright with reduced motion.
+- **Telegraphing**: `STORM IN 5 S` in the middle of the screen with a horn, a countdown under the phase name on the right, then a 3 s blend. An arrow shows where the wind pushes you, up being straight ahead. `GUST COMING`, more spray off the crests and a rising whoosh announce a gust. Track select shows the worst to expect (`FORECAST STORM`).
+- **Visibility**: haze is capped at `THICKEST` 0.0042, which hides about a third of the contrast at 150 m. Lens drops keep to the rim of the view.
+- **AI**: in foul weather it steers against its drift, keeps up to 2.5 m further from the edges and allows itself up to 14% less grip in bends (`FOUL` in `ai.js`).
+- **Drawing**: colours blend towards slate and back by one number, `gloom`. The rain is one instanced mesh that wraps round each viewport's camera, with 45% of the streaks on LOW. Lens drops are part of the final pass, so LOW has none. Fair weather restores every value it changed.
+
 ## New in v0.12
 
 - Time trials with ghost boats. See below. Races, Ring Master and split-screen are unchanged.
@@ -304,6 +324,9 @@ Each step the race tells every AI boat how close the nearest human behind is, an
 
 | What | Where |
 |---|---|
+| Strength of the wind, shape and spacing of gusts | `WIND`, `STEADY`, `GUST` in `weather.js`; `WIND_ALONG`, `WIND_AIR`, `WIND_LEE` in `boat.js` |
+| Haze, rain, darkness | `HAZE`, `THICKEST`, `DROPS`, `gloom` in `weatherView.js` |
+| How careful the AI is in bad weather | `FOUL` in `ai.js` |
 | Speed of hidden paths | `CURRENT` 1.45 (top speed), `CURRENT_PUSH` 2.2 (thrust) in `boat.js` |
 | Feel of a plunge | `PLUNGE`, `FALL_PULL`, `FALL_STEER`, `FALL_TURN`, `SURGE` in `boat.js`; `this.fall` in `view.js` |
 | What counts as a waterfall | `FALL_SLOPE` 0.45, `FALL_MIN` 5 in `track.js` |
@@ -528,6 +551,27 @@ Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery fie
 
 ## Checked
 
+v0.13, in Node and headless Chromium with software GL, no page errors. The AI drove for the players, with frames stepped by hand:
+
+- 1P on MEDIUM and HIGH, 2P and 4P on LOW, touch layout at 844x390, and a time trial on Squall Line.
+- Storm, pause, boat select, track select, trial: sea, fog, light and rain all return to the track's own. Three restarts in a storm: no growth in geometries, textures or programs.
+- Time trials: the AI's lap on all six tracks is identical to v0.12's, recording included, so old ghosts and records stay fair. A race without weather ends its first 30 s in the same state too.
+- The simulation takes as long as in v0.12.
+- Tests: 71 of 71. Screenshots: `docs/stormwake-v13-*.png`.
+
+`node tools/weather-sim.mjs`, Arcade, 6 AI boats on Normal, 2 seeds. Everybody finished and nobody needed a respawn:
+
+| Track | Winner, calm | Winner, weather | Last, calm | Last, weather | Hits a boat a minute, calm / weather |
+|---|---|---|---|---|---|
+| Mango Bay | 97.8 s | 100.2 | 106.6 | 111.2 | 7.6 / 7.4 |
+| Blue Rift | 126.6 | 135.2 | 149.7 | 151.4 | 6.4 / 6.7 |
+| Ion Quay | 121.4 | 121.7 | 131.4 | 133.9 | 10.0 / 7.4 |
+| Squall Line | 147.4 | 167.3 | 170.0 | 181.0 | 4.5 / 3.3 |
+| Copper Cut | 128.2 | 129.1 | 138.3 | 139.8 | 7.9 / 8.7 |
+| Tokyo Daybreak | 132.0 | 135.1 | 150.5 | 155.2 | 6.1 / 6.4 |
+
+On Squall Line most of that is the waves: with the wind or the AI's caution switched off it is just as slow.
+
 v0.12, in Node and headless Chromium with software GL, no page errors. Laps were driven by the AI in the player's seat, with frames stepped by hand unless noted:
 
 - Whole laps: first time, then a slower one in another boat against the ghost, results, records and medals back on track and boat select.
@@ -717,6 +761,11 @@ v0.1:
 - With content blocked, the stubs load and race. The browser logs 404s in that case.
 
 ## Not done, or not checked
+
+- v0.13 needs a person and a real GPU: whether gusts feel fair or too weak, how readable a storm is at boost speed and in 4P, frame rate with rain on HIGH, and the rain, wind, thunder and warning sounds, which nobody has heard.
+- On tracks with small waves the weather is mostly wind, rain and light: 1.28 times Ion Quay's 0.35 m is still a flat sea. The multipliers are the content half's, and its validator stops at 1.5.
+- There is no switch to turn weather off, and no stormy time trial. Trials have one kind of weather, calm, because records are kept per course.
+- There is no announcer line for weather.
 
 - v0.12 needs a person and a real GPU: how readable the ghost is at speed on bright water, whether it distracts, and new medal times (`TIME_TARGETS`, the content half's), which are far too generous now.
 - There is no switch to hide the ghost, no quick-restart key (it is in the pause menu), and no button to clear records.

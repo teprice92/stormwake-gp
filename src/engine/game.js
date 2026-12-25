@@ -298,7 +298,7 @@ export class Game {
     const { boats } = this.content;
     const picks = Array.from({ length: this.players }, (_, p) => boats[this.boatIndex[p]]);
     const humans = picks.map((b) => this.unlocks.look(b)), pool = boats.filter((b) => !picks.includes(b));     // rivals stay in stock colours
-    this._setRace(new Race({ track: this.world.track, rules: this.rules, difficulty: this.difficulty, humans, pool: pool.length ? pool : boats, found: this.finds.of(this.trackDef), chaos: this._passes, seed: Math.floor(Math.random() * 1e9) }));
+    this._setRace(new Race({ track: this.world.track, rules: this.rules, difficulty: this.difficulty, humans, pool: pool.length ? pool : boats, found: this.finds.of(this.trackDef), chaos: this._passes, weather: this.content.weather, seed: Math.floor(Math.random() * 1e9) }));
     if (this.race.trial) this._setTrial(this.race.trial);
     this.cams = humans.map(() => new ChaseCamera());
     this.huds = this.race.humans.map((e) => new Hud(this.hudRoot, e, this.race, humans.length === 1));
@@ -361,14 +361,14 @@ export class Game {
     this.inputs = race.humans.map((e) => this.input.read(e.player, this.players));
     race.chaos.cap = this.players > 2 || this.tier === 'low' ? 1 : 2;         // each one costs a wake, spray and shadows in every viewport
     if (dt > 0) for (let i = 0; i < n; i++) race.step(h, this.inputs);
-    this.world.update(race.time, dt);
+    this.world.update(race.time, dt, race.weather, race.humans.map((e) => e.boat));
     const pull = new Map(); for (const h of race.humans) if (h.draftOf) pull.set(h.draftOf, Math.max(pull.get(h.draftOf) || 0, 0.25 + 0.75 * h.boat.draft));
     race.entries.forEach((e, i) => { this._events(e, this.boatViews[i]); this.boatViews[i].update(dt, race.time, pull.get(e) || 0); this._machine(e.player, this.boatViews[i], race.time); });
     this.ghostView?.update(dt, race.clock, race.time, race.humans[0].boat);
-    this.chaosView.update(dt, race.time, pull); this._traffic(race);
+    this.chaosView.update(dt, race.time, pull); this._traffic(race); this._weather(race);
     this.pickupView.update(race.time); this.dramaView.update(race.time, dt);
     this.world.particles.flush();
-    if (this.state !== 'race' && this.state !== 'results') { this.audio.engines([]); this.audio.traffic([]); return; }
+    if (this.state !== 'race' && this.state !== 'results') { this.audio.engines([]); this.audio.traffic([]); this.audio.weather(null); return; }
     this.audio.engines(this.state === 'race' ? race.humans.map((e) => e.boat) : []);
     const c = race.clock < -3 ? '' : race.clock < 0 ? String(Math.ceil(-race.clock)) : 'GO';
     if (c !== this.count) { this.count = c; if (c) this.audio.countdown(c); }
@@ -403,6 +403,18 @@ export class Game {
     }
     events.length = 0;
     this.audio.traffic(on ? live.map((v) => ({ type: v.type, near: this._ears(race, v), on: v.behavior !== 'breach' || v.speed > 0 })) : []);
+  }
+  /** Warnings, wind, rain and thunder. */
+  _weather({ weather: w }) {
+    const on = this.state === 'race';
+    for (const ev of w.events) {
+      if (!on) continue;
+      if (ev.type === 'warn') { this.huds.forEach((h) => h.forecast(ev)); this.audio.play(ev.phase === 'clearing' || ev.phase === 'calm' ? 'fair' : 'foul'); }
+      if (ev.type === 'gust') this.audio.play('gust', w.now.windStrength);
+      if (ev.type === 'flash') this.audio.play('thunder', ev.far);
+    }
+    w.events.length = 0;
+    this.audio.weather(on ? { rain: w.now.rainIntensity, wind: w.wind.level } : null);
   }
   /** Metres from whichever player is closest. */
   _ears(race, v) { return Math.min(...race.humans.map((h) => Math.hypot(h.boat.x - v.x, h.boat.z - v.z))); }
@@ -505,7 +517,8 @@ export class Game {
     this._applyTier();
     // Behind menus the glow is held back so panels and type stay clean.
     const calm = this.state === 'race' || this.state === 'pause' ? 1 : 0.6;
-    const look = { strength: calm * (world.theme.night ? 1 : world.theme.sunset ? 0.8 : 0.75), threshold: world.theme.night ? 0.75 : 1.05 };
+    const look = { strength: calm * (world.theme.night ? 1 : world.theme.sunset ? 0.8 : 0.75), threshold: world.theme.night ? 0.75 : 1.05,
+      wet: this.state === 'race' || this.state === 'pause' ? u.uRain.value : 0, clock: this.race?.time || 0 };
     for (const { rect: [x, y, vw, vh], cam, focus, entry } of this.views) {
       const px = Math.round(x * w), py = Math.round(y * h), pw = Math.round((x + vw) * w) - px, ph = Math.round((y + vh) * h) - py;
       if (pw < 2 || ph < 2) continue;
@@ -520,7 +533,7 @@ export class Game {
         v.model.group.visible = v.boat === focus || Math.hypot(v.boat.x - cam.position.x, v.boat.y - cam.position.y, v.boat.z - cam.position.z) > 6.5;
       }
       this.chaosView?.clip(cam); if (entry) this.ringView?.show(entry, this.race.time);
-      world.aim(cam, focus);
+      world.aim(cam, focus); world.weather.aim(focus);
       this.post.render(world.scene, cam, pw, ph, look);
     }
     this.post.endFrame();
@@ -550,7 +563,7 @@ export class Game {
     const t = TIERS[this.tier], size = t.shadow[this.views.length > 2 ? 1 : 0], key = `${this.tier}:${size}`;
     this.post.setTier(this.tier);
     if (this.shadowKey === key) return;
-    this.shadowKey = key; this.world.setShadows(size, t.plants);
+    this.shadowKey = key; this.world.setShadows(size, t.plants); this.world.weather.detail = this.tier === 'low' ? 0.45 : 1;
   }
 
   // Too slow? Trade resolution first, then (on AUTO) a whole quality tier, then more resolution.

@@ -15,6 +15,7 @@ const FALL_TURN = 2.6;                                            // how fast th
 const SURGE = 0.16, SURGE_MAX = 9;                                // forward speed a big landing gives back, per metre fallen and at most, m/s
 const CURRENT = 1.45, CURRENT_PUSH = 2.2;                         // hidden paths are fast water: top speed and thrust
 const DOWNHILL = 0.55;                                            // share of gravity that pulls a boat down sloping water
+const WIND_ALONG = 0.25, WIND_AIR = 0.45, WIND_LEE = 0.3;             // share of the wind felt head-on or from astern, in the air, and between the walls of a hidden path
 const K_BUOY = 62, K_DAMP = 9.5; // heave spring / damping (per unit mass)
 
 /** Ruleset boost block to engine units. The meter runs 0..1. Rulesets write startAmount and drainPerSec out of 100
@@ -85,7 +86,8 @@ export class Boat {
     this.events.push({ type: 'pickup', amount: this.boost - before, tier, fresh: before === 0 });
   }
 
-  step(dt, t, input, track) {
+  /** `wind`: push on an average boat in m/s2, { x, z }, or null. */
+  step(dt, t, input, track, wind = null) {
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     const rx = -fz, rz = fx;
     let u = this.vx * fx + this.vz * fz;
@@ -139,6 +141,12 @@ export class Boat {
     if (this.plunge && u > 8) {                             // a long fall is steered: the flight path follows the bow, at no cost in speed
       const a = Math.atan2(v, u) * Math.exp(-FALL_TURN * dt), sp = Math.hypot(u, v);
       u = sp * Math.cos(a); v = sp * Math.sin(a);
+    }
+    // Wind shoves the hull sideways; the water it sits in gives most of that back. A heavy boat minds it less. Nobody is blown about at a
+    // standstill, or down a waterfall, where the player has enough to do.
+    if (wind && (wind.x || wind.z) && !this.plunge) {
+      const k = (clamp(au / 12, 0, 1) * (inWater > 0.1 ? 1 : WIND_AIR) * (this.path ? WIND_LEE : 1) * dt) / Math.sqrt(this.mass / 1.1);
+      u += (wind.x * fx + wind.z * fz) * WIND_ALONG * k; v += (wind.x * rx + wind.z * rz) * k;
     }
     this.vx = fx * u + rx * v; this.vz = fz * u + rz * v;
 

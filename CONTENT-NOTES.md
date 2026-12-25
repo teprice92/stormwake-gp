@@ -1,3 +1,9 @@
+# v0.13 dynamic weather
+
+Import `weatherAt` from `src/content/tracks.js`. Call `weatherAt(track, elapsedSec, rules.mode)` with the raw track and shared simulation seconds since GO, excluding pauses. Use one sample for all boats, physics and views. Apply `waveAmpMult` to the original theme amplitude once. Wind strength, gustiness, rain intensity and fog density are normalized. Lightning frequency is in Hz. Show `nextPhase` and the rounded-up `remainingSec` while `warning` is true. The sampler already blends all six fields.
+
+Pass the string `time-trial` for trials and ghost playback. Preserve the original wave clock and theme, with no additional effects. Squall Line has the longest storm, followed by Blue Rift. See docs/CONTENT.md for timing and exact fields. Run `node --test tests/*.test.mjs` to include weather.
+
 # v0.12 time trials
 
 Import `TIME_TRIAL`, `TIME_TARGETS` and `medalForTime(trackId, timeSec)` from src/content/rules.js. Add TIME_TRIAL separately at mode selection to preserve the six existing RULESETS. Its id and mode are `time-trial`. Force one local racer, one standing-start lap, no AI, collisions or catch-up. Start empty, refill only from pickups and show rocket form whenever boost > 0. TIME_TARGETS[trackId] gives { gold, silver, bronze } in seconds. Medal returns lowercase or null.

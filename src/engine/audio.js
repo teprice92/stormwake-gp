@@ -3,7 +3,7 @@ import { readStore, writeStore } from './customTracks.js';
 import { AudioAssets } from './audioAssets.js';
 import { Music } from './music.js';
 import { Sfx } from './sfx.js';
-import { EngineVoice, TrafficVoice, engineLoops } from './engineSound.js';
+import { EngineVoice, TrafficVoice, WeatherVoice, engineLoops } from './engineSound.js';
 
 // Announcer lines. MAIN ones always get through. CHATTER only speaks into silence, and is cut off by a main line.
 const MAIN = ['3', '2', '1', 'go', 'final-lap', 'finish'];
@@ -107,14 +107,14 @@ export class Audio {
     this._bakeEngines();
   }
   async resultsScene() { this._scene(); if (!(await this.music.results())) this.play('podium'); }
-  pause(on) { this.paused = on; this._muffle(); this._hush(); this.engines([]); this.traffic([]); }
+  pause(on) { this.paused = on; this._muffle(); this._hush(); this.engines([]); this.traffic([]); this.weather(null); }
 
   // Left until the first race, whose loading hides the few milliseconds it takes.
   _bakeEngines() { if (this.ctx) this.loops ??= engineLoops(this.ctx); }
 
   /** `menu`: the title call may run on from one menu screen to the next. */
   _scene(menu = false) {
-    this.paused = false; this._muffle(); this.engines([]); this.traffic([]);
+    this.paused = false; this._muffle(); this.engines([]); this.traffic([]); this.weather(null);
     if (!menu) this.titleWait = null;
     if (!menu || this.line?.name !== 'title') this._hush();
   }
@@ -207,6 +207,12 @@ export class Audio {
   }
   /** Siren, ship's horn or roar, as a player gets the warning. */
   hail(type) { if (this._live) { this._dip(0.5, type === 'tour' ? 1.3 : 0.9); this.play(`hail-${type}`); } }
+  /** Rain and wind, every frame: { rain, wind }, both 0 to 1. Null goes quiet. */
+  weather(w) {
+    if (!this.ctx) return;
+    if (!w || !(w.rain > 0.01 || w.wind > 0.01)) { this.storm?.stop(); this.storm = null; return; }
+    (this.storm ||= new WeatherVoice(this.ctx, this.fxDuck, this.sfx.noise)).update(w);
+  }
   /** Passing traffic, every frame: [{ type, near, on }], with `near` in metres. */
   traffic(list) {
     if (!this.ctx) return;

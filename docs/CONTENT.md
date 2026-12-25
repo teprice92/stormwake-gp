@@ -207,3 +207,34 @@ For a new course, estimate gold, silver and bronze by dividing engine Track.leng
 Pass parsed JSON to validateGhost and check its { ok, errors } result. Use only the listed fields, nonblank IDs up to 128 UTF-16 code units, positive finite timeSec ≤ 600 and 2–6001 dense eight-number tuples. All values must be finite. Timestamps increase strictly from zero, excluding countdown and pauses. Replace a duplicate finish sample. Interpolate world positions and use shortest-angle interpolation for rotations. Hold the preceding rocket flag until the next sample. Ghosts are visual only and cannot trigger pickups or gates.
 
 Share one best across boats per stable course ID. On a strictly faster valid finish, write the best record, then replace or clear the old ghost. Recompute the medal from timeSec on load. Ignore corrupt or unavailable storage and skip ghosts whose track, boat or finish time differs from the best or whose boat is unavailable. Give distinct course IDs to generated variants before saving.
+
+## v0.13 dynamic weather
+
+Import `weatherAt(track, elapsedSec, mode)` and `weatherForTrack(track)` from src/content/tracks.js. Pass raw track data, finite shared race seconds from GO excluding pauses, and the ruleset mode string. Reset on restart. Sample once per simulation step for every human, AI and camera. Keep gusts and flashes synchronized by race time. Weather never fills boost. Start at zero, collect fuel only from track pickups and use rocket form whenever the meter is positive.
+
+The sample includes `phase`, `nextPhase`, `remainingSec`, `warning` and the following values from `WEATHER_PHASES`.
+
+| Field | Meaning |
+| --- | --- |
+| waveAmpMult | Multiply the original theme.waveAmp by 1–1.5. Keep wave speed unchanged. |
+| windStrength | Sustained wind, 0–1 |
+| gustiness | Wind variation, 0–1 |
+| rainIntensity | Rain amount, 0–1 |
+| fogDensity | Extra haze over the track theme, 0–1 |
+| lightningHz | Average flashes per second, 0–0.2 |
+
+Start calm, climb through chop and squall up to the selected peak, then spend 12 seconds clearing before repeating. Each intermediate phase lasts 10 seconds. Durations include the outgoing transition. Announce the next phase when warning becomes true with 5 seconds left (`WEATHER_WARNING_SEC`). The sampler blends linearly over the last 3 seconds (`WEATHER_BLEND_SEC`). For example, Squall Line warns of storm at 27 s, starts blending at 29 s and reaches storm at 32 s.
+
+Add a separate entry to `WEATHER_PROFILES` by stable track ID. Leave track JSON unchanged. Use `validateWeatherProfile` and `validateWeatherPhase` from schema.js. Both return { ok, errors }. Profiles accept only peak (chop, squall or storm), calmSec (12–30) and peakSec (8–16). Treat catalog entries as read-only.
+
+| Track | calmSec | peak | peakSec |
+| --- | ---: | --- | ---: |
+| Squall Line | 12 | storm | 16 |
+| Blue Rift | 16 | storm | 10 |
+| Ion Quay | 16 | squall | 14 |
+| Mango Bay | 20 | squall | 10 |
+| Tokyo Daybreak | 18 | chop | 16 |
+| Copper Cut | 24 | chop | 12 |
+| Generated or unknown ID (DEFAULT_WEATHER) | 20 | chop | 12 |
+
+For `time-trial` the sample stays calm with waveAmpMult 1, all other effects zero, warning false and null nextPhase and remainingSec. Preserve the v0.12 wave timing and original theme for attempts, restarts and ghost playback. Keep this baseline stable for v1 records.

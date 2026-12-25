@@ -6,6 +6,7 @@ import { Drama } from './drama.js';
 import { Rings, hasRings, ringMode } from './rings.js';
 import { Trial, trialMode } from './trial.js';
 import { Chaos, DEFAULT_CHAOS } from './chaos.js';
+import { Weather } from './weather.js';
 import { clamp, damp, num, rng, smooth, wrapAngle } from './util.js';
 
 const IDLE = { throttle: 0, brake: 0, steer: 0, boost: false, jump: false, reset: false };
@@ -27,8 +28,9 @@ const HULL_R = 1.55, HULL_OFF = 1.7;
 /** Pure race simulation: boats, collisions, boost pickups, laps, order. */
 export class Race {
   /** humans: array of boat defs (one per player); pool: boat defs for AI; found: collectables already in the player's collection, by index;
-   *  chaos: timetable of passing traffic, [] for none; difficulty: how well the AI drives, an id from difficulty.js. */
-  constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN, found = [], chaos = track.def.chaos ?? DEFAULT_CHAOS, difficulty }) {
+   *  chaos: timetable of passing traffic, [] for none; difficulty: how well the AI drives, an id from difficulty.js;
+   *  weather: (track def, seconds since GO, rules.mode) => sample, from the content. Left out, it stays calm. */
+  constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN, found = [], chaos = track.def.chaos ?? DEFAULT_CHAOS, difficulty, weather = null }) {
     this.track = track;
     this.rules = rules;
     /** Time trial: the recording, and what there is to beat. Else null. */
@@ -39,6 +41,7 @@ export class Race {
     this.time = 0;               // drives the water
     this.clock = -countdown;     // race clock, negative during the countdown
     this.random = rng(seed);
+    this.weather = new Weather(weather && ((sec) => weather(track.def, sec, rules.mode)), seed);     // before the boats, which are put on its water
     this.collisions = rules.collisions !== false;
     this.rubber = clamp(num(rules.rubberBand, 0.4), 0, 1);
     const boost = normalizeBoost(rules.boost);
@@ -89,6 +92,8 @@ export class Race {
     let lead = -Infinity;
     for (const h of this.humans) lead = Math.max(lead, h.progress);
     this._draft(dt);
+    this.weather.step(dt, this.clock);
+    const { wind, rough } = this.weather;
 
     for (const e of this.entries) {
       const b = e.boat;
@@ -98,7 +103,7 @@ export class Race {
         this._launch(e, inp, dt, live);
       } else {
         if (e.player < 0) { this._mood(e); if (live && e.launch >= 0) { if (this.random() < this.level.start) this._rocket(b); e.launch = -1; } }
-        inp = e.driver.update(dt, b, track, boats, this.pickups, e.player < 0 ? e.mood : undefined, e.player < 0 && live ? this.rings?.goal(e) : null);
+        inp = e.driver.update(dt, b, track, boats, this.pickups, e.player < 0 ? e.mood : undefined, e.player < 0 && live ? this.rings?.goal(e) : null, rough);
         if (e.player >= 0) { b.pace = 0.8; }
         else {
           // Rubber band: chase when behind the best human, ease off when ahead. The front two chase with less help.
@@ -109,7 +114,7 @@ export class Race {
       if (!live) inp = IDLE;
       e.resetCool -= dt;
       if (inp.reset && e.resetCool <= 0) this._respawn(e);
-      b.step(dt, this.time, inp, track);
+      b.step(dt, this.time, inp, track, wind);
     }
     this.drama.step(dt, this.time, this.entries, live);
     if (live) this.chaos.step(dt, this.clock, this.time, this.entries);

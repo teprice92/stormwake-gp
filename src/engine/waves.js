@@ -19,7 +19,9 @@ export const WAVES = DEFS.map(({ a, l, d, p }) => {
   return { a, l, p, kx: Math.cos(d) * k, kz: Math.sin(d) * k, w: Math.sqrt(G * k) };
 });
 
-export const waveState = { amp: 1, speed: 1 };
+/** `amp` is what everything reads: the track's own height (`base`) times what the weather makes of it. */
+export const waveState = { amp: 1, speed: 1, base: 1 };
+const HIGHEST = 3;             // metres of amplitude, whatever track and weather add up to
 
 // Rest height of the water, for courses with drops and climbs: a square grid of heights baked by Track.levelField().
 // Null on flat courses. Physics and shaders read the same grid the same way.
@@ -40,9 +42,13 @@ export const waterLevel = (x, z) => (field ? level(x, z).h : 0);
 /** `levels`: from Track.levelField(), or null for flat water. */
 export function configureWaves(amp, speed, levels = null) {
   field = levels;
-  waveState.amp = Math.min(3, Math.max(0.05, Number.isFinite(amp) ? amp : 1));
+  waveState.amp = waveState.base = Math.min(HIGHEST, Math.max(0.05, Number.isFinite(amp) ? amp : 1));
   waveState.speed = Math.min(4, Math.max(0, Number.isFinite(speed) ? speed : 1));
 }
+
+/** Weather: the same waves, `k` times as high. Their pace never changes with it, because the phase is time times speed and
+ *  the whole sea would jump. Every step of a race calls this, so physics and shaders stay on one surface. */
+export function setSea(k) { waveState.amp = Math.min(HIGHEST, Math.max(0.05, waveState.base * k)); }
 
 /** Water surface height in metres at world (x, z) and time t (seconds). */
 export function waveHeight(x, z, t) {

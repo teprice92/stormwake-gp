@@ -1,6 +1,7 @@
 import { clamp, fmtTime, ordinal } from './util.js';
 import { RING_COLOR } from './rings.js';
 import { MEDALS, fmtGap, fmtMs } from './trial.js';
+import { PHASES, phaseName } from './weather.js';
 
 const PCOL = ['#ff7a2b', '#2fd4ff', '#b7ff3c', '#ff5fc4'];
 const PICKUP = { blue: '#1f8bff', red: '#ff2a2a' };       // on the map
@@ -34,6 +35,7 @@ export class Hud {
       <div class="h-speed"><div><b data-k="mph"></b><span>MPH</span></div>
         <div class="h-boost" data-k="meter"><i data-k="bar"></i><u></u></div><span class="h-bl" data-k="bl">BOOST</span></div>
       <div class="h-draft" data-k="draft"><b>SLIPSTREAM</b><i><u data-k="pull"></u></i></div>
+      ${race.weather.at && !race.trial ? '<div class="h-wx" data-k="wx"><svg viewBox="-12 -12 24 24" data-k="vane" aria-hidden="true"><path d="M0-11 8 2 2.6 .6V11h-5.2V.6L-8 2Z"/></svg><b data-k="sky"></b><span data-k="next"></span></div>' : ''}
       <div class="h-traffic" data-k="traffic"><b data-k="who"></b><span data-k="where"></span></div>
       <div class="h-msg" data-k="msg" aria-live="polite"></div><div class="h-pops" data-k="pops"></div>
       <div class="h-count" data-k="count"></div><div class="h-warn" data-k="warn"></div>`;
@@ -89,6 +91,18 @@ export class Hud {
     setClass(this.k.traffic, 'on', !over); if (over) { this.visitor = null; return; }
     const side = (v.hold ?? v.lat) < b.loc.lat ? 'LEFT' : 'RIGHT';
     setText(this.k.where, chase ? `${d < -12 ? 'BEHIND YOU, ' : ''}PASSING ${side}` : `${v.behavior === 'breach' ? 'BREACHING' : 'CROSSING'} AHEAD  ${Math.max(0, Math.round(d / 10) * 10)} M`);
+  }
+
+  /** The weather is about to turn. */
+  forecast({ phase, sec }) { this.pop(phase === 'calm' ? 'CALM WATER AHEAD' : phase === 'clearing' ? 'SKY IS CLEARING' : `${phaseName(phase)} IN ${Math.ceil(sec)} S`, phase === 'clearing' || phase === 'calm' ? 'green' : 'red'); }
+  /** What it is doing now, what comes next, and an arrow for where the wind will push you: up is straight ahead. */
+  _sky() {
+    const { k } = this; if (!k.wx) return;
+    const { now, wind, gust } = this.race.weather;
+    setText(k.sky, phaseName(now.phase)); if (k.wx._p !== now.phase) { k.wx._p = now.phase; k.wx.style.setProperty('--w', PHASES[now.phase]?.tone || '#fff'); }
+    setText(k.next, gust.coming ? 'GUST COMING' : now.warning && now.nextPhase ? `${phaseName(now.nextPhase)} IN ${Math.ceil(now.remainingSec)}` : gust.power > 0.1 ? 'GUST' : '');
+    setClass(k.wx, 'warn', gust.coming || now.warning); setClass(k.wx, 'wind', wind.level > 0.03); setClass(k.wx, 'gust', gust.coming || gust.power > 0.1);
+    k.vane.style.transform = `rotate(${(this.e.boat.yaw - wind.yaw).toFixed(2)}rad) scale(${(0.55 + 0.45 * Math.min(1, wind.level * 1.6 + (gust.coming ? 0.4 : 0))).toFixed(2)})`;
   }
 
   /** Kick the meter so a pickup registers without looking for the number. */
@@ -162,7 +176,7 @@ export class Hud {
     const c = clock < -3 ? '' : clock < 0 ? String(Math.ceil(-clock)) : clock < 0.9 ? 'GO!' : '';
     if (c !== this.lastCount) { this.lastCount = c; k.count.textContent = c; k.count.classList.remove('in'); if (c) { void k.count.offsetWidth; k.count.classList.add('in'); } }
     setText(k.warn, e.wrongWay > 0.8 ? 'WRONG WAY' : '');
-    this._traffic(); this._drawMap();
+    this._sky(); this._traffic(); this._drawMap();
   }
 
   _drawMap() {

@@ -61,7 +61,7 @@ export function createWater(uniforms) {
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime; uniform float uAmp; uniform vec3 uDeep; uniform vec3 uCrest; uniform float uFresnelMax; uniform sampler2D uNoise;
+      uniform float uTime; uniform float uAmp; uniform vec3 uDeep; uniform vec3 uCrest; uniform float uFresnelMax; uniform sampler2D uNoise; uniform float uRain;
       uniform sampler2D uShore; uniform vec3 uShoreBox; // centre x, z and 1 / size
       ${SKY_GLSL} ${FOG_GLSL} ${SHADOW_GLSL}
       varying vec3 vW; varying vec2 vG; varying float vH;
@@ -71,6 +71,17 @@ export function createWater(uniforms) {
         vec4 n2 = texture2D(uNoise, vW.zx * 0.074 + uTime * vec2(-0.021, 0.013));
         vec2 d = (n1.xy - 0.5) * 0.3 + (n2.xy - 0.5) * 0.34;
         d *= 1.0 / (1.0 + dist * 0.006);
+        // Rain: the surface goes dull and rough, and close by every drop leaves a ring.
+        float pock = 0.0;
+        if (uRain > 0.01) {
+          d *= 1.0 + 0.5 * uRain;
+          if (dist < 55.0) {
+            vec2 q = vW.xz * 2.1, id = floor(q); float h = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453), age = fract(uTime * 1.6 + h * 7.0);
+            vec2 o = fract(q) - 0.5 - (vec2(h, fract(h * 17.0)) - 0.5) * 0.5; float r = length(o), at = r - age * 0.42;
+            pock = smoothstep(0.07, 0.0, abs(at)) * (1.0 - age) * step(fract(h * 31.0), uRain) * (1.0 - dist / 55.0);
+            d += o / (r + 0.01) * pock * sign(at) * 0.55;
+          }
+        }
         vec3 N = normalize(vec3(-vG.x * 1.2 + d.x, 1.0, -vG.y * 1.2 + d.y));
         float ndv = max(dot(N, V), 0.0);
         float fres = min(0.03 + 0.97 * pow(1.0 - ndv, 5.0), uFresnelMax);
@@ -110,7 +121,7 @@ export function createWater(uniforms) {
         float sets = pow(0.5 + 0.5 * sin(ragged * 1.05 + uTime * 1.15), 5.0) * smoothstep(11.0, 2.0, shore);
         float wash = smoothstep(3.4, 0.4, ragged + sin(uTime * 0.8 + vW.x * 0.07) * 0.9);
         float surf = max(wash, sets * 0.8) * smoothstep(0.34, 0.62, n2.b * 0.5 + n3.b * 0.5) / (1.0 + dist * 0.003);
-        foam = max(foam, surf * 0.9);
+        foam = max(max(foam, surf * 0.9), pock * 0.18);
         vec3 foamCol = mix(vec3(0.92), uFogColor, 0.25) * mix(1.0, 0.4, uNight) * mix(0.62, 1.0, sun);
         col = mix(col, foamCol, foam);
         col = mix(col, uFogColor, fogAmount(dist));

@@ -85,3 +85,18 @@ export class TrafficVoice {
     this.parts[0].onended = () => this.bus.disconnect();
   }
 }
+
+/** Rain on the water and the wind over it, for everybody at once. */
+export class WeatherVoice {
+  constructor(c, out, noise) {
+    this.c = c; this.bus = c.createGain(); this.bus.connect(out); this.src = c.createBufferSource(); this.src.buffer = noise; this.src.loop = true;
+    const path = (type, f, q) => { const flt = c.createBiquadFilter(), g = c.createGain(); flt.type = type; flt.frequency.value = f; flt.Q.value = q; g.gain.value = 0; this.src.connect(flt); flt.connect(g); g.connect(this.bus); return [flt, g]; };
+    [this.hiss, this.rain] = path('highpass', 2600, 0.5); [this.howl, this.wind] = path('bandpass', 420, 2.6);
+    this.src.start(0, Math.random());
+  }
+  update({ rain, wind }) {
+    const t = this.c.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.18);
+    set(this.rain.gain, 0.055 * rain); set(this.wind.gain, 0.34 * wind); set(this.howl.frequency, 300 + 620 * wind);
+  }
+  stop() { const t = this.c.currentTime; this.bus.gain.setTargetAtTime(0, t, 0.2); this.src.stop(t + 1.2); this.src.onended = () => this.bus.disconnect(); }
+}

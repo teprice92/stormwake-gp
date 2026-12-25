@@ -9,6 +9,7 @@ import { painted, skinsOf } from './unlocks.js';
 import { liverySwatch } from './boatLivery.js';
 import { MEDALS, MEDAL_COLOR, fmtGap, fmtMs } from './trial.js';
 import { styleOf } from './boatShapes.js';
+import { phaseName } from './weather.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 const btn = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; };
@@ -164,8 +165,8 @@ export class Menu {
       cards.forEach((c, j) => { c.classList.toggle('on', i === j); c.setAttribute('aria-pressed', String(i === j)); });
       const t = list[i];
       if (trial) goals(t.def);
-      const eyes = eyeCount(t.def);
-      pick.replaceChildren(el('b', '', t.def.name), ...(eyes && !t.random ? [el('em', '', `STORM EYES ${g.finds.of(t.def).length}/${eyes}`)] : []), el('span', '', t.random ? `A new generated course. ${g.touch.likely ? 'Tap REROLL RANDOM for another.' : 'Press R to reroll.'}` : t.def.description || ''));
+      const eyes = eyeCount(t.def), sky = trial ? 'ALWAYS CALM' : g.content.forecast && phaseName(g.content.forecast(t.def).peak);
+      pick.replaceChildren(el('b', '', t.def.name), ...(eyes && !t.random ? [el('em', '', `STORM EYES ${g.finds.of(t.def).length}/${eyes}`)] : []), ...(sky && g.content.weather ? [el('em', 'sky', `FORECAST ${sky}`)] : []), el('span', '', t.random ? `A new generated course. ${g.touch.likely ? 'Tap REROLL RANDOM for another.' : 'Press R to reroll.'}` : t.def.description || ''));
     };
     const cards = list.map((t, i) => {
       const c = btn('card', '');

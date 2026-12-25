@@ -29,6 +29,9 @@ export async function loadContent() {
     randomTrack: null,
     // Timetable of passing traffic for a track. Null: the engine's own default (chaos.js).
     chaosFor: typeof tracks?.chaosForTrack === 'function' ? tracks.chaosForTrack : null,
+    // Weather over a race: (track def, seconds since GO, rules.mode) => sample. Null: always calm.
+    weather: typeof tracks?.weatherAt === 'function' ? tracks.weatherAt : null,
+    forecast: typeof tracks?.weatherForTrack === 'function' ? tracks.weatherForTrack : null,
     trial: null,
     validateTrack: typeof schema?.validateTrack === 'function' ? schema.validateTrack : null,
   };

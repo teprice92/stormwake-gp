@@ -157,3 +157,59 @@ export const TRACKS = [
       arch(.73), ...gate(.81), ...gate(.89), ramp(.95,0)]
   }
 ]
+
+// Dynamic weather
+// Multipliers apply to the original theme, never to the previous frame.
+export const WEATHER_PHASES = {
+  calm:     { waveAmpMult: 1,    windStrength: 0,   gustiness: 0,   rainIntensity: 0,   fogDensity: 0,   lightningHz: 0 },
+  chop:     { waveAmpMult: 1.12, windStrength: .3,  gustiness: .2,  rainIntensity: .1,  fogDensity: .1,  lightningHz: 0 },
+  squall:   { waveAmpMult: 1.28, windStrength: .6,  gustiness: .55, rainIntensity: .6,  fogDensity: .35, lightningHz: .05 },
+  storm:    { waveAmpMult: 1.36, windStrength: .85, gustiness: .8,  rainIntensity: .95, fogDensity: .55, lightningHz: .12 },
+  clearing: { waveAmpMult: 1.06, windStrength: .15, gustiness: .1,  rainIntensity: .05, fogDensity: .1,  lightningHz: 0 }
+}
+
+export const WEATHER_PROFILES = {
+  'mango-bay':      { peak: 'squall', calmSec: 20, peakSec: 10 },
+  'blue-rift':      { peak: 'storm',  calmSec: 16, peakSec: 10 },
+  'ion-quay':       { peak: 'squall', calmSec: 16, peakSec: 14 },
+  'squall-line':    { peak: 'storm',  calmSec: 12, peakSec: 16 },
+  'copper-cut':     { peak: 'chop',   calmSec: 24, peakSec: 12 },
+  'tokyo-daybreak': { peak: 'chop',   calmSec: 18, peakSec: 16 }
+}
+export const DEFAULT_WEATHER = { peak: 'chop', calmSec: 20, peakSec: 12 }
+export const WEATHER_WARNING_SEC = 5
+export const WEATHER_BLEND_SEC = 3
+
+export function weatherForTrack(track) {
+  return Object.hasOwn(WEATHER_PROFILES, track.id) ? WEATHER_PROFILES[track.id] : DEFAULT_WEATHER
+}
+
+const levels = ['calm', 'chop', 'squall', 'storm']
+const fields = Object.keys(WEATHER_PHASES.calm)
+
+export function weatherAt(track, elapsedSec, mode) {
+  if (mode === 'time-trial') {
+    return { phase: 'calm', nextPhase: null, remainingSec: null, warning: false, ...WEATHER_PHASES.calm }
+  }
+  const { peak, calmSec, peakSec } = weatherForTrack(track)
+  const top = levels.indexOf(peak)
+  const cycleSec = calmSec + (top - 1) * 10 + peakSec + 12
+  let t = Math.max(0, elapsedSec) % cycleSec
+  for (let i = 0; i <= top + 1; i++) {
+    const phase = i <= top ? levels[i] : 'clearing'
+    const nextPhase = i < top ? levels[i + 1] : i === top ? 'clearing' : 'calm'
+    const duration = i === 0 ? calmSec : i < top ? 10 : i === top ? peakSec : 12
+    if (t >= duration) {
+      t -= duration
+      continue
+    }
+    const remainingSec = duration - t
+    const warning = remainingSec <= WEATHER_WARNING_SEC
+    const sample = { phase, nextPhase, remainingSec, warning, ...WEATHER_PHASES[phase] }
+    if (remainingSec < WEATHER_BLEND_SEC) {
+      const mix = 1 - remainingSec / WEATHER_BLEND_SEC
+      for (const key of fields) sample[key] += (WEATHER_PHASES[nextPhase][key] - sample[key]) * mix
+    }
+    return sample
+  }
+}
