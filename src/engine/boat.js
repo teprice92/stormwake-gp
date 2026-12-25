@@ -172,6 +172,12 @@ export class Boat {
         }
       }
     }
+    // The ends of a sprint: the water turns to treacle, then there is no more of it.
+    const past = track.open ? track.beyond(loc.s) : 0;
+    if (past) {
+      const out = Math.sign(past), v = (this.vx * loc.tx + this.vz * loc.tz) * out;
+      if (v > 0) { const k = (Math.abs(past) > 12 ? 1 : 1 - Math.exp(-7 * dt)) * v * out; this.vx -= loc.tx * k; this.vz -= loc.tz * k; }
+    }
     // Sloping water: a rush on the way down. Climbs cost nothing, or nobody would like them.
     if (track.h && inWater > 0.1) {
       const run = this.vx * loc.tx + this.vz * loc.tz, slope = track.slopeAt(loc.s);

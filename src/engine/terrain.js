@@ -12,9 +12,9 @@ const roll = (s, k) => clamp(0.5 + 0.34 * Math.sin(s * 0.031 + k * 9) + 0.26 * M
 
 /** Returns {mesh, spots, feet}: the banks, places for plants on them, and points along the waterline. Null if there is nothing to build. */
 export function buildBanks(track, look, night) {
-  const L = track.length, rows = Math.round(L / ROW), pos = [], col = [], spots = [], feet = [], glow = [];
+  const L = track.length, rows = Math.round((track.last - track.first) / ROW), pos = [], col = [], spots = [], feet = [], glow = [];
   const p = {}, loc = {}, lim = {}, t = new THREE.Color(), a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
-  const { low, mid, high, rock } = look;
+  let { low, mid, high, rock } = look;          // `at(s)`: other colours along the way
   /** Keep land out of the water, this stretch's or any other's. */
   const sink = (v) => {
     track.locate(v[0], v[2], -1, loc);
@@ -42,7 +42,8 @@ export function buildBanks(track, look, night) {
   for (const side of [-1, 1]) {
     let last = null, first = null, lastWall = null;
     for (let i = 0; i <= rows; i++) {
-      const s = (i % rows) * (L / rows), h = track.heightAt(s), c = track.shortcutAt(s, side), w = c ? track._at : 0;
+      const s = track.open ? track.first + i * ((track.last - track.first) / rows) : (i % rows) * (L / rows), h = track.heightAt(s), c = track.shortcutAt(s, side), w = c ? track._at : 0;
+      if (look.at) ({ low, mid, high, rock } = look.at(s));
       // How much bank there is here: all of it beside high, low or hidden water, none beside the open sea.
       let rise = 0; if (track.h) for (let d = -24; d <= 24; d += 6) rise = Math.max(rise, Math.abs(track.heightAt(s + d)));
       const hid = c ? smooth(c.mouth - 14, c.mouth + 8, w) * (1 - smooth(c.exit - 8, c.exit + 14, w)) : 0, much = Math.max(smooth(0.8, 4, rise), hid);

@@ -290,3 +290,27 @@ export function validateRival(rival) {
   }, 'rival', errors)
   return result(errors)
 }
+
+// Reuse the shared track fields without adding lap settings to the course.
+export function validateSprint(course) {
+  const { type, checkpoints, ...fields } = course ?? {}
+  const errors = []
+  check(type, choice('sprint'), 'sprint.type', errors)
+  if (Object.hasOwn(fields, 'lapsDefault')) errors.push('sprint.lapsDefault: sprints have no laps')
+  for (const error of validateTrack({ ...fields, lapsDefault: 1 }).errors)
+    errors.push(error.replace(/^track\./, 'sprint.').replace(' (loop closes automatically)', ''))
+
+  if (!Array.isArray(checkpoints) || !checkpoints.length) {
+    errors.push('sprint.checkpoints: expected a nonempty array')
+  } else {
+    let previous = 0
+    for (const [i, t] of checkpoints.entries()) {
+      if (!Number.isFinite(t) || t <= previous || t >= 1)
+        errors.push('sprint.checkpoints[' + i + ']: expected increasing progress between start and finish')
+      else previous = t
+    }
+  }
+  if (Array.isArray(fields.props) && !fields.props.some(p => p?.type === 'boost' && p.t > 0 && p.t < 1))
+    errors.push('sprint.props: expected a boost pickup along the course')
+  return result(errors)
+}

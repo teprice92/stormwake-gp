@@ -22,7 +22,7 @@ const reach = (b, x, z) => {
 export function placeEyes(track) {
   return (Array.isArray(track.def.collectables) ? track.def.collectables : []).flatMap((c, i) => {
     if (!Number.isFinite(c?.t)) return [];
-    const s = (((c.t % 1) + 1) % 1) * track.length, off = clamp(Number.isFinite(c.offset) ? c.offset : 0, -1, 1);
+    const s = track.open ? clamp(c.t, 0, 1) * track.length : (((c.t % 1) + 1) % 1) * track.length, off = clamp(Number.isFinite(c.offset) ? c.offset : 0, -1, 1);
     const path = c.shortcut === undefined ? null : track.shortcuts.find((p) => p.id === c.shortcut);
     if (path === undefined) return [];                                   // its hidden path could not be built
     const lat = path ? path.side * path.centre(s) + off * (path.hw - 2) : off * track.half, w = track.at(s, lat);

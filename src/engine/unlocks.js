@@ -27,9 +27,9 @@ export function painted(def, skin) {
 }
 
 export class Unlocks {
-  /** `tracks`: the shipped ones. Only their eyes count, so nobody can mint eyes in the track editor. */
-  constructor({ boats, tracks }, finds) {
-    this.boats = boats; this.tracks = tracks; this.finds = finds;
+  /** `tracks`, `sprints`: the shipped ones. Only their eyes count, so nobody can mint eyes in the track editor. */
+  constructor({ boats, tracks, sprints = [] }, finds) {
+    this.boats = boats; this.tracks = [...tracks, ...sprints]; this.finds = finds;
     // Ids this version doesn't know stay in the store but cost nothing and are never worn.
     const raw = plain(readStore(KEY)), owned = plain(raw.owned), worn = plain(raw.equipped);
     this.owned = {}; this.worn = {}; this.saved = true;

@@ -160,6 +160,63 @@ export const TRACKS = [
 
 // Dynamic weather
 // Multipliers apply to the original theme, never to the previous frame.
+// Separate from the circuit pool used for seeded themes, rivals and lap modes.
+function sprint(course) {
+  return {
+    type: 'sprint', ...course,
+    props: [arch(0), ...course.props, ...course.checkpoints.flatMap(gate), arch(1)]
+      .sort((a, b) => a.t - b.t)
+  }
+}
+
+export const SPRINTS = [
+  sprint({
+    id: 'ember-falls', name: 'Ember Falls',
+    description: 'Climb through sunlit basalt teeth, cut behind the ridge and dive off a twin-arch spillway into the green delta.',
+    theme: { sky: '#ff784c', water: '#09655c', fog: '#ffae76', sun: '#fff3ba', waveAmp: .42, waveSpeed: 1.1 },
+    width: 50,
+    spline: [[0,0],[180,0],[360,50],[520,170],[720,180],[900,60],[1090,0],
+      [1280,80],[1420,240],[1600,320],[1820,320],[2030,240],[2210,100],[2390,70],[2580,70]],
+    checkpoints: [.09,.19,.37,.48,.62,.74,.86,.95],
+    elevation: profile([[0,0],[.1,0],[.45,62],[.51,62],[.55,0],[1,0]]),
+    shortcuts: [{ id: 'cinder', start: .24, end: .34, offset: 2.6 }],
+    chaos: [creature('Caldera Ray', 33, 90, .85)],
+    props: [
+      boost(.035,0), rock(.115,-.94,1), rock(.14,.96,1.4), rock(.165,-.97,1.8),
+      ...entrance('cinder',.24,1), rock(.28,-.95,1.9), boost(.39,-.22),
+      arch(.46), arch(.505), rock(.525,-.98,2), rock(.525,.98,2),
+      red(.59,.48), ramp(.65,.28), boost(.79,-.38), ramp(.89,0,1.2)
+    ],
+    collectables: [edge(.065,-.7), edge(.15,.52), hidden(.29,'cinder'), edge(.41,-.68),
+      edge(.49,.6), edge(.59,.48), air(.662,.28), edge(.765,-.65), air(.902,0), edge(.97,.58)]
+  }),
+  sprint({
+    id: 'polar-relay', name: 'Polar Relay',
+    description: 'Leave the beacon line at dusk, jump the pulse at the relay station and thread the ice needles past a spinning sinkhole.',
+    theme: { sky: '#413984', water: '#123e68', fog: '#90bfde', sun: '#8effe3', waveAmp: .85, waveSpeed: 1.25 },
+    width: 46,
+    spline: [[0,0],[0,-190],[-90,-370],[-240,-490],[-300,-690],[-230,-870],
+      [-90,-1010],[-60,-1210],[-140,-1390],[-300,-1550],[-340,-1750],
+      [-240,-1930],[-50,-2040],[60,-2210],[60,-2410],[0,-2600],[0,-2800]],
+    checkpoints: [.08,.17,.28,.39,.53,.64,.78,.88,.96],
+    chaos: [tour('Last Ice Ferry', 19, 100, .52)],
+    props: [
+      boost(.03,0), ...gate(.055), ...gate(.11), ramp(.135,-.24),
+      rock(.21,.96,1.5), red(.24,-.6), arch(.32), arch(.35), arch(.375),
+      boost(.405,.18), ramp(.442,.18,1.2), arch(.5),
+      rock(.56,-.96,1.8), rock(.59,.97,1.6), boost(.62,-.32),
+      rock(.67,.96,2), rock(.755,-.96,1.4), red(.81,.54), ramp(.905,-.18)
+    ],
+    collectables: [edge(.06,.66), air(.147,-.24), edge(.24,-.6), edge(.33,.7),
+      air(.454,.18), edge(.51,-.58), edge(.61,-.64), edge(.71,-.48), edge(.84,.7), air(.917,-.18)]
+  })
+]
+
+export const SPRINT_WEATHER_PROFILES = {
+  'ember-falls': { peak: 'chop', calmSec: 24, peakSec: 14 },
+  'polar-relay': { peak: 'squall', calmSec: 14, peakSec: 12 }
+}
+
 export const WEATHER_PHASES = {
   calm:     { waveAmpMult: 1,    windStrength: 0,   gustiness: 0,   rainIntensity: 0,   fogDensity: 0,   lightningHz: 0 },
   chop:     { waveAmpMult: 1.12, windStrength: .3,  gustiness: .2,  rainIntensity: .1,  fogDensity: .1,  lightningHz: 0 },
@@ -181,6 +238,7 @@ export const WEATHER_WARNING_SEC = 5
 export const WEATHER_BLEND_SEC = 3
 
 export function weatherForTrack(track) {
+  if (Object.hasOwn(SPRINT_WEATHER_PROFILES, track.id)) return SPRINT_WEATHER_PROFILES[track.id]
   return Object.hasOwn(WEATHER_PROFILES, track.id) ? WEATHER_PROFILES[track.id] : DEFAULT_WEATHER
 }
 
@@ -218,6 +276,10 @@ export function weatherAt(track, elapsedSec, mode) {
 const clearWater = { whirlpools: [], waveMachines: [] }
 
 export const HAZARD_PROFILES = {
+  'polar-relay': {
+    waveMachines: [{ t: .46, offset: 0, periodSec: 8, amplitude: 2, telegraphSec: 2, escapeSec: 5 }],
+    whirlpools: [{ t: .71, offset: .48, radius: 10, strength: .5, telegraphM: 160, escapeSec: 1 }]
+  },
   'mango-bay': clearWater,
   'blue-rift': {
     whirlpools: [

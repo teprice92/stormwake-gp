@@ -16,21 +16,23 @@ function gridAxis() {
 export const SHORE_REACH = 18;
 const SHORE_RES = 512;
 /** Bake 1 at the waterline .. 0 at SHORE_REACH from a list of blobs: {x, z, r, edge(angle)}. */
-export function bakeShore(bounds, blobs) {
-  const N = SHORE_RES, half = bounds.r + 260, cell = (half * 2) / N, x0 = bounds.cx - half, z0 = bounds.cz - half;
-  const data = new Uint8Array(N * N);
+export function bakeShore(bounds, blobs, long = false) {
+  // A square round a circuit. A sprint gets a box of its own shape, about 3 m to a cell.
+  const half = bounds.r + 260, wide = long ? bounds.maxX - bounds.minX + 520 : half * 2, deep = long ? bounds.maxZ - bounds.minZ + 520 : half * 2, cell = long ? Math.max(3, wide / 2048, deep / 2048) : (half * 2) / SHORE_RES;
+  const N = long ? Math.ceil(wide / cell) : SHORE_RES, K = long ? Math.ceil(deep / cell) : SHORE_RES, x0 = bounds.cx - (N * cell) / 2, z0 = bounds.cz - (K * cell) / 2;
+  const data = new Uint8Array(N * K);
   for (const o of blobs) {
-    const R = o.r + SHORE_REACH, lo = (v, a) => Math.max(0, Math.floor((v - R - a) / cell)), hi = (v, a) => Math.min(N - 1, Math.ceil((v + R - a) / cell));
-    for (let j = lo(o.z, z0); j <= hi(o.z, z0); j++) for (let i = lo(o.x, x0); i <= hi(o.x, x0); i++) {
+    const R = o.r + SHORE_REACH, lo = (v, a) => Math.max(0, Math.floor((v - R - a) / cell)), hi = (v, a, n) => Math.min(n - 1, Math.ceil((v + R - a) / cell));
+    for (let j = lo(o.z, z0); j <= hi(o.z, z0, K); j++) for (let i = lo(o.x, x0); i <= hi(o.x, x0, N); i++) {
       const dx = x0 + (i + 0.5) * cell - o.x, dz = z0 + (j + 0.5) * cell - o.z, d = Math.hypot(dx, dz);
       if (d > R) continue;
       const v = 255 * (1 - Math.max(0, d - o.edge(Math.atan2(dz, dx))) / SHORE_REACH), k = j * N + i;
       if (v > data[k]) data[k] = Math.min(255, v);
     }
   }
-  const t = new THREE.DataTexture(data, N, N, THREE.RedFormat);
+  const t = new THREE.DataTexture(data, N, K, THREE.RedFormat); t.unpackAlignment = 1;
   t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
-  return { texture: t, box: new THREE.Vector3(bounds.cx, bounds.cz, 1 / (half * 2)) };
+  return { texture: t, box: new THREE.Vector4(bounds.cx, bounds.cz, 1 / (N * cell), 1 / (K * cell)) };
 }
 
 export function createWater(uniforms) {
@@ -62,7 +64,7 @@ export function createWater(uniforms) {
       }`,
     fragmentShader: /* glsl */ `
       uniform float uTime; uniform float uAmp; uniform vec3 uDeep; uniform vec3 uCrest; uniform float uFresnelMax; uniform sampler2D uNoise; uniform float uRain;
-      uniform sampler2D uShore; uniform vec3 uShoreBox; // centre x, z and 1 / size
+      uniform sampler2D uShore; uniform vec4 uShoreBox; // centre x, z and 1 / size either way
       ${SKY_GLSL} ${FOG_GLSL} ${SHADOW_GLSL} ${TOYS_GLSL}
       varying vec3 vW; varying vec2 vG; varying float vH;
       // Noise carried round by a whirlpool. The middle turns faster than the edge, so it would wind up without end: two layers take turns starting over.
@@ -132,7 +134,7 @@ export function createWater(uniforms) {
         float hh = min(vH / uAmp, 1.35);                              // about -0.75 .. 1.25
         float lit = 0.55 + 0.45 * max(dot(N, uSunDir), 0.0) * sun; lit *= mix(0.62, 1.0, sun);
         // Distance to the nearest shoreline in metres, baked per track.
-        vec2 suv = (vW.xz - uShoreBox.xy) * uShoreBox.z + 0.5;
+        vec2 suv = (vW.xz - uShoreBox.xy) * uShoreBox.zw + 0.5;
         float shoreIn = step(0.0, min(min(suv.x, suv.y), min(1.0 - suv.x, 1.0 - suv.y)));
         float shore = (1.0 - texture2D(uShore, suv).r * shoreIn) * SHORE_REACH;
         vec3 body = mix(uDeep, uCrest, clamp(0.28 + hh * 0.42 + (n1.a - 0.5) * 0.5, 0.0, 1.0)) * lit;

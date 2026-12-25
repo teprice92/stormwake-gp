@@ -256,3 +256,11 @@ tr.foe td { color: var(--r); } tr.foe .emblem { margin-right: 6px; }
 @media (max-height: 480px) { .boss-badge { font-size: 0; padding: 2px 5px; } .card .boss-badge .emblem { width: 17px; height: 17px; } .rivals-total { top: auto; bottom: max(10px, var(--sb)); right: auto; left: max(14px, var(--sl)); font-size: 15px; } }
 @media (max-width: 700px) { .versus { justify-content: flex-start; padding-top: 8vh; background: linear-gradient(rgba(3, 7, 20, .88), rgba(3, 7, 20, .55) 40%, transparent 65%); } }
 @media (prefers-reduced-motion: reduce) { .versus, .v-who { animation: none; } }
+
+/* ---------- sprints ---------- */
+/* The longer messages would run into the distance on the left. */
+.h-route ~ .h-msg b { font-size: calc(4.7 * var(--u)); } .h-route ~ .h-warn { font-size: calc(5.6 * var(--u)); }
+.badge.run { top: auto; bottom: 0; background: #28f0c0; color: #02231d; } .pick-line em.run-tag { color: #5ff5d2; } .btn.off { opacity: .55; }
+.h-route { left: calc(3 * var(--u) + var(--il)); top: calc(14 * var(--u) + var(--it)); width: calc(29 * var(--u)); display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: calc(.9 * var(--u)); font-variant-numeric: tabular-nums; }
+.h-route.low { top: calc(23 * var(--u) + var(--it)); } .h-route b { font-size: calc(4.6 * var(--u)); white-space: nowrap; } .h-route span { font-size: calc(2.4 * var(--u)); white-space: nowrap; } .h-route canvas { grid-column: 1 / -1; width: 100%; margin-left: calc(-1 * var(--u)); }
+.touch .h-route { left: calc(26 * var(--u) + var(--il)); top: calc(2.4 * var(--u) + var(--it)); width: calc(24 * var(--u)); } .touch .h-route.low { top: calc(12 * var(--u) + var(--it)); }

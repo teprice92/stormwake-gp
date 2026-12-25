@@ -65,7 +65,7 @@ export class Chaos {
     this.blocks = [...track.solids.map((o) => ({ s: o.s, lat: o.lat, r: o.r, l: o.r, o })), ...track.ramps.map((r) => ({ s: r.s, lat: r.lat, r: r.w / 2 + 0.5, l: r.l / 2 }))];
     track.traffic = this.cast.length ? this : null;                // boats look here for extra water, AI boats for things to avoid
   }
-  _gap(a, b) { const L = this.track.length; let d = a - b; d %= L; if (d > L / 2) d -= L; else if (d < -L / 2) d += L; return d; }
+  _gap(a, b) { return this.track.gap(a, b); }
 
   step(dt, clock, time, entries) {
     this.time = time;
@@ -91,7 +91,7 @@ export class Chaos {
     if (this.live.some((o) => o.behavior === v.behavior)) return;
     const { s: at } = e.boat.loc, gap = (s, q) => this._gap(s, q.boat.loc.s);
     let s = null;
-    if (v.behavior === 'pursue') s = [155, 185, 215].map((d) => at - d).find((q) => this.watch.every((h) => gap(q, h) < -110 || gap(q, h) > 260));
+    if (v.behavior === 'pursue') s = [155, 185, 215].map((d) => at - d).find((q) => !(q < track.first + 20) && this.watch.every((h) => gap(q, h) < -110 || gap(q, h) > 260));
     else if (v.behavior === 'cross') s = [290, 330, 380].map((d) => at + d).find((q) => !this._falls(q, 60, 260) && this.watch.every((h) => gap(q, h) < -90 || gap(q, h) > 240));
     else {
       // Out of the water just before the player gets there: warned about three seconds ahead, crossing as they arrive.
@@ -156,8 +156,9 @@ export class Chaos {
     }
     const top = chase ? 13 : Math.max(3, v.speed * 0.36), rate = clamp((v.hold - v.lat) * 1.6, -top, top);
     v.latV = damp(v.latV, rate, 3, dt); v.lat += v.latV * dt; v.s += v.speed * dt; v.progress += v.speed * dt;
+    if (track.open && v.s > track.last - 24) { v.s = track.last - 24; v.speed = 0; }          // nowhere left to go
     const p = track.at(v.s, v.lat, F); this._put(v, p.x, p.z, dt);
-    v.loc.s = ((v.s % track.length) + track.length) % track.length; v.loc.lat = v.lat; v.loc.tx = p.tx; v.loc.tz = p.tz;
+    v.loc.s = track.wrap(v.s); v.loc.lat = v.lat; v.loc.tx = p.tx; v.loc.tz = p.tz;
     // Ride the water; off a fall, drop like everybody else.
     const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), l = v.size * 2.4, bow = waveHeight(v.x + fx * l, v.z + fz * l, time), stern = waveHeight(v.x - fx * l, v.z - fz * l, time), y = (bow + stern) / 2 - 0.22;
     if (v.y < -90) { v.y = y; v.vy = 0; }
@@ -196,7 +197,7 @@ export class Chaos {
       for (const o of v.circles) { const a = lat - (dir * o.ahead * Math.cos(v.pitch)), q = track.at(s, a, F); o.x = q.x; o.z = q.z; o.s = s; o.lat = a; const c = v.y + o.ahead * Math.sin(v.pitch); o.low = c - o.r; o.top = c + o.r; o.on = u > 0 && u < 1 && o.top > ground; }
       if (u >= 1 && v.hops === 0 && this._open(v.s + 26, 8)) { v.hops = 1; v.under = true; } else if (u > 1.9) { this._end(v); return; }
     }
-    v.loc.s = ((v.s % track.length) + track.length) % track.length;
+    v.loc.s = track.wrap(v.s);
   }
   _face(v, p, dt, dir = v.side) { v.yaw = Math.atan2(p.tz * dir, -p.tx * dir); v.vx = Math.sin(v.yaw) * v.speed; v.vz = Math.cos(v.yaw) * v.speed; }
   _put(v, x, z, dt) {

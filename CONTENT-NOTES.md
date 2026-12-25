@@ -1,3 +1,11 @@
+# v0.16 point-to-point sprints
+
+Import `SPRINTS` from `src/content/tracks.js` and check each course with `validateSprint` from `src/content/schema.js`. Keep Ember Falls and Polar Relay separate from `TRACKS`. Both use `type: 'sprint'` and omit `lapsDefault`. Run once from the start arch through the ordered checkpoints to the finish arch. Skip rivals, Ring Master and medal times.
+
+Use `weatherForTrack(course)` and `hazardsForTrack(course, rules.mode)`. Ember Falls peaks at chop with no water hazards. Polar Relay peaks at squall with a wave machine at `t = .46` and a whirlpool at `t = .71`. Keep time trials calm and hazard-free. See docs/CONTENT.md for timings and authoring rules.
+
+Start every boat at zero boost. Only track pickups fill the meter. Driving never earns boost. Show rocket form whenever boost > 0. Run `node --test tests/sprints.test.mjs` for sprint content coverage.
+
 # v0.15 rival boats
 
 Import `RIVALS` from `src/content/rivals.js` and check each entry with `validateRival` from `src/content/schema.js`. The six authored rivals each have a shipped home track and a unique prize boat. Keep rival and boat IDs stable. See docs/CONTENT.md for the roster, trait ranges and balance notes.

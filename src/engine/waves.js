@@ -28,8 +28,8 @@ const HIGHEST = 3;             // metres of amplitude, whatever track and weathe
 let field = null;
 const LV = { h: 0, dx: 0, dz: 0 };
 function level(x, z) {
-  const { data, n, x0, z0, k } = field;
-  const u = Math.min(n - 1.001, Math.max(0, (x - x0) * k)), v = Math.min(n - 1.001, Math.max(0, (z - z0) * k));
+  const { data, n, m, x0, z0, k } = field;
+  const u = Math.min(n - 1.001, Math.max(0, (x - x0) * k)), v = Math.min(m - 1.001, Math.max(0, (z - z0) * k));
   const i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, o = j * n + i;
   const a = data[o], b = data[o + 1], c = data[o + n], d = data[o + n + 1];
   LV.h = (a + (b - a) * f) * (1 - g) + (c + (d - c) * f) * g;
@@ -149,13 +149,13 @@ uniform float uWaveSpeed;
 ${TOYS_GLSL}
 uniform vec2 uCenter;
 uniform highp sampler2D uLevel;
-uniform vec4 uLevelBox;            // x, z of the first height, 1 / cell size, heights per side (0: flat water)
+uniform vec4 uLevelBox;            // x, z of the first height, 1 / cell size, 0 for flat water
 float gLevel;
 vec2 gFall;
 void stormLevel(vec2 p) {
   gLevel = 0.0; gFall = vec2(0.0);
   if (uLevelBox.w < 0.5) return;
-  vec2 u = clamp((p - uLevelBox.xy) * uLevelBox.z, 0.0, uLevelBox.w - 1.001), f = fract(u);
+  vec2 u = clamp((p - uLevelBox.xy) * uLevelBox.z, vec2(0.0), vec2(textureSize(uLevel, 0)) - 1.001), f = fract(u);
   ivec2 c = ivec2(floor(u));
   float a = texelFetch(uLevel, c, 0).r, b = texelFetch(uLevel, c + ivec2(1, 0), 0).r;
   float d = texelFetch(uLevel, c + ivec2(0, 1), 0).r, e = texelFetch(uLevel, c + ivec2(1, 1), 0).r;

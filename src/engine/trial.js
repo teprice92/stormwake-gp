@@ -72,7 +72,7 @@ export class Ghost {
       return a.map((x, k) => (x * q + b[k] * p) / (p + q));
     });
     // How far round it was at each sample, counted as the race counts it, so a player can be timed against it anywhere.
-    const L = track.length, loc = { i: -1, s: 0 }; let last = null, far = 0, most = -Infinity;
+    const L = track.loop, loc = { i: -1, s: 0 }; let last = null, far = 0, most = -Infinity;
     this.far = Float64Array.from(S, (q, i) => {
       track.locate(q[1], q[3], i && !this.jump[i - 1] ? loc.i : -1, loc);
       let d = last === null ? (loc.s > L / 2 ? loc.s - L : loc.s) : loc.s - last;

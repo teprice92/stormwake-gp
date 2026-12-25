@@ -9,6 +9,7 @@ import { Chaos, DEFAULT_CHAOS } from './chaos.js';
 import { Weather } from './weather.js';
 import { WaterToys } from './waterToys.js';
 import { levelFor, paceFor } from './rivals.js';
+import { Sprint } from './sprint.js';
 import { clamp, damp, num, rng, smooth, wrapAngle } from './util.js';
 
 const IDLE = { throttle: 0, brake: 0, steer: 0, boost: false, jump: false, reset: false };
@@ -41,7 +42,7 @@ export class Race {
     this.trial = trialMode(rules) ? new Trial(track.def.id) : null;
     if (this.trial) { humans = humans.slice(0, 1); chaos = []; }     // alone on the water, so every attempt meets the same course
     this.level = levelOf(difficulty);
-    this.laps = Math.max(1, Math.round(num(laps, num(rules.laps, num(track.def.lapsDefault, 3)))));
+    this.laps = track.open ? 1 : Math.max(1, Math.round(num(laps, num(rules.laps, num(track.def.lapsDefault, 3)))));       // nobody laps a sprint, whatever the rules say
     this.time = 0;               // drives the water
     this.clock = -countdown;     // race clock, negative during the countdown
     this.random = rng(seed);
@@ -66,9 +67,11 @@ export class Race {
     this.entries.forEach((e, i) => {
       const back = 14 + i * 7;
       const lane = [-0.45, 0.45, -0.15, 0.15][i % 4] * track.half;
-      e.boat.place(track, track.length - back, lane, 0);
+      e.boat.place(track, track.open ? -back : track.length - back, lane, 0);
       e.progress = -back; e.lastS = e.boat.loc.s;
     });
+    /** On a course from A to B: every boat's checkpoints (sprint.js). Null on a circuit. */
+    this.sprint = track.open ? new Sprint(track, this.entries) : null;
     /** The boss, as an entry, and who beat it: { player, ahead: seconds or null while it is still out there }. */
     this.rival = this.entries.find((e) => e.rival) || null; this.beaten = null;
     this.humans = this.entries.filter((e) => e.player >= 0).sort((a, b) => a.player - b.player);
@@ -113,12 +116,12 @@ export class Race {
         this._launch(e, inp, dt, live);
       } else {
         if (e.player < 0) { this._mood(e); if (live && e.launch >= 0) { if (this.random() < e.level.start) this._rocket(b); e.launch = -1; } }
-        inp = e.driver.update(dt, b, track, boats, this.pickups, e.player < 0 ? e.mood : undefined, e.player < 0 && live ? this.rings?.goal(e) : null, rough, toys, this.clock);
+        inp = this.sprint && e.finishTime !== null ? e.driver.park(dt, b, track, e.finishRank, this.entries.length) : e.driver.update(dt, b, track, boats, this.pickups, e.player < 0 ? e.mood : undefined, e.player < 0 && live ? this.rings?.goal(e) : null, rough, toys, this.clock);
         if (e.player >= 0) { b.pace = 0.8; }
         else {
           // Rubber band: chase when behind the best human, ease off when ahead. The front two chase with less help.
           const gap = this.humans.length ? clamp((lead - e.progress) / 220, -1, 1) : 0;
-          b.pace = Math.min(1, e.skill + (e.rival && e.lap === this.laps ? e.rival.driver.finale : 0)) * (1 + this.rubber * (gap < 0 ? 0.24 * this.level.ease : (e.position < 3 ? 0.11 : 0.2) * this.level.chaseUp) * gap);
+          b.pace = Math.min(1, e.skill + (e.rival && (this.sprint ? this.sprint.closing(e) : e.lap === this.laps) ? e.rival.driver.finale : 0)) * (1 + this.rubber * (gap < 0 ? 0.24 * this.level.ease : (e.position < 3 ? 0.11 : 0.2) * this.level.chaseUp) * gap);
         }
       }
       if (!live) inp = IDLE;
@@ -162,7 +165,7 @@ export class Race {
 
   /** Slipstream: sitting in the whitewater a rival has left, close behind, builds up extra speed. */
   _draft(dt) {
-    const { entries, track } = this, L = track.length, others = this.chaos.live.length ? [...entries, ...this.chaos.live] : entries;     // traffic tows too
+    const { entries, track } = this, L = track.loop, others = this.chaos.live.length ? [...entries, ...this.chaos.live] : entries;     // traffic tows too
     for (const e of entries) {
       const c = Math.floor(e.progress / CELL), i = ((c % TRAIL) + TRAIL) % TRAIL;
       e.wake.lat[i] = e.boat.loc.lat; e.wake.at[i] = e.boat.contact > 0.2 ? c : -1e6;
@@ -206,9 +209,10 @@ export class Race {
 
   _respawn(e) {
     e.resetCool = 2;
-    const b = e.boat, fall = this.track.fallAt(b.loc.s, 45, 12);
+    // On a sprint back to the last checkpoint, on a circuit just back onto the water.
+    const b = e.boat, at = this.sprint ? this.sprint.home(e) : b.loc.s, fall = this.track.fallAt(at, 45, 12);
     // On or near a waterfall, go back far enough to take it at speed.
-    b.place(this.track, fall ? fall.s0 - 60 : b.loc.s, clamp(b.loc.lat, -this.track.half * 0.4, this.track.half * 0.4), this.time);
+    b.place(this.track, fall ? fall.s0 - 60 : at, this.sprint ? this.sprint.lane(e) : clamp(b.loc.lat, -this.track.half * 0.4, this.track.half * 0.4), this.time);
     // Don't drop the boat inside a rock.
     for (const o of this.track.solids) {
       if (Math.hypot(o.x - b.x, o.z - b.z) < o.r + 4) { b.place(this.track, b.loc.s - o.r - 12, b.loc.lat, this.time); break; }
@@ -280,13 +284,20 @@ export class Race {
   }
 
   _progress(e, dt) {
-    const b = e.boat, L = this.track.length;
+    const b = e.boat, L = this.track.loop;
     let d = b.loc.s - e.lastS;
     if (d > L / 2) d -= L; else if (d < -L / 2) d += L;
     e.lastS = b.loc.s;
     e.progress += d;
     const along = Math.sin(b.yaw) * b.loc.tx + Math.cos(b.yaw) * b.loc.tz;
     e.wrongWay = along < -0.3 && this.clock > 0 && e.finishTime === null ? e.wrongWay + dt : 0;
+    if (this.sprint) {
+      if (this.sprint.step(e, dt, (i, at) => {
+        if (i < this.sprint.count) { b.events.push({ type: 'checkpoint', cp: i + 1, of: this.sprint.count, last: i + 1 === this.sprint.count, split: this._split(i + 1) }); return; }
+        e.bestLap = this._crossed(e, at, d, dt); this._home(e, e.bestLap);
+      })) { this._respawn(e); e.wrongWay = 0; }
+      return;
+    }
     if (e.finishTime !== null) return;
     const N = this.track.checkpointCount;
     while (e.finishTime === null && e.progress >= e.nextCp * this.track.checkpointLength) {
@@ -295,23 +306,28 @@ export class Race {
         b.events.push({ type: 'checkpoint', cp, split: this._split(cp) });
         continue;
       }
-      // Against the clock, steps are too coarse: work out when in this one the line was crossed.
-      const now = this.trial ? this.clock - dt * clamp((e.progress - cp * this.track.checkpointLength) / (d || 1), 0, 1) : this.clock;
+      const now = this._crossed(e, cp * this.track.checkpointLength, d, dt);
       const lapTime = now - e.lapStart;
       e.lapStart = now;
       const best = lapTime < e.bestLap;
       e.bestLap = Math.min(e.bestLap, lapTime);
       if (cp / N >= this.laps) {
-        e.finishTime = now;
-        if (this.trial) this.trial.run = this.trial.recorder.finish(now, b, this.trial.course, b.def.id);
-        e.finishRank = ++this.finished;
-        b.events.push({ type: 'finish', rank: e.finishRank });
-        this._duel(e);
+        this._home(e, now);
       } else {
         e.lap = cp / N + 1;
         b.events.push({ type: 'lap', lap: e.lap, last: e.lap === this.laps, time: lapTime, best });
       }
     }
+  }
+
+  /** The time at which a line `at` metres along was crossed in this step. Against the clock, steps are too coarse, so it is worked out. */
+  _crossed(e, at, d, dt) { return this.trial ? this.clock - dt * clamp(((this.sprint ? e.boat.loc.s : e.progress) - at) / (d || 1), 0, 1) : this.clock; }
+  _home(e, now) {
+    const b = e.boat; e.finishTime = now;
+    if (this.trial) this.trial.run = this.trial.recorder.finish(now, b, this.trial.course, b.def.id);
+    e.finishRank = ++this.finished;
+    b.events.push({ type: 'finish', rank: e.finishRank });
+    this._duel(e);
   }
 
   /** Home before the rival is a win over it, whatever place that is. The first player to do it gets the credit. */

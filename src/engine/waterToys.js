@@ -13,7 +13,7 @@ const LANE = 42, RUSH = 40;                                            // metres
 const CARRY = 5, FACE = 9;                                              // m/s2 a train drives a hull along, per metre of its height: anywhere in it, and extra on the front of a crest
 const HEAR = 240;                                                      // metres ahead at which a player is told that a machine is about to go
 
-const gapOf = (track, a, b) => { const L = track.length; let d = (a - b) % L; if (d > L / 2) d -= L; else if (d < -L / 2) d += L; return d; };
+const gapOf = (track, a, b) => { const L = track.loop; let d = (a - b) % L; if (d > L / 2) d -= L; else if (d < -L / 2) d += L; return d; };
 
 export class WaterToys {
   /** `profile`: { whirlpools, waveMachines }, or null for none. */

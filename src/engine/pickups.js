@@ -15,6 +15,8 @@ const UNDER = 3.4;                    // how far below a high pickup a hull may 
 const SPARSE = 200;                   // metres between clusters above which the line gets a second blue one
 const GRID = 90, LEAD = 45;           // no automatic pickups on the starting grid, or in the first metres after the line
 
+const HOME = 70;                      // and on a sprint, none in the last metres before the finish
+
 // What goes with the blue one on the racing line, cluster by cluster: another blue one off the line, a red one by the edge
 // markers, a red one overhead, or nothing. Whoever is behind still gets the blue one: see fairness in race.js.
 const CLUSTERS = ['blue', 'red', null, 'high', null];
@@ -28,7 +30,7 @@ export function placePickups(track, spacing) {
   // `air` is a fixed height over the water at rest, for those hung over ramps. `hover` is a height over the moving water.
   const add = (s, lat, { tier = 'blue', scale = 1, air = 0, hover = 0, path = null } = {}) => {
     const w = track.at(s, lat);
-    out.push({ x: w.x, y: w.y, z: w.z, path, s: ((s % L) + L) % L, lat, tier, scale, air, hover, r: (hover ? HIGH_REACH : TIERS[tier].reach) * scale, active: true, backAt: 0, takenAt: -100 });
+    out.push({ x: w.x, y: w.y, z: w.z, path, s: track.wrap(s), lat, tier, scale, air, hover, r: (hover ? HIGH_REACH : TIERS[tier].reach) * scale, active: true, backAt: 0, takenAt: -100 });
   };
   const deck = {};
   for (const o of track.boosts) {
@@ -68,7 +70,7 @@ export function placePickups(track, spacing) {
     for (const [f, tier] of [[0.3, 'blue'], [0.55, 'red'], [0.85, 'blue']]) if (!track.fallAt(at(f), 12, 6)) add(at(f), lane(at(f)), { tier, path: c });
   }
 
-  const room = L - GRID - LEAD;
+  const room = L - (track.open ? HOME : GRID) - LEAD;
   if (room < 40) return out;
   const n = Math.max(1, Math.round(room / spacing)), gap = room / n;
   const start = Math.floor(random() * CLUSTERS.length);

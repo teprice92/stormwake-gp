@@ -51,6 +51,7 @@ function basicCheck(d) {
  *  Returns the built Track when there is one, so callers needn't make it twice. */
 export function inspect(def, validate) {
   const errors = [...(validate || basicCheck)(def).errors], warnings = [];
+  if (def?.type === 'sprint') return { errors: ['Sprints can’t be edited here yet. The editor draws circuits.'], warnings, track: null, tight: null };
   if (errors.length) return { errors, warnings, track: null, tight: null };
   if (def.spline.length > 200) errors.push('Too many control points (200 at most).');
   if (def.props.length > 250) errors.push('Too many props (250 at most).');

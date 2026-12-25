@@ -289,3 +289,27 @@ Call `validateRival(rival)` from `src/content/schema.js` for each entry. It retu
 - `boat` is the full prize definition checked by `validateBoat`. All six use `id`, `name`, `description`, `hull`, `colors` (hull and accent), `stats` (topSpeed, accel, handling, boost, weight) and `transform`. The local `stages(character, ...pairs)` helper turns each `[part, duration]` pair into a stage as described under Boost transformations.
 
 Tune driver behavior separately from boat stats. Rivals use the same physics as players. All boats start at zero boost. Only track pickups fill the meter. Driving never earns boost. Show rocket form whenever the meter is above zero.
+
+## v0.16 point-to-point sprints
+
+`SPRINTS` in `src/content/tracks.js` holds two open courses separate from the circuits in `TRACKS`. Run each once, taking the checkpoints in order and crossing the finish last. Sprints have no rivals, Ring Master or medal times (`TIME_TARGETS`).
+
+| Course | Intermediate checkpoints | Race weather (calm → peak) | Race water hazards |
+| --- | --- | --- | --- |
+| Ember Falls (`ember-falls`) | 8 | 24 s → 14 s of chop | None |
+| Polar Relay (`polar-relay`) | 9 | 14 s → 12 s of squall | Wave machine at `t = .46`, whirlpool at `t = .71` |
+
+`weatherForTrack(course)` looks up `SPRINT_WEATHER_PROFILES` by ID. Only Polar Relay has a sprint entry in `HAZARD_PROFILES`. In time trials both courses stay calm and `hazardsForTrack(course, 'time-trial')` returns empty `waveMachines` and `whirlpools` arrays.
+
+### Authoring a sprint
+
+Use the local `sprint(course)` helper. It sets `type: 'sprint'`, adds start and finish arches at `t = 0` and `t = 1`, places a pair of buoys at each checkpoint and sorts the props by `t`.
+
+Call `validateSprint(course)` from `src/content/schema.js` on the assembled course. It returns `{ ok, errors }` and applies the shared track checks with these sprint rules.
+
+- Set `type` to `'sprint'` and omit `lapsDefault` entirely.
+- Supply at least eight spline points. The first and last points mark distinct start and finish lines. Leave 150 m clear before the start for the grid and 430 m beyond the finish for stopping.
+- Give `checkpoints` a nonempty array of finite, strictly increasing course fractions between 0 and 1, excluding both endpoints. The engine counts the finish separately.
+- Include at least one `boost` prop with `0 < t < 1`. Place the first pickup before the first checkpoint and spread the rest along the route. `tests/sprints.test.mjs` checks the early pickup, both arches and buoys on opposite sides of each checkpoint.
+
+All boats start at zero boost. Only track pickups fill the meter. Driving never earns boost. Show rocket form whenever the meter is above zero.

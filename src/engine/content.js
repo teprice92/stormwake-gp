@@ -2,6 +2,13 @@
 import { hashString } from './util.js';
 import { rivalsFrom } from './rivals.js';
 
+/** What the engine itself can't do without, whatever the schema says. */
+function sprintFaults(d) {
+  if (!d || typeof d !== 'object' || d.type !== 'sprint') return ['type: expected "sprint"'];
+  const pts = d.spline; if (!Array.isArray(pts) || pts.length < 4 || !pts.every((p) => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite))) return ['spline: expected at least 4 [x, z] points'];
+  return typeof d.id === 'string' && typeof d.name === 'string' ? [] : ['id, name: expected text'];
+}
+
 async function load(name) {
   try { return await import(`../content/${name}.js`); } catch (e) {
     console.warn(`[stormwake] src/content/${name}.js unavailable (${e.message})`);
@@ -38,6 +45,13 @@ export async function loadContent() {
     trial: null,
     validateTrack: typeof schema?.validateTrack === 'function' ? schema.validateTrack : null,
   };
+  // Sprints: courses from A to B, apart from the circuits because rivals, themes and medal times go by those. None in the content: none on offer.
+  const checkSprint = schema?.validateSprint;
+  content.sprints = (Array.isArray(tracks?.SPRINTS) ? tracks.SPRINTS : []).filter((d) => {
+    const errors = sprintFaults(d); if (!errors.length && checkSprint) { const r = checkSprint(d); if (!r.ok) errors.push(...r.errors); }
+    if (errors.length) console.warn(`[stormwake] skipping invalid SPRINTS entry "${d?.id}":`, errors);
+    return !errors.length;
+  });
   // Named bosses, one per home track. A roster whose tracks don't exist here comes out empty: then there are none.
   const roster = Array.isArray(rivals?.RIVALS) ? rivals : await import('./stubs.js');
   content.rivals = rivalsFrom(roster.RIVALS, { boats: content.boats, tracks: content.tracks, validateBoat: schema?.validateBoat });

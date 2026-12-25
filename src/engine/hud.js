@@ -7,6 +7,7 @@ import { PHASES, phaseName } from './weather.js';
 const PCOL = ['#ff7a2b', '#2fd4ff', '#b7ff3c', '#ff5fc4'];
 const PICKUP = { blue: '#1f8bff', red: '#ff2a2a' };       // on the map
 const TRAFFIC = { police: '#5b8cff', tour: '#ffc24a', creature: '#ff5a3c' };
+const NEARBY = 640;                    // metres of a sprint that fit on its map
 export const playerColor = (p) => PCOL[p % PCOL.length];
 
 const setText = (el, v) => { if (el._t !== v) { el._t = v; el.textContent = v; } };
@@ -30,8 +31,9 @@ export class Hud {
       <div class="speedlines"></div><div class="vignette"></div>
       ${race.trial ? '<div class="h-gap" data-k="gapbox"><span>GHOST</span><b data-k="gap"></b></div>' : '<div class="h-pos"><b data-k="pos"></b><sup data-k="ord"></sup><i data-k="of"></i></div>'}
       ${solo ? '' : `<div class="h-tag">P${entry.player + 1}</div>`}
-      <div class="h-lap${race.trial ? ' h-clock' : ''}"><span>${race.trial ? 'TIME TRIAL' : 'LAP'}</span><b data-k="lap"></b><em data-k="time"></em>${race.trial ? '<small data-k="goal"></small>' : ''}<small data-k="best"></small><small class="h-eyes" data-k="eyes"></small></div>
+      <div class="h-lap${race.trial ? ' h-clock' : ''}"><span>${race.trial ? 'TIME TRIAL' : race.sprint ? 'CHECKPOINT' : 'LAP'}</span><b data-k="lap"></b><em data-k="time"></em>${race.trial ? '<small data-k="goal"></small>' : ''}<small data-k="best"></small><small class="h-eyes" data-k="eyes"></small></div>
       ${race.rings ? '<div class="h-rings"><b data-k="pts"></b><span>PTS</span><em data-k="streak"></em></div>' : ''}
+      ${race.sprint ? `<div class="h-route${race.rings || race.rival ? ' low' : ''}"><b data-k="dist"></b><span data-k="togo"></span><canvas width="520" height="64" data-k="rail"></canvas></div>` : ''}
       ${race.rival ? '<div class="h-rival" data-k="rival"><b data-k="rvName"></b><span data-k="rvGap"></span></div>' : ''}
       <canvas class="h-map" width="200" height="200"></canvas>
       <div class="h-speed"><div><b data-k="mph"></b><span>MPH</span></div>
@@ -46,7 +48,7 @@ export class Hud {
     el.querySelectorAll('[data-k]').forEach((n) => { this.k[n.dataset.k] = n; });
     if (race.rival) { const { rival } = race.rival; this.k.rival.style.setProperty('--r', rival.boat.colors.accent); this.k.rival.prepend(emblem(rival)); setText(this.k.rvName, rival.name.toUpperCase()); this.led = null; }
     this.lines = el.querySelector('.speedlines');
-    this.map = el.querySelector('canvas').getContext('2d');
+    this.map = el.querySelector('.h-map').getContext('2d');
     this._mapPath(race.track); this.seen = new Map();
     root.append(el);
     this.msgUntil = 0; this.lastCount = '';
@@ -57,11 +59,12 @@ export class Hud {
   touch(on) { setClass(this.el, 'touch', on); }
 
   _mapPath(t) {
-    const b = t.bounds, s = 172 / Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
-    this.mx = (x) => 100 + (x - b.cx) * s; this.mz = (z) => 100 + (z - b.cz) * s;
+    // A sprint is far too long to show whole: the map moves along with the boat, and the bar under the position shows the rest.
+    const b = t.bounds, s = t.open ? 172 / NEARBY : 172 / Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
+    this.scale = s; this.mx = (x) => 100 + (x - b.cx) * s; this.mz = (z) => 100 + (z - b.cz) * s;
     this.path = new Path2D();
     for (let i = 0; i < t.n; i += 3) this.path[i ? 'lineTo' : 'moveTo'](this.mx(t.x[i]), this.mz(t.z[i]));
-    this.path.closePath();
+    if (!t.open) this.path.closePath();
   }
 
   /** A hidden path goes on the map once somebody has been down it. */
@@ -69,6 +72,23 @@ export class Hud {
     const t = this.race.track, p = {}, path = new Path2D();
     for (let s = c.s0; s <= c.s1; s += 6) { t.at(s, c.side * c.centre(s), p); path[s === c.s0 ? 'moveTo' : 'lineTo'](this.mx(p.x), this.mz(p.z)); }
     return path;
+  }
+
+  /** The run as a bar: checkpoints done and to come, the finish, and where everybody is. */
+  _route() {
+    const { e, race, k } = this, { sprint, track } = race; if (!sprint) return;
+    const left = sprint.left(e), home = e.finishTime !== null, L = track.length;
+    setText(k.dist, home ? 'FINISHED' : left > 300 ? `${(Math.round(left / 10) * 10).toLocaleString('en')} M` : `${Math.round(left)} M`); setText(k.togo, home ? '' : 'TO FINISH');
+    const c = (this.rail ||= k.rail.getContext('2d')), x = (s) => 20 + 470 * clamp(s / L, 0, 1), y = 34, me = e.boat.loc.s;
+    c.clearRect(0, 0, 520, 64); c.lineCap = 'round';
+    const line = (a, b, color, w) => { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.moveTo(a, y); c.lineTo(b, y); c.stroke(); };
+    line(x(0), x(L), 'rgba(3,10,28,.75)', 18); line(x(0), x(L), 'rgba(255,255,255,.4)', 7); line(x(0), x(home ? L : me), '#28f0c0', 7);
+    sprint.gates.forEach((g, i) => {
+      if (i === sprint.count) { for (let q = 0; q < 12; q++) { c.fillStyle = (q + Math.floor(q / 3)) % 2 ? '#0a0f18' : '#fff'; c.fillRect(x(g) - 4 + (q % 3) * 7, y - 14 + Math.floor(q / 3) * 7, 7, 7); } return; }
+      const done = i < e.leg.next, now = i === e.leg.next; c.beginPath(); c.arc(x(g), y, now ? 10 : 7, 0, 7); c.fillStyle = done ? '#28f0c0' : now ? (e.leg.missed ? '#ff4b3a' : '#ffd257') : '#dbe6f5'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#03101f'; c.stroke();
+    });
+    for (let i = race.order.length - 1; i >= 0; i--) { const o = race.order[i]; if (o !== e) { c.beginPath(); c.arc(x(o.boat.loc.s), y - 20, 5, 0, 7); c.fillStyle = o.player >= 0 ? playerColor(o.player) : '#c3d1e4'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#03101f'; c.stroke(); } }
+    const q = x(me); c.beginPath(); c.moveTo(q, y - 8); c.lineTo(q - 11, y - 28); c.lineTo(q + 11, y - 28); c.closePath(); c.fillStyle = playerColor(e.player); c.fill(); c.lineWidth = 3; c.strokeStyle = '#fff'; c.stroke();
   }
 
   message(text, sub = '', dur = 1.9) {
@@ -103,7 +123,7 @@ export class Hud {
   warn(v) { this.visitor = v; this.k.traffic.dataset.kind = v.type; setText(this.k.who, v.name); }
   _traffic() {
     const v = this.visitor; if (!v) return;
-    const L = this.race.track.length, b = this.e.boat; let d = v.loc.s - b.loc.s; if (d > L / 2) d -= L; else if (d < -L / 2) d += L;
+    const L = this.race.track.loop, b = this.e.boat; let d = v.loc.s - b.loc.s; if (d > L / 2) d -= L; else if (d < -L / 2) d += L;
     const chase = v.behavior === 'pursue', over = !v.active || this.e.finishTime !== null || (chase ? d > 14 || d < -190 : d < -4 || d > 350);
     setClass(this.k.traffic, 'on', !over); if (over) { this.visitor = null; return; }
     const side = (v.hold ?? v.lat) < b.loc.lat ? 'LEFT' : 'RIGHT';
@@ -154,8 +174,11 @@ export class Hud {
       case 'eye': return ev.fresh ? this.message(ev.count === ev.total ? 'ALL STORM EYES' : 'STORM EYE', `${ev.count} OF ${ev.total}`, 1.6) : this.pop('STORM EYE  FOUND BEFORE');
       case 'launch': return this.message('ROCKET START', '', 1.3);
       case 'checkpoint': if (this.race.trial) return this._split();
+        if (ev.of) return this.message(ev.last ? 'FINAL STRETCH' : `CHECKPOINT ${ev.cp}/${ev.of}`, ev.split > 0.005 ? `+${ev.split.toFixed(2)}` : 'FASTEST', 1.1);
         return this.message('CHECKPOINT', ev.split > 0.005 ? `+${ev.split.toFixed(2)}` : 'FASTEST', 1.1);
       case 'lap': return this.message(ev.last ? 'FINAL LAP' : `LAP ${ev.lap}`, `${fmtTime(ev.time)}${ev.best ? '  BEST' : ''}`);
+      case 'cpMiss': return this.message('', `GO BACK THROUGH CHECKPOINT ${ev.cp}, OR WAIT`, 2.4);
+      case 'respawn': return this.race.sprint && this.pop(this.e.leg.next ? `BACK TO CHECKPOINT ${this.e.leg.next}` : 'BACK TO THE START');
       case 'whirl': return this.pop('WHIRLPOOL!', 'red');
       case 'whirlOut': return this.pop('BROKE FREE', 'green');
       case 'whirlFree': return this.pop('IT LETS YOU GO');
@@ -174,7 +197,7 @@ export class Hud {
   /** Checkpoint: the time so far, and how that compares with the ghost at the same spot. */
   _split() {
     const { trial, clock } = this.race, gap = trial.gap(this.e, clock);
-    this.message('CHECKPOINT', gap === null ? fmtTime(clock) : `${fmtGap(gap)} ${gap < 0 ? 'AHEAD' : 'BEHIND'}`, 1.1);
+    this.message(this.race.sprint ? (this.race.sprint.closing(this.e) ? 'FINAL STRETCH' : `CHECKPOINT ${this.e.leg.next}/${this.race.sprint.count}`) : 'CHECKPOINT', gap === null ? fmtTime(clock) : `${fmtGap(gap)} ${gap < 0 ? 'AHEAD' : 'BEHIND'}`, 1.1);
     this.k.msg.dataset.gap = gap === null ? '' : gap < 0 ? 'up' : 'down';
   }
   _home(r) {
@@ -199,9 +222,9 @@ export class Hud {
     else {
       const place = race.rings ? e.place : e.position;           // by points in Ring Master
       setText(k.pos, String(place)); setText(k.ord, ordinal(place)); setText(k.of, `/${race.entries.length}`);
-      setText(k.lap, `${Math.min(e.lap, race.laps)}/${race.laps}`);
+      setText(k.lap, race.sprint ? `${Math.min(e.leg.next, race.sprint.count)}/${race.sprint.count}` : `${Math.min(e.lap, race.laps)}/${race.laps}`);
       setText(k.time, fmtTime(e.finishTime ?? Math.max(0, clock)));
-      setText(k.best, Number.isFinite(e.bestLap) ? `BEST ${fmtTime(e.bestLap)}` : '');
+      setText(k.best, !race.sprint && Number.isFinite(e.bestLap) ? `BEST ${fmtTime(e.bestLap)}` : '');
     }
     const { eyes, found } = race.drama; setText(k.eyes, eyes.length ? `STORM EYES ${found}/${eyes.length}` : '');
     if (race.rings) { const g = e.ring; setText(k.pts, g.points.toLocaleString('en')); setText(k.streak, g.streak > 1 ? `STREAK ${g.streak}` : `RINGS ${g.hit}/${race.rings.total}`); }
@@ -217,14 +240,23 @@ export class Hud {
     if (this.msgUntil && race.time > this.msgUntil) { k.msg.classList.remove('in'); this.msgUntil = 0; }
     const c = clock < -3 ? '' : clock < 0 ? String(Math.ceil(-clock)) : clock < 0.9 ? 'GO!' : '';
     if (c !== this.lastCount) { this.lastCount = c; k.count.textContent = c; k.count.classList.remove('in'); if (c) { void k.count.offsetWidth; k.count.classList.add('in'); } }
-    setText(k.warn, e.wrongWay > 0.8 ? 'WRONG WAY' : '');
-    this._sky(); this._rival(); this._traffic(); this._toy(); this._drawMap();
+    // On a sprint both end with the boat being put back, so the seconds count down.
+    const back = e.leg?.left != null ? `  ${Math.max(1, Math.ceil(e.leg.left))}` : '';
+    setText(k.warn, e.leg?.missed ? `CHECKPOINT MISSED${back}` : e.wrongWay > 0.8 ? `WRONG WAY${back}` : '');
+    this._route(); this._sky(); this._rival(); this._traffic(); this._toy(); this._drawMap();
   }
 
   _drawMap() {
     const c = this.map;
     c.clearRect(0, 0, 200, 200);
     c.lineJoin = 'round';
+    if (!this.race.track.open) { this._mapBody(c); return; }
+    const p = this.race.track.at(this.e.boat.loc.s + NEARBY * 0.22, 0, (this.eyeAt ||= {}));
+    c.save(); c.beginPath(); c.arc(100, 100, 98, 0, 7); c.fillStyle = 'rgba(3,12,34,.5)'; c.fill(); c.clip();
+    c.translate(100 - this.mx(p.x), 100 - this.mz(p.z)); this._mapBody(c); c.restore();
+    c.beginPath(); c.arc(100, 100, 98, 0, 7); c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.5)'; c.stroke();
+  }
+  _mapBody(c) {
     c.strokeStyle = 'rgba(3,10,28,.65)'; c.lineWidth = 13; c.stroke(this.path);
     c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 5; c.stroke(this.path);
     const t = this.race.track;
@@ -237,7 +269,11 @@ export class Hud {
       for (const u of [-m.long * 0.6, 0, m.long * 0.6]) { const x = m.x + m.tx * u, z = m.z + m.tz * u; c.beginPath(); c.moveTo(this.mx(x) - m.tz * 7, this.mz(z) + m.tx * 7); c.lineTo(this.mx(x) + m.tz * 7, this.mz(z) - m.tx * 7); c.stroke(); } c.globalAlpha = 1;
     }
     for (const o of this.race.drama.keys) if (o.active) { c.fillStyle = '#2dff7a'; c.fillRect(this.mx(o.x) - 4, this.mz(o.z) - 4, 8, 8); }
-    c.fillStyle = '#ff6a1a'; c.fillRect(this.mx(t.x[0]) - 4, this.mz(t.z[0]) - 4, 8, 8);
+    if (t.open) for (const [i, g] of t.gates.entries()) {       // the next checkpoint stands out, the finish is white
+      const a = t.at(g, 0), w = t.half * this.scale + 3, { leg } = this.e; c.strokeStyle = i === leg.next ? (leg.missed ? '#ff4b3a' : '#ffd257') : i < leg.next ? '#1fae8f' : '#fff'; c.lineWidth = i === t.gates.length - 1 ? 7 : i === leg.next ? 5 : 3;
+      c.beginPath(); c.moveTo(this.mx(a.x) - a.tz * w, this.mz(a.z) + a.tx * w); c.lineTo(this.mx(a.x) + a.tz * w, this.mz(a.z) - a.tx * w); c.stroke();
+    }
+    const o0 = t.at(0, 0); c.fillStyle = '#ff6a1a'; c.fillRect(this.mx(o0.x) - 4, this.mz(o0.z) - 4, 8, 8);
     for (const p of this.race.pickups.list) if (p.active) { const r = p.tier === 'red' ? 3.5 : 2; c.fillStyle = PICKUP[p.tier]; c.fillRect(this.mx(p.x) - r, this.mz(p.z) - r, r * 2, r * 2); }
     // Rings still to come this time round, the next one big.
     if (this.race.rings) for (const [i, o] of this.race.rings.ahead(this.e).entries()) { c.beginPath(); c.arc(this.mx(o.x), this.mz(o.z), i ? 2.6 : 7, 0, 7); c.lineWidth = i ? 1.5 : 3.5; c.strokeStyle = RING_COLOR[o.kind]; c.stroke(); }

@@ -52,6 +52,29 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
 
+## New in v0.16
+
+- Sprints: races from A to B, run once, on courses with `type: 'sprint'` (`SPRINTS` in `src/content/tracks.js`, checked by `validateSprint`). See below.
+- New files, all in the `sw.js` precache list: `sprint.js` (checkpoint chain; no Three.js), `sprintView.js` (checkpoint towers, light curtain, fireworks) and `stages.js` (scenery that changes along the run). `VERSION` is 0.16.0 in `sw.js` and `version.js`.
+- `tools/sprint-sim.mjs` races every sprint. `tests/sprint-engine.test.mjs` covers the engine side.
+
+### Sprints
+
+- **Course** (`Track`, `open`): the first spline point is the start line, the last the finish. The engine adds 150 m of straight water before the start for the grid, and 430 m after the finish to stop in; keep both clear when drawing a course. `s` runs from `first` (negative) through 0 and `length` to `last`. Compare places with `track.gap(a, b)` or `track.loop`, never with `% length`: `loop` is Infinity on a sprint. The water thickens and then stops boats at both ends. A sprint may finish higher or lower than it began.
+- **Checkpoints** (`checkpoints`, as `t`): taken strictly in order; the finish is the last one. Up to 6 m outside the water's edge still counts, so sliding wide in a storm is forgiven.
+  - **Missed**: CHECKPOINT MISSED and 4 seconds to go back through it, then the boat is put back at the last checkpoint it took. Until then it gains no place.
+  - **Wrong way**: the usual warning, with a countdown, then the same.
+  - **Reset button**: also goes to the last checkpoint, or to the start line. On circuits it still rights the boat where it is.
+- **No laps**: `Race.laps` is 1 whatever the ruleset says. Results are by finishing order, with time and gap; boats still out show the metres they have to go. Once home, a boat is steered to a stop by the engine, players' boats too.
+- **HUD**: checkpoints instead of laps, the distance to the finish, and a bar with every checkpoint and boat. The map shows the 640 m around the boat. After the last checkpoint it says FINAL STRETCH and the music goes to its last-lap version. The announcer stays silent there, since that line says "lap".
+- **Weather, traffic, whirlpools, wave machines, storm eyes**: as on circuits.
+- **Rivals**: none. Each lives on a home circuit, and track select says so. One with a sprint as `trackId` is dropped as an unknown track; to allow it, pass `content.sprints` to `rivalsFrom` and `Rivals.at` too. `Race` itself can already take a rival on a sprint.
+- **Ring Master**: needs a circuit. On a sprint it is a plain race, and track select says so.
+- **Time trials**: supported. One run is the time, in calm weather without hazards or traffic, as on circuits. Records and ghosts are kept under the course's id, so they never mix with another track's. The content has no medal times for sprints, and track select says so.
+- **Track editor**: circuits only. The button reads EDITOR: CIRCUITS ONLY on a sprint.
+- **AI**: the racing line stops at the ends instead of wrapping, and an AI boat that is sliding wide before a checkpoint lifts off.
+- **Scenery** (`LEGS` in `stages.js`, by course id): Ember Falls goes from basalt columns through a caldera with lava to a river village; Polar Relay from lighthouses through a relay station to ice needles, under northern lights. Each leg has its own land colours and plants, and the arches on the way are built to match. A sprint without an entry gets its biome's look, with the grandstands, flags and distance boards every sprint has. Scenery is split into 420 m stretches, and those more than 1.5 km away are not drawn.
+
 ## New in v0.15
 
 - Rivals: six named bosses, one per shipped track. Finish ahead of one and its boat is unlocked. See below.
@@ -546,6 +569,7 @@ Simulation, no Three.js, runs in plain Node:
 - `boat.js`: four-point buoyancy, thrust, grip, ramps, air, boost, plunges.
 - `drama.js`: barriers, activators, storm eyes and hazards for one race.
 - `chaos.js`: traffic and its swell, for one race.
+- `sprint.js`: checkpoints in order, distance to the finish, and where a boat is put back, for sprints.
 - `rivals.js`: the roster, how rivals drive, and who has been beaten.
 - `trial.js`: time trial recording, ghost playback and records.
 - `pickups.js`: boost pickup placement, collection and respawn.
@@ -555,6 +579,7 @@ Simulation, no Three.js, runs in plain Node:
 Presentation:
 - `world.js` builds everything for a track. `resolveTheme` in `content.js` picks tropical, arctic, neon or storm scenery from the track's text and colours.
 - `terrain.js`: canyon banks, the rock beside hidden paths, and waterfalls. `dramaView.js`: barriers, activators, storm eyes, hazards.
+- `stages.js`: scenery by legs, grandstands and boards on sprints. `sprintView.js`: checkpoint towers and fireworks.
 - `finds.js`: which storm eyes have been collected. `unlocks.js`: what they were spent on, and which paint each boat wears.
 - `water.js`, `sky.js`, `particles.js`, `boatModel.js` (with `boatGeo.js`, `boatShapes.js`, `boatKit.js`, `boatLivery.js`), `chaosView.js`, `pickupView.js`, `boatView.js` (wake, hull foam, landing ring, contact shadow, spray), `glsl.js`.
 - `post.js`: graphics tiers and bloom.
@@ -592,6 +617,24 @@ Lap count comes from the ruleset. `track.lapsDefault` is only used if a ruleset 
 Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery field, so `resolveTheme` reads the biome from the id.
 
 ## Checked
+
+v0.16, in Node and headless Chromium with software GL, no page errors. The AI drove for the players:
+
+- Polar Relay from start to results in 1P, Ember Falls at eight places up to the finish, 2P and 4P on both, a time trial, a missed checkpoint, track select for races and time trials, the race behind the title screen starting again after its finish. Changing between a sprint and a circuit leaves no geometry or textures behind.
+- Against v0.15, 75 s of racing on five of the six circuits, Ring Master included, with weather and hazards: every boat ends in exactly the same place.
+- A sprint draws 0.7 to 1.05 million triangles in 1P, a circuit about 0.6 million (Blue Rift). 4P on Polar Relay: 3.5 million in 1650 draw calls.
+- Screenshots: `docs/stormwake-v16-*.png`.
+
+`node tools/sprint-sim.mjs --seeds 8 --trace`, Arcade, six AI boats, weather, traffic and hazards on. Every boat finished; 3 of 288 missed a checkpoint, all on Polar Relay, and were put back:
+
+```
+ember-falls    easy    win 56.3  last 65.5  home 48/48  respawns 0  missed 0  hits/min 5.1  fuelled 67%  spread 253 m  whirlpools 0  waves 0  at rest 0.2 m/s, 374 m past
+ember-falls    hard    win 47.1  last 53.9  home 48/48  respawns 0  missed 0  hits/min 8.4  fuelled 62%  spread 305 m  whirlpools 0  waves 0  at rest 0.2 m/s, 374 m past
+ember-falls    normal  win 50.2  last 57.2  home 48/48  respawns 0  missed 0  hits/min 7.0  fuelled 68%  spread 222 m  whirlpools 0  waves 0  at rest 0.3 m/s, 374 m past
+polar-relay    easy    win 67.0  last 74.6  home 48/48  respawns 0  missed 0  hits/min 8.7  fuelled 74%  spread 178 m  whirlpools 0  waves 4  at rest 7.5 m/s, 374 m past
+polar-relay    hard    win 56.0  last 63.1  home 48/48  respawns 1  missed 1  hits/min 8.1  fuelled 71%  spread 231 m  whirlpools 0  waves 0  at rest 0.5 m/s, 374 m past  cpMiss@3137 respawn@2878
+polar-relay    normal  win 58.4  last 67.7  home 48/48  respawns 2  missed 2  hits/min 8.3  fuelled 75%  spread 342 m  whirlpools 0  waves 2  at rest 0.2 m/s, 374 m past  cpMiss@1274 respawn@917 cpMiss@1274 respawn@917
+```
 
 v0.15, in Node and headless Chromium with software GL, no page errors. The AI drove for the players:
 
@@ -836,6 +879,8 @@ v0.1:
 
 ## Not done, or not checked
 
+- v0.16 needs a person and a real GPU: whether sprints are fun and fairly timed, frame rate (above all 4P), how strict checkpoints feel, and the new missed-checkpoint sound, which nobody has heard. Not tried: a gamepad, a real phone, touch layout on a sprint, the installed offline app.
+- Sprints have no medal times (`TIME_TARGETS`), no music of their own (they play the default race track) and no rivals. All three are content decisions.
 - v0.15 needs a person and a real GPU: whether the rivals are fun and fairly hard (the numbers above come from a scripted driver and four races each), the two new sounds, which nobody has heard, and frame rate in 4P. Not tried: a physical gamepad, a real phone, the installed offline app, and upright phones.
 - The stand-in roster's names, lines and boat stats are the engine half's guesses, for the content half to replace.
 

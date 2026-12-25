@@ -13,11 +13,27 @@ import { phaseName } from './weather.js';
 import { countsFor } from './rivals.js';
 import { toyNames } from './waterToys.js';
 import { emblem } from './rivalView.js';
+import { isSprint } from './sprint.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 const btn = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; };
 
+/** A sprint for a track card: from left to right, whichever way it really runs, with a chequered end. */
+function sprintSvg(def) {
+  const t = new Track(def), a = t.at(0), z = t.at(t.length), turn = -Math.atan2(z.z - a.z, z.x - a.x), cs = Math.cos(turn), sn = Math.sin(turn), at = (s) => { const p = t.at(s); return [(p.x - a.x) * cs - (p.z - a.z) * sn, (p.x - a.x) * sn + (p.z - a.z) * cs]; };
+  const pts = []; for (let s = 0; s <= t.length; s += 12) pts.push(at(s)); pts.push(at(t.length));
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, u = w / 100;       // everything drawn is a share of the length
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), add = (name, o) => { const n = document.createElementNS(s.namespaceURI, name); for (const k in o) n.setAttribute(k, o[k]); s.append(n); return n; };
+  s.setAttribute('viewBox', `${x0 - 7 * u} ${y0 - 7 * u} ${w + 14 * u} ${h + 14 * u}`); s.setAttribute('aria-hidden', 'true');
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(0)} ${p[1].toFixed(0)}`).join('');
+  for (const [wide, color] of [[7, 'rgba(3,10,28,.45)'], [2.8, '#fff']]) add('path', { d, fill: 'none', stroke: color, 'stroke-width': wide * u, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
+  for (const g of t.gates.slice(0, -1)) { const p = at(g); add('circle', { cx: p[0], cy: p[1], r: 1.9 * u, fill: '#28f0c0', stroke: '#03222b', 'stroke-width': 0.7 * u }); }
+  const [sx, sy] = pts[0], [fx, fy] = pts[pts.length - 1]; add('circle', { cx: sx, cy: sy, r: 3.4 * u, fill: '#ff6a1a' });
+  for (let i = 0; i < 9; i++) add('rect', { x: fx + ((i % 3) - 1.5) * 2.7 * u, y: fy + (Math.floor(i / 3) - 1.5) * 2.7 * u, width: 2.75 * u, height: 2.75 * u, fill: i % 2 ? '#fff' : '#0a0f18' });
+  return s;
+}
 function trackSvg(def) {
+  if (isSprint(def)) return sprintSvg(def);
   const t = new Track(def), b = t.bounds, w = b.maxX - b.minX, h = b.maxZ - b.minZ, pad = 45;
   let d = '';
   for (let i = 0; i < t.n; i += 4) d += `${i ? 'L' : 'M'}${t.x[i].toFixed(0)} ${t.z[i].toFixed(0)}`;
@@ -32,6 +48,9 @@ function trackSvg(def) {
   const c = document.createElementNS(s.namespaceURI, 'circle'); c.setAttribute('cx', t.x[0]); c.setAttribute('cy', t.z[0]); c.setAttribute('r', 22); c.setAttribute('fill', '#ff6a1a'); s.append(c);
   return s;
 }
+
+const lengths = new WeakMap();
+const lengthOf = (def) => { if (!lengths.has(def)) lengths.set(def, new Track(def).length); return lengths.get(def); };
 
 /** All menu screens. The game owns the state; this draws it and reports choices. */
 export class Menu {
@@ -172,12 +191,14 @@ export class Menu {
       const n = el('em', `boss${countsFor(g.rules) ? '' : ' out'}`); n.style.setProperty('--r', r.boat.colors.accent);
       n.append(emblem(r), !countsFor(g.rules) ? `${r.name.toUpperCase()} SITS THIS ONE OUT` : g.rivals.has(r) ? `${r.name.toUpperCase()} BEATEN` : `BEAT ${r.name.toUpperCase()}, WIN THE ${r.boat.name.toUpperCase()}`); return [n];
     };
+    let edit = null;
     const show = (i) => {                                    // the one place that marks the chosen track
       cards.forEach((c, j) => { c.classList.toggle('on', i === j); c.setAttribute('aria-pressed', String(i === j)); });
       const t = list[i];
+      if (edit) { edit.textContent = t.sprint ? 'EDITOR: CIRCUITS ONLY' : 'EDIT THIS TRACK'; edit.classList.toggle('off', !!t.sprint); edit.setAttribute('aria-disabled', String(!!t.sprint)); }
       if (trial) goals(t.def);
       const eyes = eyeCount(t.def), sky = trial ? 'ALWAYS CALM' : g.content.forecast && phaseName(g.content.forecast(t.def).peak);
-      pick.replaceChildren(el('b', '', t.def.name), ...(eyes && !t.random ? [el('em', '', `STORM EYES ${g.finds.of(t.def).length}/${eyes}`)] : []), ...(sky && g.content.weather ? [el('em', 'sky', `FORECAST ${sky}`)] : []), ...boss(t.def), ...hazards(t.def), el('span', '', t.random ? `A new generated course. ${g.touch.likely ? 'Tap REROLL RANDOM for another.' : 'Press R to reroll.'}` : t.def.description || ''));
+      pick.replaceChildren(el('b', '', t.def.name), ...(eyes && !t.random ? [el('em', '', `STORM EYES ${g.finds.of(t.def).length}/${eyes}`)] : []), ...(sky && g.content.weather ? [el('em', 'sky', `FORECAST ${sky}`)] : []), ...boss(t.def), ...hazards(t.def), ...(t.sprint ? [el('em', 'run-tag', `SPRINT, ${(lengthOf(t.def) / 1000).toFixed(1)} KM, ${t.def.checkpoints?.length || 'NO'} CHECKPOINTS`)] : []), el('span', '', t.random ? `A new generated course. ${g.touch.likely ? 'Tap REROLL RANDOM for another.' : 'Press R to reroll.'}` : t.def.description || ''));
     };
     const cards = list.map((t, i) => {
       const c = btn('card', '');
@@ -187,6 +208,7 @@ export class Menu {
       try { art.append(trackSvg(t.def)); } catch (e) { console.warn(`[stormwake] no preview for ${t.def.id}`, e); }
       if (t.custom) art.append(el('span', 'badge custom', 'CUSTOM'));
       if (t.random) art.append(el('span', 'badge', 'RANDOM'));
+      if (t.sprint) art.append(el('span', 'badge run', 'SPRINT'));
       const eyes = t.random ? 0 : eyeCount(t.def);
       if (eyes) { const got = g.finds.of(t.def).length, n = el('span', `eyes${got === eyes ? ' all' : ''}`, `${got}/${eyes}`); n.setAttribute('aria-label', `${got} of ${eyes} storm eyes`); art.append(n); }
       const medal = trial && g.trials.best(g.courseOf(t.def))?.medal;
@@ -206,7 +228,7 @@ export class Menu {
     const goals = (def) => {
       const id = g.courseOf(def), want = g.trials.targets(id), best = g.trials.best(id), run = best && g.trials.ghost(id);
       const own = el('span', 'own'); own.append(el('b', '', best ? fmtMs(best.timeSec) : 'NO TIME YET'));
-      if (best) own.append(el('em', '', `BEST, ${this._boatName(best.boatId)}${run ? '. Its ghost races you' : ''}`)); else own.append(el('em', '', 'Your first lap becomes the ghost'));
+      if (best) own.append(el('em', '', `BEST, ${this._boatName(best.boatId)}${run ? '. Its ghost races you' : ''}`)); else own.append(el('em', '', `Your first ${isSprint(def) ? 'run' : 'lap'} becomes the ghost`));
       beat.replaceChildren(own, ...(want ? MEDALS.map((m) => { const x = el('span', 'goal'); x.append(this._medal(m), el('b', '', fmtMs(want[m]).slice(0, -4))); if (best && best.timeSec <= want[m]) x.classList.add('won'); return x; }) : [el('span', 'hint', 'No medal times for this track, but your best still counts')]));
     };
     const rules = el('div', 'chips'), info = el('p', 'hint');
@@ -214,8 +236,10 @@ export class Menu {
     // Ring Master depends on the track too: without rings it is a plain race.
     const describe = () => {
       const r = g.content.rules[g.rulesIndex], def = list[g.trackIndex]?.def, P = r.scoring;
-      info.textContent = `${r.laps} laps, ${num(r.aiCount, 0) || 'no'} AI rivals, ${num(r.boost?.speedMult, 1.4)}x boost, collisions ${r.collisions === false ? 'off' : 'on'}`
-        + (!ringMode(r) ? '' : hasRings(def) ? `. Most points wins: ${P.pointsPerRing} a ring, +${P.centerBonus} through the middle, +${P.streakBonus} on a streak, +${P.raisedRingBonus} for high ones` : '. This track has no rings, so the first over the line wins');
+      const run = isSprint(def);
+      info.textContent = `${run ? 'One run from start to finish' : `${r.laps} laps`}, ${num(r.aiCount, 0) || 'no'} AI rivals, ${num(r.boost?.speedMult, 1.4)}x boost, collisions ${r.collisions === false ? 'off' : 'on'}`
+        + (!ringMode(r) ? '' : hasRings(def) ? `. Most points wins: ${P.pointsPerRing} a ring, +${P.centerBonus} through the middle, +${P.streakBonus} on a streak, +${P.raisedRingBonus} for high ones` : run ? '. Ring Master needs a circuit: here the first over the finish line wins' : '. This track has no rings, so the first over the line wins')
+        + (run && countsFor(r) && g.rivals.any ? '. The named rivals stay on their home circuits' : '');
     };
     const set = (i) => {
       g.rulesIndex = i;
@@ -240,7 +264,7 @@ export class Menu {
     const back = btn('btn', 'BACK', () => g.toTitle()), next = btn('btn primary', trial ? 'CHOOSE BOAT' : 'CHOOSE BOATS', () => g.toBoats());
     const bottom = [back];
     if (g.content.randomTrack) bottom.push(btn('btn', 'REROLL RANDOM', () => g.reroll(true)));
-    bottom.push(btn('btn', 'TRACK EDITOR', () => g.toEditor()), btn('btn', 'EDIT THIS TRACK', () => g.editSelected()), next);
+    bottom.push(btn('btn', 'TRACK EDITOR', () => g.toEditor()), (edit = btn('btn', 'EDIT THIS TRACK', () => g.editSelected())), next);
     foot.append(...bottom);
     this._screen('tracks', el('h1', '', trial ? 'TIME TRIAL' : 'CHOOSE YOUR WATER'), grid, pick, ...(trial ? [beat] : [rules, rivals]), foot);
     show(g.trackIndex);
@@ -430,12 +454,14 @@ export class Menu {
   results(race) {
     if (race.trial) return this._trialResults(race);
     const g = this.game, box = el('div', 'dialog wide'), t = el('table'), tb = el('tbody');
-    const hr = el('tr'); ['', 'RACER', 'BOAT', ...(race.rings ? ['POINTS', 'RINGS', 'TIME'] : ['TIME', 'BEST LAP'])].forEach((x) => hr.append(el('th', '', x)));
+    const hr = el('tr'); ['', 'RACER', 'BOAT', ...(race.rings ? ['POINTS', 'RINGS', 'TIME'] : race.sprint ? ['TIME', 'GAP'] : ['TIME', 'BEST LAP'])].forEach((x) => hr.append(el('th', '', x)));
     const th = el('thead'); th.append(hr); t.append(th, tb);
+    // Whoever is still out there is measured by how far there is to go.
+    const gapTo = (e, i) => (e.finishTime === null ? `${Math.round(race.sprint.left(e)).toLocaleString('en')} m to go` : i ? `+${(e.finishTime - race.standings[0].finishTime).toFixed(2)}` : '');
     const fill = () => tb.replaceChildren(...race.standings.map((e, i) => {
       const r = el('tr', e.player >= 0 ? 'me' : e.rival ? 'foe' : ''); if (e.rival) r.style.setProperty('--r', e.rival.boat.colors.accent); if (e.player >= 0) r.style.setProperty('--p', playerColor(e.player));
       const time = e.finishTime === null ? 'racing' : fmtTime(e.finishTime);
-      [String(i + 1), e.boat.name, e.boat.def.name, ...(race.rings ? [e.ring.points.toLocaleString('en'), `${e.ring.hit}/${race.rings.total}`, time] : [time, fmtTime(e.bestLap)])].forEach((x) => r.append(el('td', '', x)));
+      [String(i + 1), e.boat.name, e.boat.def.name, ...(race.rings ? [e.ring.points.toLocaleString('en'), `${e.ring.hit}/${race.rings.total}`, time] : race.sprint ? [time, gapTo(e, i)] : [time, fmtTime(e.bestLap)])].forEach((x) => r.append(el('td', '', x)));
       if (e.rival) r.children[1].prepend(emblem(e.rival));
       return r;
     }));

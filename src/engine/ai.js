@@ -28,18 +28,19 @@ export function lineOf(track) {
   let line = lines.get(track);
   if (line) return line;
   const n = track.n, room = track.half * LINE_ROOM, lat = new Float32Array(n), px = new Float32Array(n), pz = new Float32Array(n), k = new Float32Array(n);
+  const by = (i, d) => (track.open ? clamp(i + d, 0, n - 1) : (i + n + d) % n);
   const at = (i) => { px[i] = track.x[i] - track.tz[i] * lat[i]; pz[i] = track.z[i] + track.tx[i] * lat[i]; };
   for (let i = 0; i < n; i++) at(i);
   // Long strides first, so the shape of whole bends settles before the details.
   for (const [w, times] of [[24, 60], [12, 60], [6, 40]]) for (let t = 0; t < times; t++) for (let i = 0; i < n; i++) {
-    const a = (i + n - w) % n, b = (i + w) % n, nx = -track.tz[i], nz = track.tx[i];
+    const a = by(i, -w), b = by(i, w), nx = -track.tz[i], nz = track.tx[i];
     const off = ((px[a] + px[b]) / 2 - track.x[i]) * nx + ((pz[a] + pz[b]) / 2 - track.z[i]) * nz;
     lat[i] += (clamp(off, -room, room) - lat[i]) * 0.7; at(i);
   }
   const W = 5;
   for (let i = 0; i < n; i++) {
-    const a = (i + n - W) % n, b = (i + W) % n, ax = px[i] - px[a], az = pz[i] - pz[a], bx = px[b] - px[i], bz = pz[b] - pz[i];
-    k[i] = (2 * Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) / (Math.hypot(ax, az) + Math.hypot(bx, bz));
+    const a = by(i, -W), b = by(i, W), ax = px[i] - px[a], az = pz[i] - pz[a], bx = px[b] - px[i], bz = pz[b] - pz[i];
+    k[i] = (2 * Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) / (Math.hypot(ax, az) + Math.hypot(bx, bz) || 1);
   }
   lines.set(track, (line = { lat, k }));
   return line;
@@ -92,8 +93,8 @@ export class Driver {
     if (hunted && traits.block && mood.by && mood.gap > DUEL.close) lat += (clamp(mood.by.loc.lat, -track.half * 0.6, track.half * 0.6) - lat) * traits.block * 0.7 * (1 - shaken);
     if (shaken) lat -= clamp(kAhead * 90, -1, 1) * track.half * DUEL.wide * shaken;
 
-    const half = track.length / 2;
-    const ahead = (s) => { let d = s - loc.s; if (d < -half) d += track.length; if (d > half) d -= track.length; return d; };
+    const half = track.loop / 2;
+    const ahead = (s) => { let d = s - loc.s; if (d < -half) d += track.loop; if (d > half) d -= track.loop; return d; };
 
     // A hidden path coming up: mostly it stays on the course, now and then it dares.
     for (const c of track.shortcuts) {
@@ -246,6 +247,11 @@ export class Driver {
         limit = Math.min(limit, Math.sqrt(hold * hold + 2 * 15 * d));
       }
     }
+    // Sliding wide with a checkpoint coming up: lift before the water throws it round the outside. Only sprints have any to miss.
+    if (track.open && !path) {
+      const out = loc.tx * boat.vz - loc.tz * boat.vx, to = track.gates.find((g) => g > loc.s) - loc.s;
+      if (to < v * 3 && out * loc.lat > 0 && Math.abs(loc.lat + out * 1.3) > track.half + 1) limit = Math.min(limit, Math.max(24, boat.speed - 7));
+    }
     const excess = boat.speed - limit;
     inp.throttle = excess > 1 ? 0.15 : 1;
     inp.brake = excess > 4 && !boat.plunge ? clamp(excess / 12, 0.2, 1) : 0;
@@ -264,6 +270,19 @@ export class Driver {
     this.stuck = Math.abs(boat.speed) < 3 || Math.abs(err) > 2 ? this.stuck + dt : 0;
     inp.reset = this.stuck > 2.5;
     if (inp.reset) this.stuck = 0;
+    return inp;
+  }
+
+  /** Past the finish of a sprint: fan out and come to rest, the first ones furthest along, so that nobody stops in anybody's way.
+   *  Players' boats are brought in the same way. `rank`: finishing place, of `field` boats. */
+  park(dt, boat, track, rank, field) {
+    const inp = this.input, { loc } = boat, stop = track.last - 60 - ((track.last - track.length - 170) * (rank - 1)) / Math.max(1, field - 1), left = stop - loc.s;
+    const lat = [-0.5, 0.5, -0.1][rank % 3] * track.half; this.lat = this.lat === null ? loc.lat : this.lat + clamp(lat - this.lat, -9 * dt, 9 * dt);
+    track.at(loc.s + 14 + Math.max(0, boat.speed) * 0.6, this.lat, P);
+    const want = Math.sqrt(2 * 9 * Math.max(0, left)), rolling = boat.speed > 1.5 || left > 25;
+    inp.steer = rolling ? clamp(-wrapAngle(Math.atan2(P.x - boat.x, P.z - boat.z) - boat.yaw) * 2.2, -1, 1) : 0;
+    inp.throttle = left > 25 && boat.speed < Math.min(want, 24) ? 0.7 : 0; inp.brake = boat.speed > want && boat.speed > 1 ? clamp((boat.speed - want) / 8, 0.1, 1) : 0;
+    inp.boost = inp.jump = inp.reset = false;
     return inp;
   }
 

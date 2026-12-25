@@ -272,6 +272,7 @@ export class Sfx {
         this._tone(75, 210, 0.5, 0.16, { type: 'sawtooth', attack: 0.05, cut: 700, cutTo: 2600 });
         return this._bell(1175, 0.35, 0.1, { delay: 0.12 });
       case 'lap': return [587, 880, 1175].forEach((f, i) => { this._bell(f, 0.4, 0.13, { delay: i * 0.09, ratio: 2, bright: 1.6 }); this._brass(f / 2, 0.18, 0.035, i * 0.09); });
+      case 'cpMiss': for (const at of [0, 0.24]) this._tone(330, 196, 0.2, 0.3, { type: 'square', delay: at, cut: 1500 }); return this._tone(98, 62, 0.5, 0.3, { type: 'triangle' });
       case 'finish':
         [[392, 0, 0.16], [523, 0.14, 0.16], [659, 0.28, 0.16], [784, 0.42, 0.8]].forEach(([f, at, len]) => this._brass(f, len, 0.075, at, 3600));
         this._brass(523, 0.8, 0.045, 0.42); this._bell(1568, 0.9, 0.08, { delay: 0.42 });

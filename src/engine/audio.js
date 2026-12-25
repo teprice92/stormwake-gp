@@ -178,6 +178,8 @@ export class Audio {
     if (!(this.spoken && this.say(n.toLowerCase()))) this.play(n === 'GO' ? 'go' : 'count');
   }
   finalLap() { this._main(2); this.music.finalLap(); if (!this.say('final-lap')) this.play('lap'); }
+  /** Last checkpoint of a sprint. The music picks up like on a last lap, but the announcer only knows laps, so a fanfare does the talking. */
+  finalLeg() { this._main(1.2); this.music.finalLap(); this.play('lap'); }
   /** `place` is where the player came in, counting everyone. */
   finish(place) { this._main(2); if (!this.say(`finish-${place}`) && !this.say('finish')) this.play('finish'); }
 
