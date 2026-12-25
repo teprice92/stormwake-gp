@@ -111,3 +111,6 @@ export class WaterToys {
 }
 
 const W = {};
+
+/** What the menus call the hazards of a profile. Anything that isn't one, such as the `false` of a time trial, has none. */
+export const toyNames = (toys) => [toys?.whirlpools?.length && 'WHIRLPOOL', toys?.waveMachines?.length && 'WAVE MACHINE'].filter(Boolean);

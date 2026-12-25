@@ -265,3 +265,28 @@ export function validateHazardProfile(value) {
   }
   return result(errors)
 }
+
+// Full authored card. Home and ID collisions are checked across entries by rivalsFrom.
+export function validateRival(rival) {
+  const errors = []
+  const trim = choice('edge', 'tusks', 'lance', 'crest', 'blades', 'pods', 'arch', 'armour', 'jaws')
+  check(rival, {
+    ...identity, title: string, bio: string, trackId: string,
+    lines: { intro: string, win: string, lose: string },
+    look: {
+      paint: choice('scales', 'claws', 'circuit', 'storm', 'hazard'),
+      emblem: choice('fang', 'hex', 'bolt', 'storm', 'gear', 'eye'),
+      trim: value => {
+        if (!Array.isArray(value) || !value.length || new Set(value).size !== value.length)
+          return 'expected nonempty list of distinct trim parts'
+        for (const part of value) if (trim(part)) return trim(part)
+      }
+    },
+    driver: {
+      pace: number(0.85, 1.05), corner: number(-0.1, 0.1), finale: number(0, 0.05),
+      line: unit, boost: unit, start: unit, dare: unit, block: unit, storm: unit, nerve: unit
+    },
+    boat: boat => validateBoat(boat).errors.join(', ')
+  }, 'rival', errors)
+  return result(errors)
+}

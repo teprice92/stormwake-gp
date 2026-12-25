@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { upright, sides, box } from './boatShapes.js';
+import { bossJets } from './boatBoss.js';
 import { foil, lathe, skin, oval, tube, prim, merge, finish, LAMP } from './boatGeo.js';
 import { clamp, hashString, num } from './util.js';
 
@@ -231,6 +232,7 @@ export function buildKit(def, { mount: c, m: base, fit, style }) {
   // The stock engines burn too: alone if the kit brings no exhaust of its own, softly if all of that points up.
   const up = jets.length && jets.every((j) => j.d[1] > 0.3);
   if (!jets.length || up) for (const p of c.exhaust(style.engines)) jets.push({ p, d: [0, 0, -1], k: up ? 0.8 : 1.5 });
+  if (def.boss) jets.push(...bossJets(def));
   const has = (p) => stages.some((s) => s.part === p), seed = hashString(def.id);
   return { geo: merge(geos), bones, seconds, stages, fire, seed,
     jets: jets.map((j) => ({ ...j, p: v3(j.p).applyMatrix4(fit).toArray() })),

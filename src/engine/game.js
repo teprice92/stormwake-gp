@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Track } from './track.js';
-import { Race } from './race.js';
+import { COUNTDOWN, Race } from './race.js';
 import { World } from './world.js';
 import { BoatView } from './boatView.js';
 import { PickupView } from './pickupView.js';
@@ -12,6 +12,8 @@ import { DramaView } from './dramaView.js';
 import { ChaosView } from './chaosView.js';
 import { Finds } from './finds.js';
 import { Unlocks, painted } from './unlocks.js';
+import { Rivals } from './rivals.js';
+import { RivalIntro, RivalTag } from './rivalView.js';
 import { saveLevel, savedLevel } from './difficulty.js';
 import { ChaseCamera, layout, columns, orbit } from './view.js';
 import { Hud } from './hud.js';
@@ -31,6 +33,7 @@ const STEP = 1 / 120;
 const BIG_AIR = 0.9;        // seconds. Waves give under 0.8, ramps 1.5 to 2, so this is called in mid-flight
 const BIG_HOP = 1.6;        // a boost jump alone stays under 1.5, and is too common to shout about
 const WRONG_WAY = 2;        // seconds before the announcer steps in; the HUD warns sooner
+const INTRO = 4.5;          // seconds a rival's card stays up before the countdown
 export const QUALITY = ['auto', ...TIER_ORDER];
 
 /** Owns the renderer, the current screen and the current race. */
@@ -51,7 +54,7 @@ export class Game {
     const saved = readStore('stormwake.quality');
     this.quality = QUALITY.includes(saved) ? saved : 'auto'; this.autoTier = 0;
     this.difficulty = savedLevel();
-    this.custom = new CustomTracks(content.validateTrack); this.finds = new Finds(); this.unlocks = new Unlocks(content, this.finds);
+    this.custom = new CustomTracks(content.validateTrack); this.finds = new Finds(); this.unlocks = new Unlocks(content, this.finds); this.rivals = new Rivals(content);
     this.trial = false; this.trials = content.trial && new Trials(content);      // `trial`: racing the clock, not a fleet
     app.querySelector('#stage').append(r.domElement);
     this.hudRoot = app.querySelector('#huds');
@@ -107,6 +110,10 @@ export class Game {
   get _passes() { return this.content.chaosFor?.(this.trackDef) ?? undefined; }
   /** Whirlpools and wave machines: (track def, mode) => profile, or null for none. */
   get _toys() { return this.content.toys; }
+  /** The boats on offer: everybody's, then the rivals', locked or not. Stock ones only against the clock. */
+  get fleet() { return this.rivals.choice(this.trial); }
+  /** The boss waiting on the chosen track under the chosen rules, or null. */
+  get rival() { return this.rivals.at(this.trackDef, this.rules, this.content.tracks); }
   get rules() { return this.trial ? this.content.trial.rules : this.content.rules[this.rulesIndex]; }
   /** The id a track's times are kept under. */
   courseOf(def) { return courseId(def, this.custom.list.includes(def)); }
@@ -135,7 +142,7 @@ export class Game {
   toTitle() { this.draft = null; this.state = 'title'; this.audio.menuScene(); this._attract(); this.menu.title(); }
   /** Time trial: always one player, one lap, nobody else out there. */
   chooseTrial() { if (!this.trials) return; this.choosePlayers(1, true); }
-  choosePlayers(n, trial = false) { this.players = n; this.trial = trial; this.toTracks(); this.audio.title(); }
+  choosePlayers(n, trial = false) { this.players = n; this.trial = trial; this.boatIndex = this.boatIndex.map((i) => (i < this.fleet.length ? i : 0)); this.toTracks(); this.audio.title(); }
   toTracks() { this.draft = null; this.state = 'tracks'; this.audio.menuScene(); this._attract(); this.menu.tracks(); }
   pickTrack(i) {
     if (i === this.trackIndex) return;
@@ -169,18 +176,20 @@ export class Game {
     this.showViews = [];
     this.cams = this.show.map(() => new THREE.PerspectiveCamera(40, 1, 0.3, 4000));
   }
-  _showBoat(p, def = this.unlocks.look(this.content.boats[this.boatIndex[p]])) {
+  _showBoat(p, def = this.unlocks.look(this.fleet[this.boatIndex[p]])) {
     this.showViews[p]?.dispose();
     // The same boat in another colour goes through its transformation again, but quietly.
     this.show[p].seen = this.show[p].def?.id === def.id ? 6.5 : 0; this.show[p].def = def;
     this.showViews[p] = new BoatView(this.world, this.show[p]);
+    if (!this.rivals.open(def)) this.showViews[p].model.silhouette();
   }
   boatNav(p, a) {
     if (this.state !== 'boats' || p >= this.players) return;
-    const n = this.content.boats.length;
+    const n = this.fleet.length;
     if ((a === 'left' || a === 'right') && !this.ready[p]) {
       this.boatIndex[p] = (this.boatIndex[p] + (a === 'left' ? n - 1 : 1)) % n;
       this._showBoat(p); this.audio.play('move');
+    } else if (a === 'ok' && !this.rivals.open(this.fleet[this.boatIndex[p]])) { this.audio.play('ringMiss'); this.menu.locked(p); return;
     } else if (a === 'ok') { this.ready[p] = !this.ready[p]; this.audio.play('ok'); }
     else return;
     this.menu.boatPanel(p);
@@ -193,6 +202,7 @@ export class Game {
   /** `p`: the player who asked, from boat select. Left out on the title screen. */
   toGarage(p = -1) {
     if (!this.unlocks.any || (this.state !== 'title' && this.state !== 'boats')) return;
+    if (p >= 0 && this.rivals.owner(this.fleet[this.boatIndex[p]])) { this.audio.play('ringMiss'); return; }     // a rival's livery is its own
     clearTimeout(this.go);
     this.garage = { p, boat: p < 0 ? 0 : this.boatIndex[p], skin: null };
     this.state = 'garage'; this._clearRace(); this._world(); this._lineUp(1);
@@ -239,7 +249,8 @@ export class Game {
     if (a === 'mute') { this.toggleMute(); return; }
     if (a === 'blur') { if (s === 'race' && !document.hasFocus()) this.pause(); return; }
     if (s === 'race') {
-      if (a === 'esc' || a === 'pause') this.pause();
+      if (a === 'ok' && this.intro && !repeat) this.skipIntro();
+      else if (a === 'esc' || a === 'pause') this.pause();
       else if (a === 'split') this.toggleSplit();
       return;
     }
@@ -275,6 +286,7 @@ export class Game {
     for (const v of [...this.boatViews, ...this.showViews]) v.dispose();
     for (const h of this.huds) h.dispose();
     this.pickupView?.dispose(); this.dramaView?.dispose(); this.chaosView?.dispose(); this.ringView?.dispose(); this.ghostView?.dispose(); this.toysView?.dispose(); setToys(); this.toysView = this.ghostView = null; this.pickupView = this.dramaView = this.chaosView = this.ringView = null;
+    this._endIntro(); this.rivalTag?.dispose(); this.rivalTag = null;
     this.boatViews = []; this.showViews = []; this.huds = []; this.cams = []; this.race = null;
   }
   _setRace(race) {
@@ -297,18 +309,34 @@ export class Game {
     race.boats.forEach((b) => { b.events.length = 0; });
     this._setRace(race); this.focus = null;
   }
-  startRace() {
+  /** `again`: straight to the countdown, without the rival's card. */
+  startRace(again = false) {
     this._clearRace(); this._world(); this.menu.hide();
-    const { boats } = this.content;
-    const picks = Array.from({ length: this.players }, (_, p) => boats[this.boatIndex[p]]);
+    const { boats } = this.content, { fleet, rival } = this;
+    const picks = Array.from({ length: this.players }, (_, p) => { const b = fleet[this.boatIndex[p]]; return b && this.rivals.open(b) ? b : fleet[(this.boatIndex[p] = p % boats.length)]; });
     const humans = picks.map((b) => this.unlocks.look(b)), pool = boats.filter((b) => !picks.includes(b));     // rivals stay in stock colours
-    this._setRace(new Race({ track: this.world.track, rules: this.rules, difficulty: this.difficulty, humans, pool: pool.length ? pool : boats, found: this.finds.of(this.trackDef), chaos: this._passes, weather: this.content.weather, toys: this._toys, seed: Math.floor(Math.random() * 1e9) }));
+    this._setRace(new Race({ track: this.world.track, rules: this.rules, difficulty: this.difficulty, humans, pool: pool.length ? pool : boats, found: this.finds.of(this.trackDef), chaos: this._passes, weather: this.content.weather, toys: this._toys, rival, countdown: COUNTDOWN + (rival && !again ? INTRO : 0), seed: Math.floor(Math.random() * 1e9) }));
     if (this.race.trial) this._setTrial(this.race.trial);
     this.cams = humans.map(() => new ChaseCamera());
     this.huds = this.race.humans.map((e) => new Hud(this.hudRoot, e, this.race, humans.length === 1));
     this._layout();
     this.count = ''; this.doneAt = null; this.slow = 0; this.lastLapCalled = this.finishCalled = this.armed = false;
-    this.state = 'race'; this.audio.raceScene(this.musicId);
+    this.state = 'race'; this.audio.raceScene(this.musicId); this.duelDone = false;
+    if (!this.race.rival) return;
+    this.rivalTag = new RivalTag(this.world, rival, this.race.rival.boat);
+    if (again) return;
+    this.intro = new RivalIntro(this.app.querySelector('#menu'), rival, this.trackDef, { had: this.rivals.has(rival), touch: this.touch.offered, onSkip: () => { if (this.state === 'race') this.skipIntro(); } });
+    this.hudRoot.classList.add('cut'); this.audio.play('rival');
+  }
+  /** The race clock does the timing, so pausing pauses the card too. */
+  skipIntro() { if (this.intro) { this.race.clock = Math.max(this.race.clock, -COUNTDOWN); this._endIntro(); } }
+  _endIntro() { this.intro?.dispose(); this.intro = null; this.hudRoot?.classList.remove('cut'); }
+  /** A player is home ahead of the rival: its boat is theirs, saved there and then. */
+  _duel(race) {
+    if (!race.beaten || this.duelDone) return; this.duelDone = true;
+    const { rival } = race.rival, e = race.entries[race.beaten.id];
+    race.beaten.fresh = this.rivals.beat(rival, { trackId: rival.trackId, difficulty: race.level.id, timeSec: e.finishTime });
+    this.audio.play('rivalDown');
   }
   /** What there is to beat on this course, and the best run so far as a ghost. */
   _setTrial(t) {
@@ -365,6 +393,8 @@ export class Game {
     this.inputs = race.humans.map((e) => this.input.read(e.player, this.players));
     race.chaos.cap = this.players > 2 || this.tier === 'low' ? 1 : 2;         // each one costs a wake, spray and shadows in every viewport
     if (dt > 0) for (let i = 0; i < n; i++) race.step(h, this.inputs);
+    if (this.intro && race.clock >= -COUNTDOWN) this._endIntro();
+    if (this.state === 'race') this._duel(race);
     this.world.update(race.time, dt, race.weather, race.humans.map((e) => e.boat));
     const pull = new Map(); for (const h of race.humans) if (h.draftOf) pull.set(h.draftOf, Math.max(pull.get(h.draftOf) || 0, 0.25 + 0.75 * h.boat.draft));
     race.entries.forEach((e, i) => { this._events(e, this.boatViews[i]); this.boatViews[i].update(dt, race.time, pull.get(e) || 0); this._machine(e.player, this.boatViews[i], race.time); });
@@ -500,6 +530,12 @@ export class Game {
 
   _raceView(dt) {
     const t = this.race.time;
+    if (this.intro) {                              // one shot of the rival's boat for everybody, moving in from the bow
+      const b = this.race.rival.boat, aspect = this.w / this.h, k = clamp(1 + (this.race.clock + COUNTDOWN) / INTRO, 0, 1);
+      orbit(this.menuCam, b, 0, aspect, { radius: (aspect < 1 ? 15 : 13) - 2 * k, height: 1.6 + 1.1 * k, phase: b.yaw - 0.95 + 0.62 * k, fov: 40, lookY: aspect < 1 ? 0.4 : -1.5 });
+      if (aspect > 1) this.menuCam.translateX(-1);       // the card has the bottom left of the screen
+      this.views = [{ rect: [0, 0, 1, 1], cam: this.menuCam, focus: b }]; return;
+    }
     this.views = this.race.humans.map((e, i) => {
       const r = this.rects[i], aspect = (r[2] * this.w) / (r[3] * this.h);
       if (dt > 0 || !this.cams[i].ready) this.cams[i].update(dt, e.boat, t, aspect, this.inputs?.[e.player]?.back && e.finishTime === null);
@@ -551,7 +587,7 @@ export class Game {
       for (const v of [...this.boatViews, ...this.showViews]) {
         v.model.group.visible = v.boat === focus || Math.hypot(v.boat.x - cam.position.x, v.boat.y - cam.position.y, v.boat.z - cam.position.z) > 6.5;
       }
-      this.chaosView?.clip(cam); if (entry) this.ringView?.show(entry, this.race.time);
+      this.rivalTag?.aim(cam, focus); this.chaosView?.clip(cam); if (entry) this.ringView?.show(entry, this.race.time);
       world.aim(cam, focus); world.weather.aim(focus);
       this.post.render(world.scene, cam, pw, ph, look);
     }

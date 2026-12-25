@@ -1,6 +1,7 @@
 import { clamp, fmtTime, ordinal } from './util.js';
 import { RING_COLOR } from './rings.js';
 import { MEDALS, fmtGap, fmtMs } from './trial.js';
+import { emblem } from './rivalView.js';
 import { PHASES, phaseName } from './weather.js';
 
 const PCOL = ['#ff7a2b', '#2fd4ff', '#b7ff3c', '#ff5fc4'];
@@ -31,6 +32,7 @@ export class Hud {
       ${solo ? '' : `<div class="h-tag">P${entry.player + 1}</div>`}
       <div class="h-lap${race.trial ? ' h-clock' : ''}"><span>${race.trial ? 'TIME TRIAL' : 'LAP'}</span><b data-k="lap"></b><em data-k="time"></em>${race.trial ? '<small data-k="goal"></small>' : ''}<small data-k="best"></small><small class="h-eyes" data-k="eyes"></small></div>
       ${race.rings ? '<div class="h-rings"><b data-k="pts"></b><span>PTS</span><em data-k="streak"></em></div>' : ''}
+      ${race.rival ? '<div class="h-rival" data-k="rival"><b data-k="rvName"></b><span data-k="rvGap"></span></div>' : ''}
       <canvas class="h-map" width="200" height="200"></canvas>
       <div class="h-speed"><div><b data-k="mph"></b><span>MPH</span></div>
         <div class="h-boost" data-k="meter"><i data-k="bar"></i><u></u></div><span class="h-bl" data-k="bl">BOOST</span></div>
@@ -42,6 +44,7 @@ export class Hud {
       <div class="h-count" data-k="count"></div><div class="h-warn" data-k="warn"></div>`;
     this.k = {};
     el.querySelectorAll('[data-k]').forEach((n) => { this.k[n.dataset.k] = n; });
+    if (race.rival) { const { rival } = race.rival; this.k.rival.style.setProperty('--r', rival.boat.colors.accent); this.k.rival.prepend(emblem(rival)); setText(this.k.rvName, rival.name.toUpperCase()); this.led = null; }
     this.lines = el.querySelector('.speedlines');
     this.map = el.querySelector('canvas').getContext('2d');
     this._mapPath(race.track); this.seen = new Map();
@@ -80,7 +83,20 @@ export class Hud {
     const p = document.createElement('div'); p.textContent = text; p.className = kind;
     this.k.pops.append(p);
     while (this.k.pops.children.length > 3) this.k.pops.firstChild.remove();
-    setTimeout(() => p.remove(), 1300);
+    setTimeout(() => p.remove(), kind === 'rival' ? 3200 : 1300);
+  }
+
+  /** The duel within the race: who is ahead, by how much, and every time that changes. */
+  _rival() {
+    const { e, race, k } = this, r = race.rival; if (!r) return;
+    const by = r.progress - e.progress, over = e.finishTime !== null, won = race.beaten?.player === e.player;
+    if (over) {
+      const sec = r.finishTime === null ? null : r.finishTime - e.finishTime;
+      setText(k.rvGap, sec === null ? 'STILL RACING' : `${Math.abs(sec).toFixed(2)} S ${sec > 0 ? 'BEHIND' : 'AHEAD'}`); setClass(k.rival, 'down', r.finishTime === null || sec > 0); return;
+    }
+    if (r.finishTime !== null) setText(k.rvGap, 'FINISHED'); else setText(k.rvGap, race.clock < 1 ? 'YOUR RIVAL' : `${(Math.abs(by) / Math.max(22, by > 0 ? e.boat.speed : r.boat.speed)).toFixed(1)} S ${by > 0 ? 'AHEAD' : 'BEHIND'}`);
+    const led = Math.abs(by) < 4 ? this.led : by < 0; setClass(k.rival, 'down', !!led || won);
+    if (led !== this.led) { if (this.led !== null && race.clock > 6) this.pop(led ? `PASSED ${r.boat.name.toUpperCase()}` : `${r.boat.name.toUpperCase()} GOT PAST`, led ? 'green' : 'red'); this.led = led; }
   }
 
   /** Something is coming through: say what and from where until it is out of the way. */
@@ -146,6 +162,8 @@ export class Hud {
       case 'surf': return this.pop('RIDING THE WAVE', 'blue');
       case 'ring': return this.pop(`${ev.hidden ? 'HIDDEN ' : ev.raised ? 'HIGH ' : ''}RING  +${ev.gained}${ev.centred ? '  CENTRED' : ''}`, 'ring');
       case 'ringMiss': return this.pop(`${ev.hidden ? 'HIDDEN RING' : ev.raised ? 'HIGH RING' : 'RING'} MISSED${ev.lost > 1 ? `  STREAK OF ${ev.lost} LOST` : ''}`, 'miss');
+      case 'rivalBeaten': { const { rival } = this.race.rival, { fresh } = this.race.beaten;
+        this.k.rival.classList.add('won'); return this.pop(`${rival.name.toUpperCase()} BEATEN${fresh ? `\n${rival.boat.name.toUpperCase()} UNLOCKED` : ''}`, 'rival'); }
       case 'finish': if (this.race.trial) return this._home(this.race.trial.result);
         if (this.race.rings) return this.message(`${this.e.ring.points.toLocaleString('en')} PTS`, `FINISHED  ${fmtTime(this.e.finishTime)}`, 1e9);
         return this.message(`${ev.rank}${ordinal(ev.rank)}`, `FINISHED  ${fmtTime(this.e.finishTime)}`, 1e9);
@@ -200,7 +218,7 @@ export class Hud {
     const c = clock < -3 ? '' : clock < 0 ? String(Math.ceil(-clock)) : clock < 0.9 ? 'GO!' : '';
     if (c !== this.lastCount) { this.lastCount = c; k.count.textContent = c; k.count.classList.remove('in'); if (c) { void k.count.offsetWidth; k.count.classList.add('in'); } }
     setText(k.warn, e.wrongWay > 0.8 ? 'WRONG WAY' : '');
-    this._sky(); this._traffic(); this._toy(); this._drawMap();
+    this._sky(); this._rival(); this._traffic(); this._toy(); this._drawMap();
   }
 
   _drawMap() {
@@ -228,6 +246,7 @@ export class Hud {
     if (g && g.on > 0) { c.globalAlpha = g.on; c.beginPath(); c.arc(this.mx(g.x), this.mz(g.z), 7, 0, 7); c.fillStyle = 'rgba(140,230,255,.45)'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#a9f0ff'; c.stroke(); c.globalAlpha = 1; }
     for (let i = this.race.order.length - 1; i >= 0; i--) {
       const e = this.race.order[i], me = e === this.e;
+      if (e.rival) { const x = this.mx(e.boat.x), y = this.mz(e.boat.z), r = 9; c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.fillStyle = e.rival.boat.colors.accent; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke(); continue; }
       c.beginPath(); c.arc(this.mx(e.boat.x), this.mz(e.boat.z), me ? 9 : e.player >= 0 ? 7 : 5, 0, 7);
       c.fillStyle = e.player >= 0 ? playerColor(e.player) : '#8fa3bd'; c.fill();
       c.lineWidth = me ? 3 : 1.5; c.strokeStyle = me ? '#fff' : '#06122a'; c.stroke();

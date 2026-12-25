@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { skin, half, oval, dome, DOME, flip, flipCreases, lathe, tube, foil, prim, nameBoard, finish, merge, LAMP, SELF } from './boatGeo.js';
+import { skin, half, oval, dome, DOME, flip, flipCreases, lathe, tube, foil, prim, nameBoard, finish, merge, LAMP, NEON, SELF } from './boatGeo.js';
+import { bossTrim } from './boatBoss.js';
 import { clamp, hashString, num } from './util.js';
 
 // Boats face +Z, y = 0 is the waterline, about 6.5 m long. Port is +x.
@@ -28,7 +29,7 @@ const palette = (def) => ({
   under: finish(new THREE.Color(def.colors.hull).multiplyScalar(0.16).lerp(new THREE.Color('#10151d'), 0.6), 0.1, 0.5, 0.5),
   carbon: finish('#171c24', 0.45, 0.42, 0.6), rubber: finish('#0c0e12', 0, 0.85), seat: finish('#22262e', 0, 0.8), pit: finish('#05070a', 0, 0.9),
   chrome: finish('#dbe3ea', 0.95, 0.16), steel: finish('#77828e', 0.9, 0.34), burnt: finish('#6e5a4c', 0.85, 0.4),
-  smoke: finish('#04070c', 0.5, 0.06, 1), white: finish('#eef1f4', 0, 0.35, 1), lamp: finish('#000000', 0, 1, 0, LAMP), board: finish('#ffffff', 0, 0.5, 0, SELF),
+  smoke: finish('#04070c', 0.5, 0.06, 1), white: finish('#eef1f4', 0, 0.35, 1), lamp: finish('#000000', 0, 1, 0, LAMP), board: finish('#ffffff', 0, 0.5, 0, SELF), neon: finish('#000000', 0, 1, 0, NEON),
 });
 
 const sides = (f) => { f(1); f(-1); };
@@ -208,14 +209,14 @@ const MOUNTS = {
 const cache = new Map();
 /** Body and glass geometry of a boat, plus its kit mounts and finishes. Built once per boat, then shared. */
 export function boatShape(def) {
-  const key = `${def.id}|${def.hull}|${def.colors.hull}|${def.colors.accent}`;
+  const key = `${def.id}|${def.hull}|${def.colors.hull}|${def.colors.accent}|${def.boss ? 1 : 0}`;
   if (cache.has(key)) return cache.get(key);
   const style = styleOf(def), m = palette(def), out = [], glass = [], type = HULLS[def.hull] ? def.hull : 'mono';
-  HULLS[type](out, glass, m, style);
+  HULLS[type](out, glass, m, style); if (def.boss) bossTrim(out, m, type, def.boss.trim);
   const mount = { ...MOUNTS[type], wing: [...MOUNTS[type].wing] };
   if (style.cabin === 'visor') mount.wing[0] = 1.95;
   if (style.cabin === 'house') Object.assign(mount, { x: 1.24, wing: [1.98, -0.9, 1.5] });
   const fit = new THREE.Matrix4().makeScale(style.B, style.H, style.L), shape = { style, m, mount, fit, body: merge(out).applyMatrix4(fit), glass: glass.length ? merge(glass).applyMatrix4(fit) : null };
   cache.set(key, shape); return shape;
 }
-export { box, upright, sides };
+export { box, upright, sides, turbine };

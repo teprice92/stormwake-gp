@@ -52,6 +52,25 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
 
+## New in v0.15
+
+- Rivals: six named bosses, one per shipped track. Finish ahead of one and its boat is unlocked. See below.
+- New files, all in the `sw.js` precache list: `rivals.js` (roster, traits, unlock store; no Three.js), `rivalView.js` (emblems, intro card, name tag) and `boatBoss.js` (boss bodywork). `VERSION` is 0.15.0 in `sw.js` and `version.js`.
+- `tools/rival-sim.mjs` races every rival at home. `tests/rivals-engine.test.mjs` covers the engine side, and checks that every script is precached.
+- Fixed: track select crashed for a time trial (in v0.14 too), because the hazard labels read a list from `false`.
+
+### Rivals
+
+**The content half is not in yet.** The roster is a stand-in, `RIVALS` in `stubs.js`. When `src/content/rivals.js` exists and exports a `RIVALS` array, `content.js` uses that instead. Its format is described at `rivalsFrom` in `rivals.js`, the only place that knows the field names. An empty array means no rivals, and the game is then as in v0.14. **Add `src/content/rivals.js` to the precache list when it lands**: a test fails until that is done.
+
+- **When**: a plain race (any ruleset with AI boats and no `mode`) on the shipped home track. Not in time trials, Ring Master, or on edited and generated tracks. The rival takes the first AI place.
+- **Win**: a player finishes before the rival, whatever place that is. The first to do so gets the credit, and the boat opens for everybody on this browser. It is saved at the finish line, not at the results.
+- **Store**: `stormwake.rivals`, `{version: 1, beaten: {rivalId: {trackId, difficulty, timeSec}}}`, best time kept. Damaged data counts as not beaten, unknown rivals are kept, and if saving fails the win lasts until the page closes.
+- **Boats**: `Rivals.choice(trial)` is the list for boat select. Time trials offer the stock boats only, so ghosts and records stay comparable. Rival boats have no paint shop.
+- **Driving** (`TRAITS`, `levelFor`): each rival is the chosen difficulty plus its own pace, cornering, line, boost, start, shortcuts, blocking, storm nerve and last-lap push. With a human within 45 m it covers their side, but a rival with low `nerve` starts braking early and running wide. It uses the same boat physics, starts with an empty meter and gets boost only from pickups. Its base share of top speed is capped at 1; the usual rubber band applies on top.
+- **Shown**: badge and prize on track select, a card before the countdown (skippable, and left out on restart), a panel with the gap, a name over the boat, a diamond on the map, and a panel in the results. Two synthesised sounds: `rival`, `rivalDown`.
+- **Models**: a def with `boss: {trim, paint}` gets extra parts from `TRIM` in `boatBoss.js`, one of five 2048 px paints (`BOSS_PAINTS`), always-lit tubes (`NEON`) and a stronger pearl. Stock boats got a light pearl as well. A locked boat is shown dark with only its tubes lit.
+
 ## New in v0.14
 
 - Whirlpools and wave machines. See below. Time trials have neither, and drive exactly as in v0.12 and v0.13, so old times and ghosts still compare.
@@ -527,6 +546,7 @@ Simulation, no Three.js, runs in plain Node:
 - `boat.js`: four-point buoyancy, thrust, grip, ramps, air, boost, plunges.
 - `drama.js`: barriers, activators, storm eyes and hazards for one race.
 - `chaos.js`: traffic and its swell, for one race.
+- `rivals.js`: the roster, how rivals drive, and who has been beaten.
 - `trial.js`: time trial recording, ghost playback and records.
 - `pickups.js`: boost pickup placement, collection and respawn.
 - `ai.js`: racing line, braking for bends, avoidance, ramps, pickups, boost.
@@ -568,10 +588,42 @@ Lap count comes from the ruleset. `track.lapsDefault` is only used if a ruleset 
 
 ### Custom track storage
 
-`localStorage` keys: `stormwake.tracks` (saved list), `stormwake.draft` (last valid editor state), `stormwake.quality`, `stormwake.volume`, `stormwake.muted`, `stormwake.touch`, `stormwake.difficulty`, `stormwake.eyes` (`{trackId: [indexes into collectables]}`), `stormwake.unlocks` (see Storm-eye unlocks), `stormwake.tt.v1.*` (see Time trials). If storage is blocked, saves last until the tab closes and the editor says so.
+`localStorage` keys: `stormwake.tracks` (saved list), `stormwake.draft` (last valid editor state), `stormwake.quality`, `stormwake.volume`, `stormwake.muted`, `stormwake.touch`, `stormwake.difficulty`, `stormwake.rivals` (see Rivals), `stormwake.eyes` (`{trackId: [indexes into collectables]}`), `stormwake.unlocks` (see Storm-eye unlocks), `stormwake.tt.v1.*` (see Time trials). If storage is blocked, saves last until the tab closes and the editor says so.
 Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery field, so `resolveTheme` reads the biome from the id.
 
 ## Checked
+
+v0.15, in Node and headless Chromium with software GL, no page errors. The AI drove for the players:
+
+- 1P win and unlock on Tokyo Daybreak, then driving the won boat in boat select. 2P loss on Mango Bay. 4P boat select and race on Squall Line with won, locked and stock boats. Touch layout at 844x390. Time trial track select.
+- Against v0.14, first 45 s on all six tracks: a race without a rival and a time trial both give the same boat states.
+- Screenshots: `docs/stormwake-v15-*.png`.
+
+`node tools/rival-sim.mjs --seeds 4`, Arcade, a scripted stand-in player in a stock boat, weather, traffic and hazards on:
+
+```
+Mako Sol       easy    beaten 3/4  gap 0.9 s  place among AI 1.0  lead changes 4.8  respawns 0  home 4/4
+Mako Sol       normal  beaten 1/4  gap -1.6 s  place among AI 1.8  lead changes 6.8  respawns 0  home 4/4
+Mako Sol       hard    beaten 1/4  gap -2.7 s  place among AI 2.3  lead changes 2.5  respawns 0  home 4/4
+Isolde Frost   easy    beaten 4/4  gap 4.5 s  place among AI 1.3  lead changes 2.0  respawns 0  home 4/4
+Isolde Frost   normal  beaten 3/4  gap 2.2 s  place among AI 2.8  lead changes 4.3  respawns 0  home 4/4
+Isolde Frost   hard    beaten 2/4  gap -4.5 s  place among AI 2.0  lead changes 9.8  respawns 0  home 4/4
+Volt Vesper    easy    beaten 4/4  gap 7.4 s  place among AI 1.3  lead changes 4.5  respawns 0  home 4/4
+Volt Vesper    normal  beaten 4/4  gap 3.0 s  place among AI 1.8  lead changes 4.5  respawns 0  home 4/4
+Volt Vesper    hard    beaten 2/4  gap 1.1 s  place among AI 2.8  lead changes 6.0  respawns 0  home 4/4
+Gale Harrow    easy    beaten 2/4  gap 1.5 s  place among AI 1.0  lead changes 3.0  respawns 0  home 4/4
+Gale Harrow    normal  beaten 3/4  gap 3.1 s  place among AI 1.5  lead changes 5.8  respawns 0  home 4/4
+Gale Harrow    hard    beaten 2/4  gap -2.6 s  place among AI 1.5  lead changes 4.0  respawns 0  home 4/4
+Rusty Maddox   easy    beaten 4/4  gap 5.5 s  place among AI 1.0  lead changes 3.3  respawns 0  home 4/4
+Rusty Maddox   normal  beaten 3/4  gap 1.2 s  place among AI 1.0  lead changes 4.8  respawns 0  home 4/4
+Rusty Maddox   hard    beaten 2/4  gap -0.7 s  place among AI 3.0  lead changes 2.5  respawns 0  home 4/4
+Kage           easy    beaten 4/4  gap 6.2 s  place among AI 1.0  lead changes 1.5  respawns 0  home 4/4
+Kage           normal  beaten 4/4  gap 2.6 s  place among AI 1.0  lead changes 5.5  respawns 0  home 4/4
+Kage           hard    beaten 3/4  gap 2.0 s  place among AI 2.3  lead changes 3.3  respawns 0  home 4/4
+ALL            easy    beaten 21/24  gap 4.3 s  place among AI 1.1  lead changes 3.2  respawns 0  home 24/24
+ALL            normal  beaten 18/24  gap 1.7 s  place among AI 1.6  lead changes 5.3  respawns 0  home 24/24
+ALL            hard    beaten 12/24  gap -1.2 s  place among AI 2.3  lead changes 4.7  respawns 0  home 24/24
+```
 
 v0.13, in Node and headless Chromium with software GL, no page errors. The AI drove for the players, with frames stepped by hand:
 
@@ -783,6 +835,9 @@ v0.1:
 - With content blocked, the stubs load and race. The browser logs 404s in that case.
 
 ## Not done, or not checked
+
+- v0.15 needs a person and a real GPU: whether the rivals are fun and fairly hard (the numbers above come from a scripted driver and four races each), the two new sounds, which nobody has heard, and frame rate in 4P. Not tried: a physical gamepad, a real phone, the installed offline app, and upright phones.
+- The stand-in roster's names, lines and boat stats are the engine half's guesses, for the content half to replace.
 
 - v0.13 needs a person and a real GPU: whether gusts feel fair or too weak, how readable a storm is at boost speed and in 4P, frame rate with rain on HIGH, and the rain, wind, thunder and warning sounds, which nobody has heard.
 - On tracks with small waves the weather is mostly wind, rain and light: 1.28 times Ion Quay's 0.35 m is still a flat sea. The multipliers are the content half's, and its validator stops at 1.5.

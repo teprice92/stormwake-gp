@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { canvasTexture } from './glsl.js';
 import { ATLAS } from './boatGeo.js';
+import { clamp, rng } from './util.js';
 
 const FACE = '"Barlow Condensed", Impact, sans-serif';
 const SIZE = 1024;
@@ -48,14 +49,36 @@ const PATTERNS = new Map([
     side(c, A, T) { const l = [[112, 128, 30, 600], [72, 84, 26, 750], [38, 40, 22, 620], [4, 2, 26, 780], [-34, -34, 26, 540]]; tongues(c, T, l, 5); tongues(c, A, l); c.fillRect(330, -70, 80, 270); },
     deck(c, A, T) { const l = [[0, 0, 24, 780], [36, 42, 20, 600], [70, 84, 22, 760], [108, 126, 22, 580]]; tongues(c, T, l, 5); tongues(c, A, l); c.fillRect(330, 0, 80, 200); } }],
 ]);
-const designOf = (def, design) => PATTERNS.get(def.pattern) || DESIGNS[design % DESIGNS.length];
+// ---- rivals: painted at twice the size, over a fade to near black towards the stern ----
+const bolt = (c, color, pts, w) => { c.strokeStyle = color; c.lineWidth = w; c.lineJoin = 'miter'; c.lineCap = 'butt'; c.beginPath(); pts.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x, y)); c.stroke(); };
+/** A forked bolt from stern to bow, `y0` to `y1`, with a hot core. The same every time. */
+const lightning = (c, A, T, y0, y1, amp, seed) => {
+  const R = rng(seed), n = 15, pts = Array.from({ length: n + 1 }, (_, i) => [-410 + (820 * i) / n + (R() - 0.5) * 30, y0 + ((y1 - y0) * i) / n + (i % 2 ? 1 : -1) * amp * (0.4 + R() * 0.6)]);
+  const forks = pts.filter((_, i) => i % 3 === 1).map(([x, y], i) => { const d = i % 2 ? 1 : -1; return [[x, y], [x - 34, y + d * amp * 1.3], [x - 58, y + d * amp * 1.1], [x - 104, y + d * amp * 2.5]]; });
+  for (const [color, w] of [[A, 11], [T, 3.4]]) { bolt(c, color, pts, w); for (const f of forks) bolt(c, color, f, w * 0.55); }
+};
+const cells = (c, color, y0, y1, r, fade) => { c.strokeStyle = color; c.lineWidth = 2; const h = r * Math.sqrt(3); for (let i = 0, x = -400; x < 400; i++, x += r * 1.5) for (let y = y0 + (i % 2 ? h / 2 : 0); y < y1; y += h) { const a = fade(x, y); if (a < 0.03) continue; c.globalAlpha = a; c.beginPath(); for (let k = 0; k < 6; k++) c[k ? 'lineTo' : 'moveTo'](x + r * 0.9 * Math.cos(k * 1.0472), y + r * 0.9 * Math.sin(k * 1.0472)); c.closePath(); c.stroke(); if ((i * 7 + Math.round(y)) % 5 === 0) { c.fillStyle = color; c.globalAlpha = a * 0.5; c.fill(); } } c.globalAlpha = 1; };
+const scales = (c, A, T, y0, y1, r) => { for (let j = 0, y = y1; y > y0 - r; j++, y -= r * 0.62) for (let x = -400 + (j % 2) * r; x < 420; x += r * 2) { const k = clamp((250 - x) / 520, 0, 1); if (k <= 0) continue; c.globalAlpha = k; c.fillStyle = A; c.beginPath(); c.arc(x, y, r, Math.PI, 0); c.fill(); c.globalAlpha = k * 0.8; c.strokeStyle = '#05070c'; c.lineWidth = 2.4; c.stroke(); c.strokeStyle = T; c.lineWidth = 0.9; c.beginPath(); c.arc(x, y, r * 0.72, Math.PI * 1.15, Math.PI * 1.85); c.stroke(); } c.globalAlpha = 1; };
+const claws = (c, color, x0, y0, y1, n) => { for (let i = 0; i < n; i++) { const x = x0 + i * 46, w = 13 - Math.abs(i - (n - 1) / 2) * 2.5; c.fillStyle = color; c.beginPath(); c.moveTo(x + 70, y1); c.quadraticCurveTo(x + 40, (y0 + y1) / 2, x - 40, y0); c.quadraticCurveTo(x + 40 - w * 2, (y0 + y1) / 2, x + 70, y1); c.fill(); } };
+const BOSS = {
+  storm: { side: (c, A, T) => { lightning(c, A, T, 26, 74, 15, 7); lightning(c, A, T, -22, 24, 9, 21); }, deck: (c, A, T) => lightning(c, A, T, 60, 18, 13, 7) },
+  circuit: { side: (c, A, T) => { cells(c, A, -70, 200, 17, (x) => clamp((180 - x) / 480, 0, 0.95)); poly(c, A, [[-400, 30], [400, 62], [400, 69], [-400, 40]]); poly(c, T, [[-400, 43], [400, 71], [400, 73], [-400, 46]]); }, deck: (c, A, T) => { cells(c, A, 0, 190, 17, (x, y) => clamp((160 - x) / 460, 0, 0.9) * clamp(y / 40, 0, 1)); poly(c, A, [[-400, 0], [400, 0], [400, 7], [-400, 13]]); poly(c, T, [[-400, 17], [400, 10], [400, 12], [-400, 20]]); } },
+  scales: { side: (c, A, T) => { scales(c, A, T, -70, 200, 21); poly(c, T, [[410, 66], [60, 58], [410, 72]]); }, deck: (c, A, T) => { scales(c, A, T, 0, 200, 21); poly(c, T, [[410, 0], [60, 3], [410, 9]]); } },
+  claws: { side: (c, A, T) => { claws(c, T, -196, -60, 120, 4); claws(c, A, -200, -60, 120, 4); poly(c, A, [[410, 130], [410, 34], [250, 46], [292, 60], [196, 66], [262, 84], [150, 100]]); }, deck: (c, A, T) => { claws(c, T, -196, 4, 180, 4); claws(c, A, -200, 4, 180, 4); poly(c, A, [[410, 0], [410, 60], [270, 44], [310, 32], [190, 22], [250, 10], [120, 0]]); } },
+  hazard: { side: (c, A, T) => { c.save(); c.beginPath(); c.rect(-400, 4, 800, 34); c.clip(); for (let x = -480; x < 460; x += 52) poly(c, A, [[x, 0], [x + 27, 0], [x + 67, 40], [x + 40, 40]]); c.restore(); poly(c, T, [[-400, 41], [400, 41], [400, 44], [-400, 44]]); poly(c, A, [[-400, 62], [-120, 62], [-70, 120], [-400, 120]]); }, deck: (c, A, T) => { c.save(); c.beginPath(); c.rect(-400, 40, 800, 26); c.clip(); for (let x = -480; x < 460; x += 52) poly(c, A, [[x, 34], [x + 27, 34], [x + 67, 74], [x + 40, 74]]); c.restore(); poly(c, T, [[-400, 36], [400, 36], [400, 38], [-400, 38]]); poly(c, A, [[410, 0], [250, 0], [280, 24], [410, 24]]); } },
+};
+export const BOSS_PAINTS = Object.keys(BOSS);
+const designOf = (def, design) => PATTERNS.get(def.pattern) || (def.boss && Object.hasOwn(BOSS, design) && BOSS[design]) || DESIGNS[Number.isInteger(design) ? design % DESIGNS.length : 0];
+/** What the hull is painted with before its design. */
+const ground = (c, def, k = 1) => { if (!def.boss) return def.colors.hull; const g = c.createLinearGradient(-400, 0, 400, 0), h = def.colors.hull; g.addColorStop(0, shade(h, 0.22 * k)); g.addColorStop(0.42, shade(h, 0.75 * k)); g.addColorStop(0.75, h); g.addColorStop(1, `#${new THREE.Color(h).lerp(new THREE.Color('#ffffff'), 0.12).getHexString()}`); return g; };
+const rivets = (c, color) => { c.fillStyle = color; for (const u of [-209, -96, 54, 168]) for (let y = -60; y < 150; y += 11) { c.beginPath(); c.arc(u, y, 1.3, 0, 7); c.fill(); } };
 const trimOf = (hull) => (Math.abs(bright(hull) - 1) < 0.22 ? '#10161f' : '#ffffff');
 
 /** One side of the hull on a small canvas, for the paint shop. */
 export function liverySwatch(def, design, w, h) {
   const n = document.createElement('canvas'), c = n.getContext('2d'); n.width = w; n.height = h;
   c.fillStyle = def.colors.hull; c.fillRect(0, 0, w, h);
-  c.translate(w / 2, h * 0.78); c.scale(w / 800, -h / 170); designOf(def, design).side(c, def.colors.accent, trimOf(def.colors.hull));
+  c.translate(w / 2, h * 0.78); c.scale(w / 800, -h / 170); c.fillStyle = ground(c, def); c.fillRect(-400, -70, 800, 300); designOf(def, design).side(c, def.colors.accent, trimOf(def.colors.hull));
   return n;
 }
 
@@ -63,8 +86,8 @@ export function liverySwatch(def, design, w, h) {
 export function liveryTexture(def, design, number, label) {
   const { hull: H, accent: A } = def.colors, hb = bright(H), ab = bright(A);
   const trim = trimOf(H), seam = hb > 0.25 ? 'rgba(0,0,0,.26)' : 'rgba(255,255,255,.14)';
-  const D = designOf(def, design), len = (ATLAS.z1 - ATLAS.z0) * 100;
-  return canvasTexture(SIZE, SIZE, (c, W, Ht) => {
+  const D = designOf(def, design), len = (ATLAS.z1 - ATLAS.z0) * 100, size = def.boss ? SIZE * 2 : SIZE;
+  return canvasTexture(size, size, (c, W, Ht) => {
     c.fillStyle = '#fff'; c.fillRect(0, 0, W, Ht);
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
     const band = ([a, b], fn) => { c.save(); c.beginPath(); c.rect(0, a * Ht, W, (b - a) * Ht); c.clip(); c.translate(0, a * Ht); fn((b - a) * Ht); c.restore(); };
@@ -78,7 +101,7 @@ export function liveryTexture(def, design, number, label) {
       // Centimetres, origin at midships on the waterline, y up. The port band is drawn bow-left.
       const sx = W / len, sy = h / ((ATLAS.y1 - ATLAS.y0) * 100), dir = region === 'port' ? -1 : 1;
       const u0 = region === 'port' ? ATLAS.z1 * 100 * sx : -ATLAS.z0 * 100 * sx;
-      c.translate(u0, ATLAS.y1 * 100 * sy); c.save(); c.scale(sx * dir, -sy); D.side(c, A, trim);
+      c.translate(u0, ATLAS.y1 * 100 * sy); c.save(); c.scale(sx * dir, -sy); if (def.boss) { c.fillStyle = ground(c, def); c.fillRect(-400, -80, 820, 300); } D.side(c, A, trim); if (def.boss) rivets(c, seam);
       c.fillStyle = seam; for (const u of [-205, -92, 58, 172]) c.fillRect(u, -70, 1.6, 270);
       c.fillRect(-400, 57, 800, 1.2); c.restore();
       c.scale(sx, sy);
@@ -89,7 +112,7 @@ export function liveryTexture(def, design, number, label) {
       c.fillStyle = H; c.fillRect(0, 0, W, h);
       const sx = W / len, sy = h / (ATLAS.x * 200);
       c.translate(-ATLAS.z0 * 100 * sx, h / 2);
-      for (const m of [1, -1]) { c.save(); c.scale(sx, sy * m); D.deck(c, A, trim); c.fillStyle = seam; for (const u of [-205, -92, 58, 172]) c.fillRect(u, 0, 1.6, 200); c.fillRect(-300, 62, 480, 1.4); c.restore(); }
+      for (const m of [1, -1]) { c.save(); c.scale(sx, sy * m); if (def.boss) { c.fillStyle = ground(c, def); c.fillRect(-400, 0, 820, 200); } D.deck(c, A, trim); c.fillStyle = seam; for (const u of [-205, -92, 58, 172]) c.fillRect(u, 0, 1.6, 200); c.fillRect(-300, 62, 480, 1.4); c.restore(); }
       c.scale(sx, sy);
       // Number roundels where the chase camera and the stands can read them.
       for (const x of [-1, 1]) { c.fillStyle = '#fff'; c.beginPath(); c.arc(-168, x * 98, 21, 0, 7); c.fill(); text(number, -167, x * 98, 30, '#0b111c', null, Math.PI / 2); }

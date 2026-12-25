@@ -10,6 +10,9 @@ import { liverySwatch } from './boatLivery.js';
 import { MEDALS, MEDAL_COLOR, fmtGap, fmtMs } from './trial.js';
 import { styleOf } from './boatShapes.js';
 import { phaseName } from './weather.js';
+import { countsFor } from './rivals.js';
+import { toyNames } from './waterToys.js';
+import { emblem } from './rivalView.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 const btn = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; };
@@ -152,6 +155,7 @@ export class Menu {
     const { total: all, collected: got, balance, any } = g.unlocks;
     this._screen('title', logo, list, extra, keys, el('div', 'version', `v${VERSION}`));
     if (all) this.root.firstChild.append(el('div', 'eyes-total', `STORM EYES ${got}/${all}${any ? `, ${balance} TO SPEND` : ''}`));
+    if (g.rivals.any) this.root.firstChild.append(el('div', 'rivals-total', `RIVALS BEATEN ${g.rivals.won}/${g.rivals.list.length}`));
     this._grid([...bs.map((b) => [b]), more], g.trial ? bs.length - 1 : Math.max(0, g.players - 1));
     this.move = (a) => this._sideways(a, list, 2, bs.length);
     this.extras = more; this.installChanged();
@@ -161,13 +165,19 @@ export class Menu {
   tracks(cursor = null) {
     const g = this.game, { trial } = g, grid = el('div', 'cards'), pick = el('p', 'pick-line'), list = g.trackList();
     grid.tabIndex = -1;
-    const hazards = (def) => { const h = !trial && g.content.toys?.(def, g.rules.mode); return [h?.whirlpools.length && 'WHIRLPOOL', h?.waveMachines.length && 'WAVE MACHINE'].filter(Boolean).map((t) => el('em', 'sky', t)); };
+    const hazards = (def) => { return toyNames(!trial && g.content.toys?.(def, g.rules.mode)).map((t) => el('em', 'sky', t)); };
+    // Who is waiting there, and what it takes. Under rules that don't count, it stays home.
+    const boss = (def) => {
+      const r = !trial && g.content.tracks.includes(def) && g.rivals.home(def); if (!r) return [];
+      const n = el('em', `boss${countsFor(g.rules) ? '' : ' out'}`); n.style.setProperty('--r', r.boat.colors.accent);
+      n.append(emblem(r), !countsFor(g.rules) ? `${r.name.toUpperCase()} SITS THIS ONE OUT` : g.rivals.has(r) ? `${r.name.toUpperCase()} BEATEN` : `BEAT ${r.name.toUpperCase()}, WIN THE ${r.boat.name.toUpperCase()}`); return [n];
+    };
     const show = (i) => {                                    // the one place that marks the chosen track
       cards.forEach((c, j) => { c.classList.toggle('on', i === j); c.setAttribute('aria-pressed', String(i === j)); });
       const t = list[i];
       if (trial) goals(t.def);
       const eyes = eyeCount(t.def), sky = trial ? 'ALWAYS CALM' : g.content.forecast && phaseName(g.content.forecast(t.def).peak);
-      pick.replaceChildren(el('b', '', t.def.name), ...(eyes && !t.random ? [el('em', '', `STORM EYES ${g.finds.of(t.def).length}/${eyes}`)] : []), ...(sky && g.content.weather ? [el('em', 'sky', `FORECAST ${sky}`)] : []), ...hazards(t.def), el('span', '', t.random ? `A new generated course. ${g.touch.likely ? 'Tap REROLL RANDOM for another.' : 'Press R to reroll.'}` : t.def.description || ''));
+      pick.replaceChildren(el('b', '', t.def.name), ...(eyes && !t.random ? [el('em', '', `STORM EYES ${g.finds.of(t.def).length}/${eyes}`)] : []), ...(sky && g.content.weather ? [el('em', 'sky', `FORECAST ${sky}`)] : []), ...boss(t.def), ...hazards(t.def), el('span', '', t.random ? `A new generated course. ${g.touch.likely ? 'Tap REROLL RANDOM for another.' : 'Press R to reroll.'}` : t.def.description || ''));
     };
     const cards = list.map((t, i) => {
       const c = btn('card', '');
@@ -181,6 +191,8 @@ export class Menu {
       if (eyes) { const got = g.finds.of(t.def).length, n = el('span', `eyes${got === eyes ? ' all' : ''}`, `${got}/${eyes}`); n.setAttribute('aria-label', `${got} of ${eyes} storm eyes`); art.append(n); }
       const medal = trial && g.trials.best(g.courseOf(t.def))?.medal;
       if (medal) { const m = this._medal(medal); m.classList.add('on-card'); art.append(m); }
+      const r = !trial && !t.custom && !t.random && g.rivals.home(t.def);
+      if (r) { const n = el('span', `boss-badge${g.rivals.has(r) ? ' won' : ''}`, g.rivals.has(r) ? 'BEATEN' : r.name.toUpperCase()); n.style.setProperty('--r', r.boat.colors.accent); n.prepend(emblem(r)); n.setAttribute('aria-label', g.rivals.has(r) ? `Rival ${r.name}, beaten` : `Rival: ${r.name}`); art.append(n); }
       c.append(art, el('b', '', t.def.name));
       c.onselectitem = () => { g.pickTrack(i); show(i); if (!trial) describe(); };
       // First click chooses, so the footer (and EDIT THIS TRACK) can act on it. A click on the chosen track goes on.
@@ -208,7 +220,7 @@ export class Menu {
     const set = (i) => {
       g.rulesIndex = i;
       chips.forEach((b, j) => { b.classList.toggle('on', i === j); b.setAttribute('aria-pressed', String(i === j)); });
-      describe();
+      describe(); show(g.trackIndex);
     };
     chips.forEach((b, i) => { b.onselectitem = () => set(i); });
     rules.append(el('span', 'lbl', 'RULES'), ...chips, info);
@@ -266,7 +278,7 @@ export class Menu {
 
   /** A medal: its colour, and its name for whoever can't see the colour. */
   _medal(name) { const m = el('i', 'medal', name[0].toUpperCase()); m.style.setProperty('--m', MEDAL_COLOR[name]); m.setAttribute('role', 'img'); m.setAttribute('aria-label', name); return m; }
-  _boatName(id) { return this.game.content.boats.find((b) => b.id === id)?.name || 'retired boat'; }
+  _boatName(id) { return this.game.rivals.boats.find((b) => b.id === id)?.name || 'retired boat'; }
 
   boats() {
     const g = this.game, s = this._screen('boats');
@@ -279,7 +291,7 @@ export class Menu {
     for (let p = 0; p < g.players; p++) this.boatPanel(p);
   }
   boatPanel(p) {
-    const g = this.game, d = this.panels[p], b = g.content.boats[g.boatIndex[p]], st = b.stats;
+    const g = this.game, d = this.panels[p], b = g.fleet[g.boatIndex[p]], st = b.stats, r = g.rivals.owner(b), open = g.rivals.open(b);
     const bars = el('div', 'stats');
     for (const [k, l] of [['topSpeed', 'TOP SPEED'], ['accel', 'ACCELERATION'], ['handling', 'HANDLING'], ['boost', 'BOOST'], ['weight', 'WEIGHT']]) {
       const r = el('div'), t = el('i'); t.style.width = `${Math.round(num(st[k], 0.5) * 100)}%`; const w = el('span', 'bar'); w.append(t);
@@ -290,19 +302,23 @@ export class Menu {
     const arrow = (dir, ch, name) => { const a = btn('arrow', ch, () => g.boatNav(p, dir)); a.setAttribute('aria-label', name); return a; };
     pick.append(arrow('left', '◀', 'Previous boat'), el('h2', '', b.name), arrow('right', '▶', 'Next boat'));
     const ok = p === 0 ? 'SHIFT / SPACE' : 'ENTER';
-    const ready = btn(`btn primary ready${g.ready[p] ? ' on' : ''}`, g.ready[p] ? 'READY' : p === 0 && g.touch.offered ? 'READY UP' : `READY UP  (${p > 1 ? 'A BUTTON' : g.players === 1 ? 'ENTER' : ok})`, () => g.boatNav(p, 'ok'));
-    const box = el('div', 'pbox'); box.append(pick, el('p', '', b.description || ''), bars);
+    const ready = btn(`btn primary ready${g.ready[p] ? ' on' : ''}${open ? '' : ' shut'}`, !open ? 'LOCKED' : g.ready[p] ? 'READY' : p === 0 && g.touch.offered ? 'READY UP' : `READY UP  (${p > 1 ? 'A BUTTON' : g.players === 1 ? 'ENTER' : ok})`, () => g.boatNav(p, 'ok'));
+    const box = el('div', 'pbox'); box.append(...(r ? [this._owner(r, open)] : []), pick, el('p', open ? '' : 'how', open ? b.description || '' : this._how(r)), bars);
     if (g.trial) { const t = g.trials.boatBest(g.courseOf(g.trackDef), b.id); box.append(el('div', 'boat-best', t ? `BEST IN THIS BOAT ${fmtMs(t)}` : 'NO TIME IN THIS BOAT YET')); }
     const go = el('div', 'go'); box.append(go);
-    if (g.unlocks.any) {                    // Paint belongs to the boat, so it is the same for every player
+    if (g.unlocks.any && !r) {              // Paint belongs to the boat, so it is the same for every player
       const shop = btn('btn paint', '', () => g.toGarage(p)), key = g.input.playerPad(p, g.players) || p > 1 ? ' (Y)' : this._key(p ? '/' : 'R');
       shop.append(el('span', '', `PAINT SHOP${key}`), el('em', 'coin', String(g.unlocks.balance)));
       shop.setAttribute('aria-label', `Paint shop. ${b.name} wears ${g.unlocks.wearing(b)?.name || 'stock paint'}. ${g.unlocks.balance} storm eyes to spend.`);
       go.append(shop);
     }
     go.append(ready);
-    d.replaceChildren(head, box); d.classList.toggle('is-ready', g.ready[p]);
+    d.replaceChildren(head, box); d.classList.toggle('is-ready', g.ready[p]); d.classList.toggle('is-locked', !open);
   }
+  _owner(r, open) { const n = el('div', 'owner'); n.style.setProperty('--r', r.boat.colors.accent); n.append(emblem(r), el('b', '', open ? `WON FROM ${r.name.toUpperCase()}` : `${r.name.toUpperCase()}’S BOAT`), ...(open ? [] : [el('i', '', 'LOCKED')])); return n; }
+  _how(r) { return `Finish ahead of ${r.name} on ${this.game.content.tracks.find((t) => t.id === r.trackId).name}. One win unlocks it for every player here.`; }
+  /** Asked for a boat that isn't won yet. */
+  locked(p) { const n = this.panels[p]?.querySelector('.how'); n?.animate?.([{ transform: 'none' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'none' }], { duration: 220 }); }
 
   /** The paint shop. `at`: the row the cursor starts on, 'boat' or 'skins'. */
   garage(at = 'skins') {
@@ -364,7 +380,7 @@ export class Menu {
 
   pause() {
     const g = this.game, box = el('div', 'dialog');
-    const b = [btn('btn primary', 'RESUME', () => g.resume()), btn('btn', g.trial ? 'RESTART RUN' : 'RESTART RACE', () => g.startRace())];
+    const b = [btn('btn primary', 'RESUME', () => g.resume()), btn('btn', g.trial ? 'RESTART RUN' : 'RESTART RACE', () => g.startRace(true))];
     if (g.players === 2) b.push(btn('btn', `SPLIT: ${g.split === 'rows' ? 'TOP / BOTTOM' : 'SIDE BY SIDE'}`, (e) => { g.toggleSplit(); e.currentTarget.textContent = `SPLIT: ${g.split === 'rows' ? 'TOP / BOTTOM' : 'SIDE BY SIDE'}`; }));
     this.snd = btn('btn', '', () => g.toggleMute());
     b.push(this._slider('MUSIC', 'music'), this._slider('EFFECTS', 'sfx'), this.snd,
@@ -395,10 +411,20 @@ export class Menu {
     const notes = [];
     if (r.record) notes.push(r.ghost ? 'This run is the ghost to beat now.' : 'The run was too long to keep as a ghost. The time counts.');
     if (!r.saved) notes.push(g._keeps ? 'This browser is not saving everything, so some of it lasts only until you close the page.' : 'Random courses are not saved, so this time lasts until you close the page.');
-    const b = [btn('btn primary', 'TRY AGAIN', () => g.startRace()), btn('btn', 'CHANGE BOAT', () => g.toBoats()), btn('btn', 'CHANGE TRACK', () => g.toTracks()), btn('btn', 'TITLE', () => g.toTitle())];
+    const b = [btn('btn primary', 'TRY AGAIN', () => g.startRace(true)), btn('btn', 'CHANGE BOAT', () => g.toBoats()), btn('btn', 'CHANGE TRACK', () => g.toTracks()), btn('btn', 'TITLE', () => g.toTitle())];
     const foot = el('div', 'foot'); foot.append(...b);
     box.append(el('h1', '', race.track.def.name.toUpperCase()), top, said, facts, ...(notes.length ? [el('p', 'note', notes.join(' '))] : []), foot);
     this.refresh = null; this._screen('results', box); this._grid([b]);
+  }
+
+  _duel(race) {
+    const { rival } = race.rival, won = race.beaten, n = el('div', `duel${won ? ' won' : ''}`), said = el('div'), gap = el('small'), best = Math.min(...race.humans.map((h) => h.finishTime)); n.style.setProperty('--r', rival.boat.colors.accent);
+    said.append(el('b', '', won ? `${rival.name.toUpperCase()} BEATEN${race.humans.length > 1 ? ` BY PLAYER ${won.player + 1}` : ''}` : `${rival.name.toUpperCase()} GETS AWAY`), gap);
+    const line = won ? rival.lines.lose : rival.lines.win; if (line) said.append(el('q', '', line));
+    said.append(el('span', '', won?.fresh ? `The ${rival.boat.name} is yours, for every player on this browser.${this.game.rivals.saved ? '' : ' This browser is not saving, so only until you close the page.'}` : won || this.game.rivals.has(rival) ? `The ${rival.boat.name} is already yours.` : `Finish ahead to win the ${rival.boat.name}.`));
+    n.append(emblem(rival), said);
+    const show = () => { const d = race.rival.finishTime === null ? null : race.rival.finishTime - best; gap.textContent = d === null ? 'STILL ON THE WATER' : `BY ${Math.abs(d).toFixed(2)} S`; };
+    show(); return { box: n, gap: show };
   }
 
   results(race) {
@@ -407,9 +433,10 @@ export class Menu {
     const hr = el('tr'); ['', 'RACER', 'BOAT', ...(race.rings ? ['POINTS', 'RINGS', 'TIME'] : ['TIME', 'BEST LAP'])].forEach((x) => hr.append(el('th', '', x)));
     const th = el('thead'); th.append(hr); t.append(th, tb);
     const fill = () => tb.replaceChildren(...race.standings.map((e, i) => {
-      const r = el('tr', e.player >= 0 ? 'me' : ''); if (e.player >= 0) r.style.setProperty('--p', playerColor(e.player));
+      const r = el('tr', e.player >= 0 ? 'me' : e.rival ? 'foe' : ''); if (e.rival) r.style.setProperty('--r', e.rival.boat.colors.accent); if (e.player >= 0) r.style.setProperty('--p', playerColor(e.player));
       const time = e.finishTime === null ? 'racing' : fmtTime(e.finishTime);
       [String(i + 1), e.boat.name, e.boat.def.name, ...(race.rings ? [e.ring.points.toLocaleString('en'), `${e.ring.hit}/${race.rings.total}`, time] : [time, fmtTime(e.bestLap)])].forEach((x) => r.append(el('td', '', x)));
+      if (e.rival) r.children[1].prepend(emblem(e.rival));
       return r;
     }));
     // Points keep coming in until the last boat is home, so in Ring Master the headline waits for them.
@@ -418,13 +445,17 @@ export class Menu {
       fill(); const top = race.standings[0], final = !race.rings || race.settled;
       head.textContent = !final ? 'RIVALS STILL SCORING' : top.player >= 0 ? `PLAYER ${top.player + 1} WINS` : 'RACE RESULTS';
     };
-    update(); this.refresh = update;
-    const b = [btn('btn primary', 'RACE AGAIN', () => g.startRace()), btn('btn', 'CHANGE BOATS', () => g.toBoats()), btn('btn', 'CHANGE TRACK', () => g.toTracks()), btn('btn', 'TITLE', () => g.toTitle())];
+    // How the duel went, and what came of it. The gap has to wait until the rival is home.
+    const duel = race.rival && this._duel(race);
+    update(); this.refresh = () => { update(); duel?.gap(); };
+    const b = [btn('btn primary', 'RACE AGAIN', () => g.startRace(true)), btn('btn', 'CHANGE BOATS', () => g.toBoats()), btn('btn', 'CHANGE TRACK', () => g.toTracks()), btn('btn', 'TITLE', () => g.toTitle())];
     if (g.draft) b.splice(1, 0, btn('btn', 'BACK TO EDITOR', () => g.toEditor()));
     const foot = el('div', 'foot'); foot.append(...b);
     const { eyes, found } = race.drama, fresh = eyes.filter((o) => o.got && !o.had).length;
     const note = eyes.length ? [el('p', 'eyes-line', `STORM EYES ${found}/${eyes.length}${fresh ? `, +${fresh} THIS RACE` : ''}`)] : [];
-    box.append(head, t, ...note, foot);
+    if (race.beaten?.fresh) b.splice(1, 0, btn('btn', `DRIVE THE ${race.rival.boat.def.name.toUpperCase()}`, () => { g.boatIndex[race.beaten.player] = g.rivals.boats.indexOf(race.rival.rival.boat); g.toBoats(); }));
+    foot.replaceChildren(...b);
+    box.append(head, ...(duel ? [duel.box] : []), t, ...note, foot);
     this._screen('results', box); this._grid([b]);
   }
 }

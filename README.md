@@ -20,6 +20,7 @@ Hydro Thunder Hurricane formula. No install, no build step.
 - **Storm eyes** — ten hidden collectables per track, saved in your browser
 - **Paint shop** — spend storm eyes on two new paint jobs per boat, 20 in all. Open it from the title screen or boat select (R, P2 / , or Y on a gamepad). Looks only: every boat drives the same in any paint, and rivals stay in stock colours
 - **Ring Master** — race for points: through the rings on the course, high ones past the ramps and a hidden one on every secret path. Dead centre and unbroken streaks pay extra, and points beat finishing order
+- **Rivals** — a named boss waits on each of the six tracks, with its own driving style and its own boat. Finish ahead of it and the boat is unlocked for every player on your browser
 - **Time trials** — one boat, one lap, and your own best run as a ghost to chase. Gold, silver and bronze times on every shipped track, with records kept in your browser
 - **AI difficulty** — Easy, Normal or Hard on the track screen, remembered. Hard rivals take the racing line, choose their pickups and rocket off the start
 - AI rivals leave pickups for a human close behind them (less so on Hard)
@@ -27,7 +28,7 @@ Hydro Thunder Hurricane formula. No install, no build step.
 - **AI-generatable content**: tracks, boats and rulesets are plain validated JSON/JS —
   see [docs/CONTENT.md](docs/CONTENT.md) for the schema + copy-paste AI prompt pack
 - Seeded procedural track generator (in-game "random track"), deterministic per seed
-- 6 tracks, 10 boats, 6 rulesets, plus an in-game track editor
+- 6 tracks, 10 boats plus 6 to win from rivals, 6 rulesets, plus an in-game track editor
 - **Fullscreen (F) and installable PWA** — works offline once loaded
 - **Touch controls** — race on a phone or tablet in landscape, no gamepad needed
 
@@ -57,4 +58,4 @@ Orchestrated by Lando (Muse) with Claude Opus 5.6 (engine) and Codex Astra 6.3
 (content system) building in parallel against [docs/SPEC.md](docs/SPEC.md).
 Engine notes: [ENGINE-NOTES.md](ENGINE-NOTES.md) · Content notes: [CONTENT-NOTES.md](CONTENT-NOTES.md)
 
-Tests: `node --test tests/` · Balance report: `node tools/balance-sim.mjs` · Ring Master report: `node tools/ring-sim.mjs` · Weather report: `node tools/weather-sim.mjs` · Whirlpool and wave report: `node tools/toys-sim.mjs`
+Tests: `node --test tests/` · Balance report: `node tools/balance-sim.mjs` · Ring Master report: `node tools/ring-sim.mjs` · Weather report: `node tools/weather-sim.mjs` · Rival report: `node tools/rival-sim.mjs` · Whirlpool and wave report: `node tools/toys-sim.mjs`

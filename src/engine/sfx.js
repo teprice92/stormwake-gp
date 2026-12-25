@@ -63,7 +63,7 @@ function crashBuffer(c) {
 const GAP = { plunge: 1, splashdown: 0.3, smash: 0.2, hit: 0.07, draft: 1.2, land: 0.06, move: 0.03 };      // scraping a wall reports a hit on every physics step
 
 // Measured against an engine at full throttle, so the cues that matter stay above it.
-const LEVEL = { count: 3.8, go: 1.9, land: 0.72, plunge: 1.3, splashdown: 1.1, smash: 1.2, activate: 1.6, eye: 1.6, pickup: 1.3, pickupRed: 1.5, ring: 1.6, ringMiss: 1.1, jump: 1.25, draft: 1.6, 'hail-police': 1.5, 'hail-tour': 1.7, 'hail-creature': 1.5, foul: 1.4, fair: 1.5, gust: 1.2, thunder: 1.5, boostStart: 1.7, checkpoint: 1.8, launch: 1.8, lap: 1.8, finish: 1.4 };
+const LEVEL = { count: 3.8, go: 1.9, land: 0.72, plunge: 1.3, splashdown: 1.1, smash: 1.2, activate: 1.6, eye: 1.6, pickup: 1.3, pickupRed: 1.5, ring: 1.6, ringMiss: 1.1, jump: 1.25, draft: 1.6, 'hail-police': 1.5, 'hail-tour': 1.7, 'hail-creature': 1.5, foul: 1.4, fair: 1.5, gust: 1.2, thunder: 1.5, boostStart: 1.7, checkpoint: 1.8, launch: 1.8, lap: 1.8, finish: 1.4, rival: 1.5, rivalDown: 1.6 };
 
 export class Sfx {
   constructor(ctx, out) {
@@ -234,6 +234,11 @@ export class Sfx {
       case 'waveHorn': for (const at of [0, 0.42]) for (const f of [220, 277]) this._brass(f, 0.28, 0.03 + 0.06 * p, at, 1900); return this._tone(60, 130, 1.6, 0.05 + 0.15 * p, { type: 'sawtooth', attack: 0.5, cut: 300, cutTo: 900, hold: 0.6 });
       case 'waveSlam': this._tone(82, 30, 0.7, 0.15 + 0.5 * p); return this._sample(this.splash, 0.62, 0.15 + 0.6 * p, 3200);
       case 'surf': this._air('bandpass', 420, 2600, 0.8, 0.32, { q: 1.3, attack: 0.3 }); return [587, 784, 988].forEach((f, i) => this._bell(f, 0.35, 0.08, { delay: 0.07 * i, ratio: 2, bright: 1 }));
+
+      // Rivals. The card: a slow heartbeat under a rising minor chord. Beaten: the same chord, turned major and let loose.
+      case 'rival': for (const at of [0, 0.62, 1.24]) { this._tone(74, 36, 0.4, 0.55, { delay: at }); this._tone(68, 34, 0.3, 0.32, { delay: at + 0.17 }); }
+        [110, 131, 165].forEach((f, i) => this._brass(f, 1.7 - 0.3 * i, 0.06, 0.62 + 0.3 * i, 1500)); return this._air('bandpass', 260, 2200, 1.9, 0.22, { q: 1.4, attack: 1.5 });
+      case 'rivalDown': [220, 277, 330, 440].forEach((f, i) => this._brass(f, i === 3 ? 1.3 : 0.24, 0.075, 0.15 * i, 3200)); return [880, 1109, 1319, 1760].forEach((f, i) => this._bell(f, 0.9, 0.08, { delay: 0.5 + 0.09 * i, ratio: 2, bright: 1.4 }));
 
       // Traffic announcing itself: two whoops, a ship's horn, a roar from below.
       case 'hail-police': for (const at of [0, 0.34]) this._tone(520, 1500, 0.3, 0.24, { type: 'square', delay: at, attack: 0.02, cut: 3000, hold: 0.7 }); return;

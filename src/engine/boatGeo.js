@@ -5,8 +5,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 //   color        base colour (white where the livery texture supplies it)
 //   aMat         metalness, roughness, clearcoat, glow
 //   uv           into the livery atlas; unpainted parts sit on its plain white swatch
-// Glow: 0..1 takes that much of the boost light, SELF shows the texture's own colour as light, LAMP is a lamp.
-export const LAMP = -1, SELF = 2;
+// Glow: 0..1 takes that much of the boost light, SELF shows the texture's own colour as light, LAMP is a lamp, NEON is a tube that is
+// always lit in the boat's own light.
+export const LAMP = -1, SELF = 2, NEON = 3;
 
 /** Atlas bands, as fractions of the canvas from the top. Each covers a fixed box in boat space, in metres. */
 export const ATLAS = { z0: -3.9, z1: 4.1, y0: -0.7, y1: 1.9, x: 1.9,

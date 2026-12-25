@@ -103,10 +103,11 @@ export class BoatView {
     // Up on the foils in rocket form. Looks only: the physics hull stays where it was.
     g.position.set(b.x, b.y + 0.32 + this.model.lift, b.z);
     g.rotation.set(-b.pitch - this.model.trim, b.yaw, b.roll);
-    this.glow.visible = this.model.deploy > 0 || this.frames++ < 4;
+    const lit = b.def?.boss ? 0.3 : 0;             // a rival's tubes light the water all the time
+    this.glow.visible = this.model.deploy > 0 || lit > 0 || this.frames++ < 4;
     this.glow.position.set(b.x, 0, b.z); this.glow.rotation.y = b.yaw;
     const alt = Math.max(0, b.y - waveHeight(b.x, b.z, time));
-    this.glow.material.uniforms.uOn.value = this.model.deploy * (0.25 + 0.75 * this.model.burn) * clamp(1 - alt / 9, 0, 1);
+    this.glow.material.uniforms.uOn.value = Math.max(lit, this.model.deploy * (0.25 + 0.75 * this.model.burn)) * clamp(1 - alt / 9, 0, 1);
     this.shadow.position.set(b.x, 0, b.z); this.shadow.rotation.y = b.yaw;
     this.shadow.scale.setScalar((1 + alt * 0.05) * this.size);
     // With a real sun shadow in play this only has to ground the hull.

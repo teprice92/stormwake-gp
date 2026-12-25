@@ -1,5 +1,6 @@
 // The only gateway to src/content/. Falls back to stubs.js per module.
 import { hashString } from './util.js';
+import { rivalsFrom } from './rivals.js';
 
 async function load(name) {
   try { return await import(`../content/${name}.js`); } catch (e) {
@@ -9,7 +10,7 @@ async function load(name) {
 }
 
 export async function loadContent() {
-  const [schema, tracks, boats, rules, gen] = await Promise.all(['schema', 'tracks', 'boats', 'rules', 'generate'].map(load));
+  const [schema, tracks, boats, rules, gen, rivals] = await Promise.all(['schema', 'tracks', 'boats', 'rules', 'generate', 'rivals'].map(load));
   let stubs = null;
   const pick = async (mod, key, check) => {
     let list = Array.isArray(mod?.[key]) ? mod[key] : [];
@@ -37,6 +38,9 @@ export async function loadContent() {
     trial: null,
     validateTrack: typeof schema?.validateTrack === 'function' ? schema.validateTrack : null,
   };
+  // Named bosses, one per home track. A roster whose tracks don't exist here comes out empty: then there are none.
+  const roster = Array.isArray(rivals?.RIVALS) ? rivals : await import('./stubs.js');
+  content.rivals = rivalsFrom(roster.RIVALS, { boats: content.boats, tracks: content.tracks, validateBoat: schema?.validateBoat });
   // Time trials: the ruleset, target times, and the checks a time and a ghost go through. Null: the mode isn't offered.
   if (rules?.TIME_TRIAL && typeof rules.medalForTime === 'function' && typeof schema?.validateGhost === 'function') {
     const r = schema.validateRules(rules.TIME_TRIAL);

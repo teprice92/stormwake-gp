@@ -8,6 +8,7 @@ import { Trial, trialMode } from './trial.js';
 import { Chaos, DEFAULT_CHAOS } from './chaos.js';
 import { Weather } from './weather.js';
 import { WaterToys } from './waterToys.js';
+import { levelFor, paceFor } from './rivals.js';
 import { clamp, damp, num, rng, smooth, wrapAngle } from './util.js';
 
 const IDLE = { throttle: 0, brake: 0, steer: 0, boost: false, jump: false, reset: false };
@@ -31,8 +32,9 @@ export class Race {
   /** humans: array of boat defs (one per player); pool: boat defs for AI; found: collectables already in the player's collection, by index;
    *  chaos: timetable of passing traffic, [] for none; difficulty: how well the AI drives, an id from difficulty.js;
    *  weather: (track def, seconds since GO, rules.mode) => sample, from the content. Left out, it stays calm;
-   *  toys: (track def, rules.mode) => { whirlpools, waveMachines }, from the content. Left out, there are none. */
-  constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN, found = [], chaos = track.def.chaos ?? DEFAULT_CHAOS, difficulty, weather = null, toys = null }) {
+   *  toys: (track def, rules.mode) => { whirlpools, waveMachines }, from the content. Left out, there are none;
+   *  rival: a named boss (rivals.js) that takes the front AI place on the grid, or null. */
+  constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN, found = [], chaos = track.def.chaos ?? DEFAULT_CHAOS, difficulty, weather = null, toys = null, rival = null }) {
     this.track = track;
     this.rules = rules;
     /** Time trial: the recording, and what there is to beat. Else null. */
@@ -56,6 +58,7 @@ export class Race {
     this.entries = [];
     const first = Math.floor(this.random() * pool.length);
     for (let i = 0; i < aiCount; i++) {
+      if (rival && !i && !this.trial) { this._add(new Boat(rival.boat, boost, rival.name), -1, rival); continue; }
       const def = pool[(first + i) % pool.length];
       this._add(new Boat(def, boost, AI_NAMES[i % AI_NAMES.length]), -1);
     }
@@ -66,6 +69,8 @@ export class Race {
       e.boat.place(track, track.length - back, lane, 0);
       e.progress = -back; e.lastS = e.boat.loc.s;
     });
+    /** The boss, as an entry, and who beat it: { player, ahead: seconds or null while it is still out there }. */
+    this.rival = this.entries.find((e) => e.rival) || null; this.beaten = null;
     this.humans = this.entries.filter((e) => e.player >= 0).sort((a, b) => a.player - b.player);
     this.order = [...this.entries].reverse();
     this.boats = this.entries.map((e) => e.boat);
@@ -77,13 +82,13 @@ export class Race {
     this._rank();
   }
 
-  _add(boat, player) {
-    const { pace } = this.level, skill = pace[0] + pace[1] * this.random();
+  _add(boat, player, rival = null) {
+    const level = rival ? levelFor(this.level, rival.driver) : this.level, { pace } = level, drawn = pace[0] + pace[1] * this.random(), skill = rival ? paceFor(level, rival.driver) : drawn;
     this.entries.push({
-      boat, player, id: this.entries.length, driver: new Driver(this.random, skill, this.level), skill,
+      boat, player, id: this.entries.length, driver: new Driver(this.random, skill, level, rival?.driver), skill, level, rival,
       progress: 0, lastS: 0, nextCp: 1, lap: 1, position: 1, wrongWay: 0,
       finishTime: null, lapStart: 0, bestLap: Infinity, launch: 0, resetCool: 0,
-      mood: { chased: false, ahead: 0, gap: Infinity, closing: 1 }, wake: { lat: new Float32Array(TRAIL), at: new Int32Array(TRAIL).fill(-1e6) }, draftOf: null, drafting: false,
+      mood: { chased: false, ahead: 0, gap: Infinity, closing: 1, by: null }, wake: { lat: new Float32Array(TRAIL), at: new Int32Array(TRAIL).fill(-1e6) }, draftOf: null, drafting: false,
     });
   }
 
@@ -107,13 +112,13 @@ export class Race {
         inp = inputs[e.player] || IDLE;
         this._launch(e, inp, dt, live);
       } else {
-        if (e.player < 0) { this._mood(e); if (live && e.launch >= 0) { if (this.random() < this.level.start) this._rocket(b); e.launch = -1; } }
+        if (e.player < 0) { this._mood(e); if (live && e.launch >= 0) { if (this.random() < e.level.start) this._rocket(b); e.launch = -1; } }
         inp = e.driver.update(dt, b, track, boats, this.pickups, e.player < 0 ? e.mood : undefined, e.player < 0 && live ? this.rings?.goal(e) : null, rough, toys, this.clock);
         if (e.player >= 0) { b.pace = 0.8; }
         else {
           // Rubber band: chase when behind the best human, ease off when ahead. The front two chase with less help.
           const gap = this.humans.length ? clamp((lead - e.progress) / 220, -1, 1) : 0;
-          b.pace = e.skill * (1 + this.rubber * (gap < 0 ? 0.24 * this.level.ease : (e.position < 3 ? 0.11 : 0.2) * this.level.chaseUp) * gap);
+          b.pace = Math.min(1, e.skill + (e.rival && e.lap === this.laps ? e.rival.driver.finale : 0)) * (1 + this.rubber * (gap < 0 ? 0.24 * this.level.ease : (e.position < 3 ? 0.11 : 0.2) * this.level.chaseUp) * gap);
         }
       }
       if (!live) inp = IDLE;
@@ -141,7 +146,7 @@ export class Race {
       if (h.finishTime !== null) continue;
       best = Math.max(best, h.progress);
       const gap = e.progress - h.progress;
-      if (gap > 0 && gap < m.gap) { m.gap = gap; m.closing = Math.max(20, h.boat.speed); }
+      if (gap > 0 && gap < m.gap) { m.gap = gap; m.by = h.boat; m.closing = Math.max(20, h.boat.speed); }
     }
     m.chased = m.gap < this.level.chase;
     m.ahead = best === -Infinity ? 0 : clamp((e.progress - best) / AHEAD, 0, 1);
@@ -301,11 +306,21 @@ export class Race {
         if (this.trial) this.trial.run = this.trial.recorder.finish(now, b, this.trial.course, b.def.id);
         e.finishRank = ++this.finished;
         b.events.push({ type: 'finish', rank: e.finishRank });
+        this._duel(e);
       } else {
         e.lap = cp / N + 1;
         b.events.push({ type: 'lap', lap: e.lap, last: e.lap === this.laps, time: lapTime, best });
       }
     }
+  }
+
+  /** Home before the rival is a win over it, whatever place that is. The first player to do it gets the credit. */
+  _duel(e) {
+    const r = this.rival; if (!r || this.rings) return;
+    if (e === r) { if (this.beaten) this.beaten.ahead = r.finishTime - this.entries[this.beaten.id].finishTime; return; }
+    if (e.player < 0 || r.finishTime !== null || this.beaten) return;
+    this.beaten = { id: e.id, player: e.player, ahead: null };
+    for (const h of this.humans) h.boat.events.push({ type: 'rivalBeaten', by: e.player });
   }
 
   // Gap to whoever reached this checkpoint first.

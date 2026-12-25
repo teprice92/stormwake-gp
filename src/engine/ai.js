@@ -17,6 +17,9 @@ const RING = {
 const FOUL = { hold: 0.14, edge: 2.5, slide: 0.55 };
 // Whirlpools: metres it stays clear of the edge, and how far ahead it starts to move over. Wave machines: how far ahead it lines up for a wave.
 const POOL = { clear: 2.5, look: 130 }, WAVES_LOOK = 150;
+// A rival with a human on its tail, in metres and seconds: how close it takes notice, how near it stops moving over (no ramming), and how long until its nerve gives.
+const DUEL = { near: 45, close: 11, rattled: 5, calm: 2.5, hold: 0.2, wide: 0.3 };
+const CALM = { block: 0, storm: 0, nerve: 1 };
 const LINE_ROOM = 0.62;        // share of the half width the racing line may use: clear of the edge markers and of most rocks
 
 /** The racing line of a track: a string pulled tight round the course, then smoothed. `lat` and its curvature `k`, per sample. */
@@ -44,8 +47,9 @@ export function lineOf(track) {
 
 /** Steers a boat round the course: racing line, braking, avoidance, ramps, pickups, boost. */
 export class Driver {
-  /** `level`: how well it drives, from difficulty.js. `skill`: this boat's own share of it, 0 to 1. */
-  constructor(random, skill = 0.9, level = NORMAL) {
+  /** `level`: how well it drives, from difficulty.js. `skill`: this boat's own share of it, 0 to 1. `traits`: a rival's temper (rivals.js). */
+  constructor(random, skill = 0.9, level = NORMAL, traits = CALM) {
+    this.traits = traits; this.rattled = 0;    // 0 to 1: how far a human close behind has got to it
     this.skill = skill; this.level = level;
     this.sure = 0;                             // seconds of clear water ahead, against its reaction time
     this.lane = (random() * 2 - 1) * 0.55;     // preferred lateral slot, -1..1
@@ -64,7 +68,8 @@ export class Driver {
    *  `goal`: its next ring in Ring Master (rings.js), else null. `foul`: 0 to 1, how bad the weather is.
    *  `toys`: whirlpools and wave machines (waterToys.js), or null; `clock`: seconds since GO, which the machines run by. */
   update(dt, boat, track, boats, pickups, mood = FREE, goal = null, foul = 0, toys = null, clock = 0) {
-    const inp = this.input, { level } = this, loc = boat.loc, v = Math.max(5, boat.speed);
+    foul *= 1 - this.traits.storm;             // some are at home in it
+    const inp = this.input, { level, traits } = this, loc = boat.loc, v = Math.max(5, boat.speed);
     this.timer -= dt;
     if (this.timer < 0) {
       this.timer = 2 + this.random() * 4;
@@ -79,6 +84,13 @@ export class Driver {
     let W = level.line * boat.boost;     // blue pickups lie on the rough one, so fuel comes first
     const rough = clamp(kAhead * 90, -1, 1) * track.half * 0.35;
     let lat = this.lane * track.half * 0.8 * level.wander + (line ? rough + (line.lat[track.index(loc.s + 13 + v * 0.55)] - rough) * W : rough);
+
+    // A rival being hounded covers its pursuer's side, but not for ever: it starts to brake early and run wide, and there is the gap.
+    const hunted = mood.gap < DUEL.near && !this.path;
+    this.rattled = clamp(this.rattled + (hunted ? dt / DUEL.rattled : -dt / DUEL.calm), 0, 1);
+    const shaken = this.rattled * (1 - traits.nerve);
+    if (hunted && traits.block && mood.by && mood.gap > DUEL.close) lat += (clamp(mood.by.loc.lat, -track.half * 0.6, track.half * 0.6) - lat) * traits.block * 0.7 * (1 - shaken);
+    if (shaken) lat -= clamp(kAhead * 90, -1, 1) * track.half * DUEL.wide * shaken;
 
     const half = track.length / 2;
     const ahead = (s) => { let d = s - loc.s; if (d < -half) d += track.length; if (d > half) d -= track.length; return d; };
@@ -221,7 +233,7 @@ export class Driver {
       const s = path ? path.ahead(loc.s, d) : loc.s + d; if (gate && s < gate) continue;
       const k = Math.abs(path && s > path.s0 && s < path.s1 ? Math.min(0.03, Math.abs(path.bend(s))) : line ? track.k[track.index(s)] * (1 - W) + line.k[track.index(s)] * W : track.k[track.index(s)]);
       if (k < 0.004) continue;
-      const hold = (boat.turn * (0.68 + 0.14 * this.skill + level.hold) * (1 - FOUL.hold * foul)) / k;
+      const hold = (boat.turn * (0.68 + 0.14 * this.skill + level.hold) * (1 - FOUL.hold * foul) * (1 - DUEL.hold * shaken)) / k;
       limit = Math.min(limit, Math.sqrt(hold * hold + 2 * 15 * Math.max(0, d - 8)));
     }
     // And for rings: slow enough to turn onto this one, and from there onto the next.

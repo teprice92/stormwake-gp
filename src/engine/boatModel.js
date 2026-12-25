@@ -15,16 +15,19 @@ export function glowColor(def) {
   return c.setHSL(h.h, 1, 0.55);
 }
 
-/** Clearcoat paint whose finish comes from the aMat vertex attribute (see boatGeo.js). */
-export function bodyMaterial(map, light, board) {
-  const u = { uLamp: { value: new THREE.Color() }, uBoost: { value: light.clone() }, uGlow: { value: 0 }, uBoard: { value: board } };
+/** Clearcoat paint whose finish comes from the aMat vertex attribute (see boatGeo.js). `pearl`: 0 to 1, how much of the boat's
+ *  light shows where the paint turns away from the eye. */
+export function bodyMaterial(map, light, board, pearl = 0) {
+  const u = { uLamp: { value: new THREE.Color() }, uBoost: { value: light.clone() }, uGlow: { value: 0 }, uBoard: { value: board }, uNeon: { value: 1.6 }, uPearl: { value: pearl }, uShade: { value: 0 } };
   const m = new THREE.MeshPhysicalMaterial({ map, vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.07, envMapIntensity: 1.25 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMat; varying vec4 vMat;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMat; uniform vec3 uLamp; uniform vec3 uBoost; uniform float uGlow; uniform float uBoard;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMat; uniform vec3 uLamp; uniform vec3 uBoost; uniform float uGlow; uniform float uBoard; uniform float uNeon; uniform float uPearl; uniform float uShade;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vMat.y;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.x;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vMat.w < -0.5 ? uLamp : vMat.w > 1.5 ? diffuseColor.rgb * uBoard : uBoost * uGlow * vMat.w;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\ndiffuseColor.rgb = mix(diffuseColor.rgb, uBoost * 0.6, uPearl * vMat.z * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0));')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vMat.w > 2.5 ? uBoost * uNeon : vMat.w < -0.5 ? uLamp : vMat.w > 1.5 ? diffuseColor.rgb * uBoard : uBoost * uGlow * vMat.w;')
+      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.05, 0.06, 0.09) + totalEmissiveRadiance, uShade);\n#include <opaque_fragment>')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= vMat.z;');
   };
   m.customProgramCacheKey = () => 'stormwake-body';
@@ -91,19 +94,21 @@ const STOW = 0.75;              // folding away takes this share of the time it 
 export function createBoatModel(def, { number = 1, label = def.name, night = false, kit = true } = {}) {
   const shape = boatShape(def), group = new THREE.Group(), light = glowColor(def), own = [];
   group.rotation.order = 'YXZ';
-  const map = liveryTexture(def, shape.style.design, String(number), label), board = night ? 0.7 : 0.25;
-  const paint = bodyMaterial(map, light, board); own.push(paint);
+  const map = liveryTexture(def, def.boss?.paint || shape.style.design, String(number), label), board = night ? 0.7 : 0.25, pearl = def.boss ? 0.42 : 0.14;
+  const paint = bodyMaterial(map, light, board, pearl); own.push(paint);
   const body = new THREE.Mesh(shape.body, paint); body.castShadow = body.receiveShadow = true; body.customDepthMaterial = BODY_DEPTH;
   group.add(body);
   if (shape.glass) { const glass = new THREE.MeshPhysicalMaterial({ color: '#071019', metalness: 0.3, roughness: 0.06, clearcoat: 1, envMapIntensity: 1.1, transparent: true, opacity: 0.8 }); own.push(glass); group.add(new THREE.Mesh(shape.glass, glass)); }
   const idle = new THREE.Color('#ff2010').multiplyScalar(night ? 2.4 : 1.1), dispose = () => { for (const m of own) m.dispose(); map.dispose(); };
   paint.uniforms.uLamp.value.copy(idle);
-  if (!kit) return { group, jets: [], light, lift: 0, trim: 0, deploy: 0, burn: 0, cues: [], stages: [], update() {}, dispose };
+  /** A boat nobody has won yet: its shape in black, with only its lights on. */
+  const silhouette = () => { for (const m of own) if (m.uniforms?.uShade) { m.uniforms.uShade.value = 1; m.uniforms.uBoard.value = 0; } };
+  if (!kit) return { group, jets: [], light, lift: 0, trim: 0, deploy: 0, burn: 0, cues: [], stages: [], update() {}, silhouette, dispose };
 
   if (!kits.has(shape)) kits.set(shape, new Map());
   const cache = kits.get(shape), key = JSON.stringify(def.transform || 0);
   if (!cache.has(key)) { const k = buildKit(def, shape); cache.set(key, { ...k, flames: flameGeometry(k.jets) }); }
-  const K = cache.get(key), moving = bodyMaterial(map, light, board); own.push(moving);
+  const K = cache.get(key), moving = bodyMaterial(map, light, board, pearl); own.push(moving);
   // Bones are posed in the boat's own space, by hand: plain matrices, no scene nodes.
   const bones = K.bones.map(() => ({ matrixWorld: new THREE.Matrix4() })), parts = new THREE.SkinnedMesh(K.geo, moving);
   parts.bindMode = THREE.DetachedBindMode; parts.bind(new THREE.Skeleton(bones, K.bones.map(() => STILL)), STILL);
@@ -116,6 +121,7 @@ export function createBoatModel(def, { number = 1, label = def.name, night = fal
     group, light, jets: K.jets, stages: K.stages, seconds: K.seconds, tips: K.tips, wet: K.wet, lift: 0, trim: 0, deploy: 0, burn: 0,
     /** What the machinery did this frame, for sound, camera and rumble: { do: 'move' | 'lock' | 'ready' | 'back' | 'shut', part, stage, of, seconds }. */
     cues: [],
+    silhouette,
     /** `armed`: there is boost in the meter, so wear the rocket form. `boosting`: the rockets are firing. */
     update(dt, armed, boosting, time, speed = 0) {
       const cues = this.cues, cue = (what, i, seconds = 0) => cues.push({ do: what, part: K.stages[i].part, stage: i, of: N, seconds });
@@ -146,6 +152,7 @@ export function createBoatModel(def, { number = 1, label = def.name, night = fal
       // Drawn for the first few frames even when folded, so the shaders compile on the grid and not on the first pickup.
       parts.visible = t > 0 || frames < 4; flame.visible = fire * t > 0.02 || frames < 4;
       if (t > 0 || frames < 1) for (let i = 0; i < bones.length; i++) pose(K.bones[i], part(K.bones[i].stage, t), spun, time, bones[i].matrixWorld);
+      paint.uniforms.uNeon.value = moving.uniforms.uNeon.value = 1.35 + 0.25 * Math.sin(time * 2.6) + 1.1 * burn + 0.8 * flash;
       paint.uniforms.uGlow.value = moving.uniforms.uGlow.value = glow * 0.35;
       moving.uniforms.uLamp.value.copy(light).multiplyScalar(0.5 + glow * 2.2);
       // A pilot flame shows the engines are ready; the button opens them up.

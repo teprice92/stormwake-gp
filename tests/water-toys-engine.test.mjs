@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Boat, normalizeBoost } from '../src/engine/boat.js'
 import { Race } from '../src/engine/race.js'
 import { Track } from '../src/engine/track.js'
-import { WaterToys } from '../src/engine/waterToys.js'
+import { WaterToys, toyNames } from '../src/engine/waterToys.js'
 import { configureWaves, setToys, toyState, waveHeight, waveSample } from '../src/engine/waves.js'
 import { resolveTheme } from '../src/engine/content.js'
 import { TRACKS, hazardsForTrack, weatherAt } from '../src/content/tracks.js'
@@ -120,4 +120,9 @@ test('toys go with their race, and a broken profile makes none', () => {
   for (const bad of [null, undefined, {}, { whirlpools: 3, waveMachines: null }]) { const t = new WaterToys(track, bad); t.step(DT, 1); assert.equal(t.active, false); assert.equal(t.ahead(0), null) }
   const w = make([{ t: NaN, radius: 'big' }], [{}]); w.step(DT, 2.5); assert.ok(Number.isFinite(waveHeight(w.pools[0].x, w.pools[0].z, 1)))
   assert.equal(make(Array(9).fill(POOL), []).pools.length, 4)
+})
+
+test('track select names the hazards, and none for a time trial', () => {
+  assert.deepEqual(toyNames({ whirlpools: [1], waveMachines: [1] }), ['WHIRLPOOL', 'WAVE MACHINE'])
+  for (const none of [false, null, undefined, {}, { whirlpools: [], waveMachines: [] }]) assert.deepEqual(toyNames(none), [])
 })

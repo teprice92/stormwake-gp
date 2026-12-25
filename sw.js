@@ -1,6 +1,6 @@
 // Stormwake GP service worker: offline play.
 // BUMP VERSION ON EVERY RELEASE. Installed copies keep the old files until this file changes.
-const VERSION = '0.14.0';
+const VERSION = '0.15.0';
 // Music is megabytes, so it has its own cache that survives releases. Bump this only when a file in assets/audio/ is replaced.
 const AUDIO_VERSION = '1';
 
@@ -17,6 +17,7 @@ assets/icon-512-maskable.png.b64.txt
 assets/icon-512.png.b64.txt
 src/content/boats.js
 src/content/generate.js
+src/content/rivals.js
 src/content/rules.js
 src/content/schema.js
 src/content/tracks.js
@@ -24,6 +25,7 @@ src/engine/ai.js
 src/engine/audio.js
 src/engine/audioAssets.js
 src/engine/boat.js
+src/engine/boatBoss.js
 src/engine/boatGeo.js
 src/engine/boatKit.js
 src/engine/boatLivery.js
@@ -56,6 +58,8 @@ src/engine/pwa.js
 src/engine/race.js
 src/engine/rings.js
 src/engine/ringView.js
+src/engine/rivals.js
+src/engine/rivalView.js
 src/engine/sfx.js
 src/engine/sky.js
 src/engine/stubs.js

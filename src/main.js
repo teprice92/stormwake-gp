@@ -23,7 +23,7 @@ async function run() {
     const find = (list, id) => Math.max(0, list.findIndex((o) => o.id === id));
     game.trial = !q.has('race');
     game.players = game.trial ? 1 : Math.min(4, Math.max(1, Number(q.get('race')) || 2));
-    if (q.has('boat')) game.boatIndex[0] = find(content.boats, q.get('boat'));
+    if (q.has('boat')) game.boatIndex[0] = find(game.fleet, q.get('boat'));
     if (q.get('track') === 'random' && content.randomTrack) {
       if (q.has('seed')) game.seed = Number(q.get('seed')) || 0;
       game.trackIndex = game.trackList().length - 1;

@@ -262,3 +262,30 @@ Use main-lap fraction t from 0.1 to 0.9 and offset from −1 to 1 in half-widths
 - Give a machine a periodSec of 5–12 s and amplitude of 0.5–3 m above local water. Repeat from GO using shared unpaused race time. Signal for telegraphSec (1.5–3 s), pulse once, then leave the final escapeSec (2–6 s) quiet. The pulse must last 0.5–2 s. Squall Line warns for two seconds, pulses for 1.5 and rests for 2.5.
 
 Start with zero boost. Only track pickups fill the meter. Show rocket form whenever the meter is positive.
+
+## v0.15 rival boats
+
+`src/content/rivals.js` exports the `RIVALS` array. Each shipped track has one home rival who takes the first AI slot in a plain race (AI enabled, no `mode`). Finish ahead of that rival to unlock their boat, even if another racer wins. In 1–4P local racing with split-screen for multiplayer, the first player across ahead of the rival gets credit. The boat opens for everyone on that browser at the finish line.
+
+Time trials, Ring Master, generated tracks and edited tracks have no rival encounter or unlock. Time trials offer only stock boats, even after an unlock. Rival boats have fixed paint.
+
+| Rival | Home track ID | Prize boat | Balance |
+| --- | --- | --- | --- |
+| Nia Bell, Ferry Skipper | `mango-bay` | Day Ticket | Nimble through bends, modest top speed |
+| Oren Pike, Core Driller | `blue-rift` | Deep Sample | Slow to accelerate, guards the channel at speed |
+| Kit Tran, Night Courier | `ion-quay` | Rush Fee | Fast launch and strong jets, shaky under pressure |
+| Alma Reyes, Buoy Tender | `squall-line` | Lampwick | Steady in storms, brakes early when chased |
+| Bram Holt, Bridge Welder | `copper-cut` | Hot Rivet | Heavy, quick off the line and eager to block, low top speed |
+| Emi Mori, First Chair | `tokyo-daybreak` | Coda | Light, fast and precise with a last-lap push |
+
+### Authoring a rival
+
+Call `validateRival(rival)` from `src/content/schema.js` for each entry. It returns `{ ok, errors }` and rejects missing or unknown rival fields. Keep IDs stable for saves. The roster tests in `tests/rivals.test.mjs` check track coverage, unique rival IDs and unique boat IDs across stock and prizes.
+
+- `id`, `name`, `title`, `bio` and `trackId` are nonblank strings. Match `trackId` to the shipped course ID.
+- `lines` holds nonblank strings `intro`, `win` and `lose` spoken from the rival's perspective.
+- `look.paint` accepts `scales`, `claws`, `circuit`, `storm` or `hazard`. Choose `look.emblem` from `fang`, `hex`, `bolt`, `storm`, `gear` or `eye`. Supply a nonempty `look.trim` array of distinct parts from `edge`, `tusks`, `lance`, `crest`, `blades`, `pods`, `arch`, `armour` and `jaws`.
+- `driver` modifies the selected difficulty. Use finite numbers with inclusive limits. Set `pace` to 0.85–1.05, `corner` to −0.1–0.1 and `finale` (last-lap push) to 0–0.05. Set each of `line`, `boost`, `start`, `dare` (shortcuts), `block`, `storm` and `nerve` (pressure from nearby players) to 0–1.
+- `boat` is the full prize definition checked by `validateBoat`. All six use `id`, `name`, `description`, `hull`, `colors` (hull and accent), `stats` (topSpeed, accel, handling, boost, weight) and `transform`. The local `stages(character, ...pairs)` helper turns each `[part, duration]` pair into a stage as described under Boost transformations.
+
+Tune driver behavior separately from boat stats. Rivals use the same physics as players. All boats start at zero boost. Only track pickups fill the meter. Driving never earns boost. Show rocket form whenever the meter is above zero.

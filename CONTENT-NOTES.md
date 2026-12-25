@@ -1,3 +1,11 @@
+# v0.15 rival boats
+
+Import `RIVALS` from `src/content/rivals.js` and check each entry with `validateRival` from `src/content/schema.js`. The six authored rivals each have a shipped home track and a unique prize boat. Keep rival and boat IDs stable. See docs/CONTENT.md for the roster, trait ranges and balance notes.
+
+In a plain home race with AI and no `mode`, put the rival in the first AI slot. Support 1–4P local racing with split-screen for multiplayer. The first player to finish ahead of the rival unlocks the boat for everyone on this browser at the line. No overall win required. Skip encounters on generated and edited tracks, in Ring Master and in time trials. Keep time trials stock-only.
+
+Start every boat at zero boost. Only track pickups refill it. Driving never earns boost. Show rocket form whenever boost > 0. Run `node --test tests/*.test.mjs` for roster and engine coverage.
+
 # v0.14 whirlpools and wave machines
 
 Import `hazardsForTrack` from `src/content/tracks.js` and call `hazardsForTrack(track, rules.mode)` with raw track data. Returns read-only `{ whirlpools, waveMachines }`. Both arrays are empty for time-trial, unknown/generated IDs, Mango Bay and Copper Cut.
