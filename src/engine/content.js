@@ -32,6 +32,8 @@ export async function loadContent() {
     // Weather over a race: (track def, seconds since GO, rules.mode) => sample. Null: always calm.
     weather: typeof tracks?.weatherAt === 'function' ? tracks.weatherAt : null,
     forecast: typeof tracks?.weatherForTrack === 'function' ? tracks.weatherForTrack : null,
+    // Whirlpools and wave machines: (track def, rules.mode) => { whirlpools, waveMachines }. Null: none anywhere.
+    toys: null,
     trial: null,
     validateTrack: typeof schema?.validateTrack === 'function' ? schema.validateTrack : null,
   };
@@ -40,6 +42,15 @@ export async function loadContent() {
     const r = schema.validateRules(rules.TIME_TRIAL);
     if (r.ok) content.trial = { rules: rules.TIME_TRIAL, targets: rules.TIME_TARGETS || {}, medal: rules.medalForTime, checkGhost: schema.validateGhost };
     else console.warn('[stormwake] time trial rules are invalid:', r.errors);
+  }
+  if (typeof tracks?.hazardsForTrack === 'function') {
+    const known = new Map();             // checked once per track, not once per race
+    content.toys = (def, mode) => {
+      const p = tracks.hazardsForTrack(def, mode); if (known.has(p)) return known.get(p);
+      const r = schema?.validateHazardProfile?.(p) ?? { ok: true };
+      if (!r.ok) console.warn(`[stormwake] whirlpools and wave machines of "${def?.id}" left out:`, r.errors);
+      known.set(p, r.ok ? p : null); return known.get(p);
+    };
   }
   if (typeof gen?.generateTrack === 'function') {
     content.randomTrack = (seed) => {

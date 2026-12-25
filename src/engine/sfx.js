@@ -226,6 +226,15 @@ export class Sfx {
         this._air('bandpass', 500, 2400, 0.4, 0.26, { q: 2.2, attack: 0.22 });
         return this._tone(330, 660, 0.3, 0.07, { type: 'triangle', attack: 0.12 });
 
+      // Whirlpools: a gurgle ahead, the drag of being caught, and the pop of getting out. Wave machines: a klaxon, a slam, and the lift of a wave.
+      case 'poolWarn': for (let i = 0; i < 5; i++) this._tone(170 - 14 * i, 250 - 10 * i, 0.13, 0.26, { delay: 0.13 * i, attack: 0.03 }); return this._air('bandpass', 700, 220, 0.9, 0.3, { q: 2.4, attack: 0.25 });
+      case 'whirl': this._tone(190, 52, 0.9, 0.34, { type: 'triangle', attack: 0.06 }); return this._air('bandpass', 1300, 240, 1, 0.42, { q: 1.8, attack: 0.12, hold: 0.3 });
+      case 'whirlOut': this._tone(110, 420, 0.24, 0.3, { attack: 0.02 }); this._bell(1046, 0.4, 0.1, { delay: 0.1, ratio: 2, bright: 1.2 }); return this._air('bandpass', 500, 3200, 0.4, 0.28, { q: 1.3, attack: 0.12 });
+      case 'whirlFree': return this._air('bandpass', 400, 1400, 0.5, 0.2, { q: 1.3, attack: 0.2 });
+      case 'waveHorn': for (const at of [0, 0.42]) for (const f of [220, 277]) this._brass(f, 0.28, 0.03 + 0.06 * p, at, 1900); return this._tone(60, 130, 1.6, 0.05 + 0.15 * p, { type: 'sawtooth', attack: 0.5, cut: 300, cutTo: 900, hold: 0.6 });
+      case 'waveSlam': this._tone(82, 30, 0.7, 0.15 + 0.5 * p); return this._sample(this.splash, 0.62, 0.15 + 0.6 * p, 3200);
+      case 'surf': this._air('bandpass', 420, 2600, 0.8, 0.32, { q: 1.3, attack: 0.3 }); return [587, 784, 988].forEach((f, i) => this._bell(f, 0.35, 0.08, { delay: 0.07 * i, ratio: 2, bright: 1 }));
+
       // Traffic announcing itself: two whoops, a ship's horn, a roar from below.
       case 'hail-police': for (const at of [0, 0.34]) this._tone(520, 1500, 0.3, 0.24, { type: 'square', delay: at, attack: 0.02, cut: 3000, hold: 0.7 }); return;
       case 'hail-tour': for (const [at, len] of [[0, 0.38], [0.5, 0.95]]) for (const f of [147, 185, 220]) this._brass(f, len, 0.06, at, 1500); return;

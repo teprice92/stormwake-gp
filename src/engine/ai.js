@@ -15,6 +15,8 @@ const RING = {
 };
 // In bad weather: share of its grip in bends it no longer counts on, metres it keeps further from the edges, and share of its drift it steers against.
 const FOUL = { hold: 0.14, edge: 2.5, slide: 0.55 };
+// Whirlpools: metres it stays clear of the edge, and how far ahead it starts to move over. Wave machines: how far ahead it lines up for a wave.
+const POOL = { clear: 2.5, look: 130 }, WAVES_LOOK = 150;
 const LINE_ROOM = 0.62;        // share of the half width the racing line may use: clear of the edge markers and of most rocks
 
 /** The racing line of a track: a string pulled tight round the course, then smoothed. `lat` and its curvature `k`, per sample. */
@@ -59,8 +61,9 @@ export class Driver {
   }
 
   /** `mood.chased`: a human is close behind. `mood.ahead`: 0 to 1, how far it leads the best human.
-   *  `goal`: its next ring in Ring Master (rings.js), else null. `foul`: 0 to 1, how bad the weather is. */
-  update(dt, boat, track, boats, pickups, mood = FREE, goal = null, foul = 0) {
+   *  `goal`: its next ring in Ring Master (rings.js), else null. `foul`: 0 to 1, how bad the weather is.
+   *  `toys`: whirlpools and wave machines (waterToys.js), or null; `clock`: seconds since GO, which the machines run by. */
+  update(dt, boat, track, boats, pickups, mood = FREE, goal = null, foul = 0, toys = null, clock = 0) {
     const inp = this.input, { level } = this, loc = boat.loc, v = Math.max(5, boat.speed);
     this.timer -= dt;
     if (this.timer < 0) {
@@ -152,6 +155,20 @@ export class Driver {
       const g = path.barrier?.key, d = g ? ahead(g.s) : -1;
       lat = g?.active && path.barrier.state === 'shut' && d > 4 ? g.lat : path.side * path.centre(path.ahead(loc.s, look));
     }
+    // A wave machine: whoever knows the course times it and rides the wave. The others just carry on; it won't hurt them.
+    const water = !path && !ringing ? toys : null;
+    if (water && level.smart && !target && !ramping && !polite) for (const m of water.machines) {
+      const d = ahead(m.s); if (d < -m.long || d > WAVES_LOOK || Math.abs(m.lat - loc.lat) > 6 + Math.max(0, d) * 0.16) continue;
+      if (d < m.long ? m.env > 0 : water.willRun(m, d / v, clock)) lat = m.lat;
+    }
+    // A whirlpool: round it, on the side where there is room. That is also where its current runs with you.
+    let sucked = false;
+    if (toys && !path) for (const p of toys.pools) {
+      const d = ahead(p.s); if (d < -p.r || d > POOL.look) continue;
+      const side = -Math.sign(p.lat) || 1, clear = p.r + POOL.clear;
+      if ((lat - p.lat) * side < clear) { lat = p.lat + side * clear; if (d < 70) ramping = false; mark = 0; }
+      sucked = !!boat.whirl && !boat.whirl.free && boat.whirl.pool === p;
+    }
     // Dodge solid props, nearest first.
     let nearest = 85;
     for (const o of track.solids) {
@@ -228,6 +245,8 @@ export class Driver {
       && !(ringing && goal.ring.ramp && dRing < 90) && !(goal && boat.airTime > 0.2)
       && !(leap && boat.boost < 0.3)                 // it keeps enough for the jump
       && (boat.boosting || (this.wantBoost && this.sure >= level.react && boat.boost > 0.28 + 0.4 * level.restraint * mood.ahead));
+    // In the grip of one: power is the way out.
+    if (sucked && boat.boost > 0 && Math.abs(err) < 0.8) inp.boost = true;
 
     // Wedged against something: ask for a respawn.
     this.stuck = Math.abs(boat.speed) < 3 || Math.abs(err) > 2 ? this.stuck + dt : 0;

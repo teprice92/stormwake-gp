@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WAVE_GLSL } from './waves.js';
+import { TOYS, TOYS_GLSL, WAVE_GLSL } from './waves.js';
 import { SKY_GLSL, FOG_GLSL, SHADOW_GLSL, OUTPUT_GLSL } from './glsl.js';
 
 // Camera-following grid: ~1.1 m cells near the middle, growing to the horizon. Growth is gentle because the grid slides
@@ -63,8 +63,13 @@ export function createWater(uniforms) {
     fragmentShader: /* glsl */ `
       uniform float uTime; uniform float uAmp; uniform vec3 uDeep; uniform vec3 uCrest; uniform float uFresnelMax; uniform sampler2D uNoise; uniform float uRain;
       uniform sampler2D uShore; uniform vec3 uShoreBox; // centre x, z and 1 / size
-      ${SKY_GLSL} ${FOG_GLSL} ${SHADOW_GLSL}
+      ${SKY_GLSL} ${FOG_GLSL} ${SHADOW_GLSL} ${TOYS_GLSL}
       varying vec3 vW; varying vec2 vG; varying float vH;
+      // Noise carried round by a whirlpool. The middle turns faster than the edge, so it would wind up without end: two layers take turns starting over.
+      float whirl(vec2 q, float d, float turn, float phase) {
+        float a = turn * phase * 5.5 / (0.35 + d), c = cos(a), s = sin(a); vec2 r = vec2(q.x * c + q.y * s, q.y * c - q.x * s);
+        return texture2D(uNoise, r * 0.055 + phase * 0.13).b;
+      }
       void main() {
         vec3 toEye = cameraPosition - vW; float dist = length(toEye); vec3 V = toEye / dist;
         vec4 n1 = texture2D(uNoise, vW.xz * 0.021 + uTime * vec2(0.011, 0.017));
@@ -82,6 +87,33 @@ export function createWater(uniforms) {
             d += o / (r + 0.01) * pock * sign(at) * 0.55;
           }
         }
+        // Whirlpools: how much of this spot is foam, and how deep into the throat it lies. Wave machines: warning paint and breaking crests.
+        float froth = 0.0, throat = 0.0, paint = 0.0, face = 0.0;
+        for (int i = 0; i < ${TOYS}; i++) {
+          if (i >= uToys.x) break;
+          vec2 q = vW.xz - uPools[i].xy; float r = uPools[i].z, e = length(q) / r; if (e > 1.12) continue;
+          float turn = uTurn[i], way = sign(turn), p1 = fract(uTime * 0.22), p2 = fract(p1 + 0.5);
+          float n = mix(whirl(q, e, way * 1.4, p1), whirl(q, e, way * 1.4, p2), abs(p1 * 2.0 - 1.0));
+          float a = atan(q.y, q.x) - way * uTime * (0.9 + abs(turn)), inside = 1.0 - smoothstep(0.9, 1.08, e + (n - 0.5) * 0.25);
+          float arm = 0.5 + 0.5 * sin(3.0 * a + way * 7.0 * log(e + 0.1) + (n - 0.5) * 2.6), thin = 0.5 + 0.5 * sin(8.0 * a + way * 15.0 * log(e + 0.1) + n * 5.0);
+          float f = smoothstep(0.62, 0.98, arm * 0.72 + n * 0.42) * mix(0.55, 1.0, smoothstep(0.1, 0.55, e)) + 0.4 * smoothstep(0.75, 1.0, thin) * smoothstep(0.4, 0.62, n);
+          f = max(f, smoothstep(0.14, 0.05, abs(e - 0.95 + (n - 0.5) * 0.12)) * smoothstep(0.36, 0.56, n));          // a broken ring marks the edge
+          f = max(f * smoothstep(0.08, 0.3, e), smoothstep(0.07, 0.01, e) * 0.6);
+          froth = max(froth, f * inside); throat = max(throat, inside * smoothstep(0.72, 0.12, e));
+          vec2 along = vec2(-q.y, q.x) / (e * r + 0.5) * way; d += (along * cos(3.0 * a + way * 7.0 * log(e + 0.1)) * 0.3 + along * (n - 0.5) * 0.5) * inside;
+        }
+        for (int i = 0; i < ${TOYS}; i++) {
+          if (i >= uToys.y) break;
+          vec2 q = laneAt(i, vW.xz); float x = abs(q.x), y = abs(q.y); if (x > 1.0 || y > 1.06) continue;
+          vec4 w = uLaneWave[i]; float u = q.x * uLaneSize[i].x, ends = 1.0 - smoothstep(0.86, 1.0, x);
+          // Always a faint dashed edge. With the warning, chevrons run up the lane, faster and brighter towards the wave.
+          float rail = smoothstep(0.075, 0.03, abs(y - 0.96)) * step(0.45, fract(u * 0.14 - uTime * 0.4 * step(0.001, w.z))), run = fract((u - y * uLaneSize[i].y * 0.75) / 11.0 - uTime * 2.2);
+          paint = max(paint, ends * max(rail * (0.16 + 0.84 * max(w.z, w.x / max(w.w, 0.01))), w.z * smoothstep(0.0, 0.12, run) * smoothstep(0.42, 0.3, run) * smoothstep(0.92, 0.84, y) * 0.8));
+          float crest = 0.5 + 0.5 * cos(uLaneSize[i].w * u - w.y), up = w.x / 3.0 * ends * (1.0 - smoothstep(0.8, 1.0, y));
+          float ahead = 0.5 + 0.5 * sin(uLaneSize[i].w * u - w.y);
+          froth = max(froth, smoothstep(0.0, 0.5, up) * (smoothstep(0.86, 0.99, crest + (n2.b - 0.5) * 0.16) + 0.75 * smoothstep(0.5, 0.74, n2.b * 0.5 + n1.b * 0.5) * smoothstep(0.35, 0.9, crest) * (1.0 - 0.6 * ahead)));
+          face = max(face, up * smoothstep(0.25, 0.8, crest) * ahead);
+        }
         vec3 N = normalize(vec3(-vG.x * 1.2 + d.x, 1.0, -vG.y * 1.2 + d.y));
         float ndv = max(dot(N, V), 0.0);
         float fres = min(0.03 + 0.97 * pow(1.0 - ndv, 5.0), uFresnelMax);
@@ -97,7 +129,7 @@ export function createWater(uniforms) {
         float rg = max(dot(reflect(-V, Ng), uSunDir), 0.0);
         float px = max(length(dFdx(vW.xz)), length(dFdy(vW.xz)));   // fade before facets shrink below a pixel
         float glint = pow(rg, 600.0) / (1.0 + px * px * 6.0) * smoothstep(0.52, 0.66, n3.b * 0.5 + n4.b * 0.5) * pow(rs, 5.0) * sun / (1.0 + dist * 0.004);
-        float hh = vH / uAmp;                                  // about -0.75 .. 1.25
+        float hh = min(vH / uAmp, 1.35);                              // about -0.75 .. 1.25
         float lit = 0.55 + 0.45 * max(dot(N, uSunDir), 0.0) * sun; lit *= mix(0.62, 1.0, sun);
         // Distance to the nearest shoreline in metres, baked per track.
         vec2 suv = (vW.xz - uShoreBox.xy) * uShoreBox.z + 0.5;
@@ -108,7 +140,9 @@ export function createWater(uniforms) {
         float thru = pow(max(dot(-V, normalize(uSunDir * vec3(1.0, 0.2, 1.0))), 0.0), 3.0);
         body += uCrest * thru * smoothstep(0.0, 1.0, hh) * 0.9 * sun;
         body = mix(body, uCrest * lit * 1.05, 0.6 * smoothstep(14.0, 0.0, shore));   // shallows
-        vec3 col = mix(body, refl, fres);
+        body = mix(body, uDeep * lit * 0.32, throat * 0.94);                         // the throat swallows the light
+        body = mix(body, uCrest * 1.25 * lit + uSunColor * thru * 0.35 * sun, clamp(face * 1.5, 0.0, 0.8));          // light through the face of a machine's wave
+        vec3 col = mix(body, refl, fres * (1.0 - 0.7 * throat));
         col += uSunColor * glint * 16.0 * mix(1.0, 0.5, uNight);
         // Whitecaps: a dense lip at the crest and a lace trail behind it; stronger in rough seas.
         float slope = length(vG);
@@ -122,8 +156,10 @@ export function createWater(uniforms) {
         float wash = smoothstep(3.4, 0.4, ragged + sin(uTime * 0.8 + vW.x * 0.07) * 0.9);
         float surf = max(wash, sets * 0.8) * smoothstep(0.34, 0.62, n2.b * 0.5 + n3.b * 0.5) / (1.0 + dist * 0.003);
         foam = max(max(foam, surf * 0.9), pock * 0.18);
+        foam = max(foam, froth * 0.92 / (1.0 + dist * 0.0016));
         vec3 foamCol = mix(vec3(0.92), uFogColor, 0.25) * mix(1.0, 0.4, uNight) * mix(0.62, 1.0, sun);
         col = mix(col, foamCol, foam);
+        col = mix(col, vec3(1.0, 0.56, 0.06) * mix(1.15, 1.9, uNight), paint * 0.72);
         col = mix(col, uFogColor, fogAmount(dist));
         gl_FragColor = vec4(col, 1.0);
         ${OUTPUT_GLSL}

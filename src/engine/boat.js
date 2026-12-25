@@ -64,6 +64,8 @@ export class Boat {
     this.path = null;          // the hidden path it is on, if any
     this.speed = 0;            // signed forward speed, m/s
     this.throttle = 0;
+    this.whirl = null;         // the whirlpool that has it: { pool, t: seconds pulled, free: let go again } (waterToys.js)
+    this.surf = 0; this.surfing = false;       // seconds on the face of a machine's wave
   }
 
   place(track, s, lat, t) {
@@ -72,7 +74,7 @@ export class Boat {
     this.y = waveSample(p.x, p.z, t, S[0]).h;
     this.vx = this.vy = this.vz = this.pitch = this.roll = this.yawRate = this.pitchRate = this.rollRate = 0;
     this.steer = this.airTime = this.speed = 0;
-    this.boosting = this.hop = this.plunge = false; this.draft = this.clear = 0; this.path = null; this.peak = this.from = this.y;
+    this.boosting = this.hop = this.plunge = false; this.draft = this.clear = this.surf = 0; this.surfing = false; this.whirl = null; this.path = null; this.peak = this.from = this.y;
     track.locate(this.x, this.z, -1, this.loc);
     // `locate` is global here; on tight courses pin it to the requested section.
     const i = track.index(s), d = Math.abs(((this.loc.i - i + track.n * 1.5) % track.n) - track.n / 2);
@@ -86,8 +88,8 @@ export class Boat {
     this.events.push({ type: 'pickup', amount: this.boost - before, tier, fresh: before === 0 });
   }
 
-  /** `wind`: push on an average boat in m/s2, { x, z }, or null. */
-  step(dt, t, input, track, wind = null) {
+  /** `wind`: push on an average boat in m/s2, { x, z }, or null. `toys`: whirlpools and wave machines (waterToys.js), or null. */
+  step(dt, t, input, track, wind = null, toys = null) {
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     const rx = -fz, rz = fx;
     let u = this.vx * fx + this.vz * fz;
@@ -149,6 +151,7 @@ export class Boat {
       u += (wind.x * fx + wind.z * fz) * WIND_ALONG * k; v += (wind.x * rx + wind.z * rz) * k;
     }
     this.vx = fx * u + rx * v; this.vz = fz * u + rz * v;
+    if (toys) toys.push(this, dt);
 
     // --- course limits: soft shallows, then a hard wall ---
     const loc = track.locate(this.x, this.z, this.loc.i, this.loc);

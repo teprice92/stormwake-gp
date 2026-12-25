@@ -1,3 +1,12 @@
+# v0.14 whirlpools and wave machines
+
+Import `hazardsForTrack` from `src/content/tracks.js` and call `hazardsForTrack(track, rules.mode)` with raw track data. Returns read-only `{ whirlpools, waveMachines }`. Both arrays are empty for time-trial, unknown/generated IDs, Mango Bay and Copper Cut.
+
+- Whirlpool `{ t, offset, radius, strength, telegraphM, escapeSec }` uses main lap fraction, signed half-width, metres, normalized pull, warning distance before entry and maximum continuous pull seconds. Release until clear. Always show foam.
+- Wave machine `{ t, offset, periodSec, amplitude, telegraphSec, escapeSec }` uses the same coordinates and crest height in metres. Each cycle from GO starts with warning, then one pulse, then quiet water for the final escapeSec. Use shared unpaused race seconds.
+
+Blue Rift has a whirlpool, Ion Quay and Tokyo Daybreak have machines, Squall Line has both. Keep steering effective without fuel. Start empty, fill only via track pickups and show rocket form whenever boost > 0.
+
 # v0.13 dynamic weather
 
 Import `weatherAt` from `src/content/tracks.js`. Call `weatherAt(track, elapsedSec, rules.mode)` with the raw track and shared simulation seconds since GO, excluding pauses. Use one sample for all boats, physics and views. Apply `waveAmpMult` to the original theme amplitude once. Wind strength, gustiness, rain intensity and fog density are normalized. Lightning frequency is in Hz. Show `nextPhase` and the rounded-up `remainingSec` while `warning` is true. The sampler already blends all six fields.

@@ -65,12 +65,12 @@ export class EngineVoice {
   }
 }
 
-/** The sound of one kind of traffic, louder as it gets closer: a wailing siren, a slow diesel, or something breathing. */
+/** The sound of one kind of traffic, louder as it gets closer: a wailing siren, a slow diesel, something breathing, or a whirlpool. */
 export class TrafficVoice {
   constructor(c, out, loops, noise, type) {
     this.c = c; this.type = type; this.bus = c.createGain(); this.bus.gain.value = 0; this.bus.connect(out);
     const loop = (buffer, rate, gain, cut) => { const s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(); s.buffer = buffer; s.loop = true; s.playbackRate.value = rate; g.gain.value = gain; f.type = 'lowpass'; f.frequency.value = cut; s.connect(f); f.connect(g); g.connect(this.bus); s.start(0, Math.random() * buffer.duration); return s; };
-    this.parts = type === 'police' ? [loop(loops.high, 0.95, 0.5, 2600)] : type === 'tour' ? [loop(loops.low, 0.75, 0.8, 1100)] : [loop(noise, 0.35, 0.9, 260), loop(loops.low, 0.2, 0.8, 240)];
+    this.parts = type === 'police' ? [loop(loops.high, 0.95, 0.5, 2600)] : type === 'tour' ? [loop(loops.low, 0.75, 0.8, 1100)] : type === 'pool' ? [loop(noise, 0.5, 1.1, 520), loop(noise, 0.22, 1, 190)] : [loop(noise, 0.35, 0.9, 260), loop(loops.low, 0.2, 0.8, 240)];
     if (type === 'police') {
       // The wail: one oscillator swept by another.
       const o = c.createOscillator(), lfo = c.createOscillator(), deep = c.createGain(), g = c.createGain(), f = c.createBiquadFilter();

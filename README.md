@@ -15,6 +15,7 @@ Hydro Thunder Hurricane formula. No install, no build step.
 - **Boost jump** — spend a chunk of the meter to hop: reach the red canisters overhead, or leap a rival. Keep boosting in the air to steer
 - **Slipstream** — sit in a rival's whitewater to build up speed, then swing out and pass
 - **Dynamic weather** — races build from calm to chop, squall or full storm, then clear: bigger waves, gusts that push you, rain, haze and lightning. Every change is announced, an arrow shows where the wind pushes, and time trials stay calm so ghosts compare
+- **Whirlpools and wave machines** — whirlpools drag boats in until they boost or steer out, and machines send trains of waves down a lane that carry you along if you time them. Both are signposted well ahead, never end a race, and stay out of time trials
 - **Dramatic maps** — plunge down 45 to 70 m waterfalls, race through canyons, and look for the hidden path on every track: smash its barrier, or hit the green activator to open the gate
 - **Storm eyes** — ten hidden collectables per track, saved in your browser
 - **Paint shop** — spend storm eyes on two new paint jobs per boat, 20 in all. Open it from the title screen or boat select (R, P2 / , or Y on a gamepad). Looks only: every boat drives the same in any paint, and rivals stay in stock colours
@@ -56,4 +57,4 @@ Orchestrated by Lando (Muse) with Claude Opus 5.6 (engine) and Codex Astra 6.3
 (content system) building in parallel against [docs/SPEC.md](docs/SPEC.md).
 Engine notes: [ENGINE-NOTES.md](ENGINE-NOTES.md) · Content notes: [CONTENT-NOTES.md](CONTENT-NOTES.md)
 
-Tests: `node --test tests/` · Balance report: `node tools/balance-sim.mjs` · Ring Master report: `node tools/ring-sim.mjs` · Weather report: `node tools/weather-sim.mjs`
+Tests: `node --test tests/` · Balance report: `node tools/balance-sim.mjs` · Ring Master report: `node tools/ring-sim.mjs` · Weather report: `node tools/weather-sim.mjs` · Whirlpool and wave report: `node tools/toys-sim.mjs`

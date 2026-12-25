@@ -41,7 +41,7 @@ export const waterLevel = (x, z) => (field ? level(x, z).h : 0);
 
 /** `levels`: from Track.levelField(), or null for flat water. */
 export function configureWaves(amp, speed, levels = null) {
-  field = levels;
+  field = levels; setToys();
   waveState.amp = waveState.base = Math.min(HIGHEST, Math.max(0.05, Number.isFinite(amp) ? amp : 1));
   waveState.speed = Math.min(4, Math.max(0, Number.isFinite(speed) ? speed : 1));
 }
@@ -50,8 +50,47 @@ export function configureWaves(amp, speed, levels = null) {
  *  the whole sea would jump. Every step of a race calls this, so physics and shaders stay on one surface. */
 export function setSea(k) { waveState.amp = Math.min(HIGHEST, Math.max(0.05, waveState.base * k)); }
 
+// Whirlpools and wave trains (waterToys.js), on top of the open sea. Both lists belong to the race that stepped last.
+export const TOYS = 4;                 // the most of each. The shaders have room for no more
+const STILL = 0.55;                    // share of the sea's own waves that a whirlpool swallows at its middle
+/** What the shaders are given: filled by setToys, uploaded as uniforms (world.js). `pools`: x, z, radius, depth. `turn`: spin times power.
+ *  `lanes`: x, z, tx, tz. `size`: half length, half width, bend, wave number. `wave`: height now, phase, warning 0..1, height of a full wave. */
+export const toyState = { pools: new Float32Array(TOYS * 4), turn: new Float32Array(TOYS), lanes: new Float32Array(TOYS * 4), size: new Float32Array(TOYS * 4), wave: new Float32Array(TOYS * 4), count: [0, 0] };
+let pools = [], trains = [];
+export function setToys(p = [], m = []) {
+  const t = toyState; pools = p; trains = m; t.count[0] = p.length; t.count[1] = m.length;
+  for (let i = 0; i < p.length; i++) { const o = p[i]; t.pools.set([o.x, o.z, o.r, o.depth], i * 4); t.turn[i] = o.spin * o.power; }
+  for (let i = 0; i < m.length; i++) { const o = m[i]; t.lanes.set([o.x, o.z, o.tx, o.tz], i * 4); t.size.set([o.long, o.wide, o.bend, o.wave], i * 4); t.wave.set([o.amp * o.env, o.run % (Math.PI * 2), o.phase === 'tell' ? o.on : 0, o.amp], i * 4); }
+}
+/** One wave train at (x, z): adds nothing, writes { h, dx, dz, dt, cover, front } into `out`. stormWave() below draws the same formula. */
+export function trainShape(m, x, z, out) {
+  out.h = out.dx = out.dz = out.dt = out.cover = out.front = 0;
+  const rx = x - m.x, rz = z - m.z, u = rx * m.tx + rz * m.tz, p = u / m.long; if (p <= -1 || p >= 1) return out;
+  const v = -rx * m.tz + rz * m.tx - 0.5 * m.bend * u * u, q = v / m.wide; if (q <= -1 || q >= 1) return out;
+  // Flat in the middle, smooth at every edge.
+  const a = 1 - p ** 4, b = 1 - q ** 4, A = a * a, B = b * b, ph = m.wave * u - m.run, s = 0.5 + 0.5 * Math.cos(ph), sn = Math.sin(ph), H = m.amp * m.env;
+  out.cover = A * B; out.front = Math.max(0, s * sn) / 0.65;        // how much of a lane this is, and 1 where a crest falls away steepest ahead of it
+  const du = H * B * ((-8 * a * p ** 3 / m.long) * s * s - A * s * sn * m.wave), dv = (H * A * s * s * -8 * b * q ** 3) / m.wide, along = du - dv * m.bend * u;
+  out.h = H * A * B * s * s; out.dx = along * m.tx - dv * m.tz; out.dz = along * m.tz + dv * m.tx;
+  out.dt = A * B * (m.amp * m.denv * s * s + H * s * sn * m.rush);
+  return out;
+}
+const Z = {};
+const Y = {};
+/** Adds them to a finished sample. */
+function toys(x, z, out) {
+  for (const p of pools) {
+    const dx = x - p.x, dz = z - p.z, d2 = dx * dx + dz * dz, R2 = p.r * p.r; if (d2 >= R2) continue;
+    const g = 1 - d2 / R2, m = 1 - STILL * g * g, gm = (4 * STILL * g) / R2, gf = (6 * p.depth * g * g) / R2;
+    out.dx = out.dx * m + out.h * gm * dx + gf * dx; out.dz = out.dz * m + out.h * gm * dz + gf * dz;
+    out.h = out.h * m - p.depth * g * g * g; out.dt *= m;
+  }
+  for (const o of trains) if (o.env > 0) { trainShape(o, x, z, Z); out.h += Z.h; out.dx += Z.dx; out.dz += Z.dz; out.dt += Z.dt; }
+}
+
 /** Water surface height in metres at world (x, z) and time t (seconds). */
 export function waveHeight(x, z, t) {
+  if (pools.length || trains.length) return waveSample(x, z, t, Y).h;
   let h = 0;
   const ts = t * waveState.speed;
   for (let i = 0; i < WAVES.length; i++) {
@@ -78,11 +117,27 @@ export function waveSample(x, z, t, out = {}) {
     dt -= g * w.w * speed;
   }
   out.h = h * amp; out.dx = dx * amp; out.dz = dz * amp; out.dt = dt * amp;
+  if (pools.length || trains.length) toys(x, z, out);
   if (field) { const l = level(x, z); out.h += l.h; out.dx += l.dx; out.dz += l.dz; }
   return out;
 }
 
 const f = (n) => { const s = n.toFixed(7); return s.includes('.') ? s : s + '.0'; };
+
+// Declarations for shaders that only need to know where the toys are (water.js paints foam by them).
+export const TOYS_GLSL = /* glsl */ `
+uniform vec4 uPools[${TOYS}];           // see toyState above
+uniform float uTurn[${TOYS}];
+uniform vec4 uLanes[${TOYS}];
+uniform vec4 uLaneSize[${TOYS}];
+uniform vec4 uLaneWave[${TOYS}];
+uniform ivec2 uToys;
+// Where p lies in lane i: metres along and across it, as shares of its half length and half width.
+vec2 laneAt(int i, vec2 p) {
+  vec2 r = p - uLanes[i].xy, t = uLanes[i].zw; float u = dot(r, t);
+  return vec2(u / uLaneSize[i].x, (r.y * t.x - r.x * t.y - 0.5 * uLaneSize[i].z * u * u) / uLaneSize[i].y);
+}
+`;
 
 // vec3 stormWave(p) -> (height, dh/dx, dh/dz). Short waves fade out far from the
 // view centre, before the water mesh gets too coarse to carry them. It leaves the rest height of the water in gLevel and
@@ -91,6 +146,7 @@ export const WAVE_GLSL = /* glsl */ `
 uniform float uTime;
 uniform float uAmp;
 uniform float uWaveSpeed;
+${TOYS_GLSL}
 uniform vec2 uCenter;
 uniform highp sampler2D uLevel;
 uniform vec4 uLevelBox;            // x, z of the first height, 1 / cell size, heights per side (0: flat water)
@@ -115,7 +171,25 @@ ${WAVES.map((w) => `  a = ${f(w.a)} * (1.0 - smoothstep(${f(30 + w.l * 3)}, ${f(
   ph = ${f(w.kx)} * p.x + ${f(w.kz)} * p.y - ${f(w.w)} * ts + ${f(w.p)};
   s = 0.5 + 0.5 * sin(ph); g = 2.0 * a * s * cos(ph);
   r += vec3(a * (2.0 * s * s - 0.75), g * ${f(w.kx)}, g * ${f(w.kz)});`).join('\n')}
+  r *= uAmp;
+  for (int i = 0; i < ${TOYS}; i++) {
+    if (i >= uToys.x) break;
+    vec2 q = p - uPools[i].xy; float R2 = uPools[i].z * uPools[i].z, g2 = 1.0 - dot(q, q) / R2;
+    if (g2 <= 0.0) continue;
+    float m = 1.0 - ${STILL.toFixed(3)} * g2 * g2;
+    r.yz = r.yz * m + q * ((r.x * ${(4 * STILL).toFixed(3)} * g2 + 6.0 * uPools[i].w * g2 * g2) / R2);
+    r.x = r.x * m - uPools[i].w * g2 * g2 * g2;
+  }
+  for (int i = 0; i < ${TOYS}; i++) {
+    if (i >= uToys.y) break;
+    if (uLaneWave[i].x <= 0.0) continue;
+    vec2 n = laneAt(i, p); if (abs(n.x) >= 1.0 || abs(n.y) >= 1.0) continue;
+    vec4 z = uLaneSize[i]; vec2 t = uLanes[i].zw, c = 1.0 - n * n * n * n, C = c * c, e = -8.0 * c * n * n * n / z.xy;
+    float ph2 = z.w * n.x * z.x - uLaneWave[i].y, s2 = 0.5 + 0.5 * cos(ph2), H = uLaneWave[i].x, dv = H * C.x * s2 * s2 * e.y;
+    float du = H * C.y * (e.x * s2 * s2 - C.x * s2 * sin(ph2) * z.w) - dv * z.z * n.x * z.x;
+    r += vec3(H * C.x * C.y * s2 * s2, du * t.x - dv * t.y, du * t.y + dv * t.x);
+  }
   stormLevel(p);
-  return r * uAmp + vec3(gLevel, gFall);
+  return r + vec3(gLevel, gFall);
 }
 `;

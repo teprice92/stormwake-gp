@@ -213,3 +213,42 @@ export function weatherAt(track, elapsedSec, mode) {
     return sample
   }
 }
+
+// Local water hazards use main-lap coordinates, independent of weather.
+const clearWater = { whirlpools: [], waveMachines: [] }
+
+export const HAZARD_PROFILES = {
+  'mango-bay': clearWater,
+  'blue-rift': {
+    whirlpools: [
+      { t: .885, offset: -.62, radius: 9, strength: .45, telegraphM: 110, escapeSec: 1 }
+    ],
+    waveMachines: []
+  },
+  'ion-quay': {
+    whirlpools: [],
+    waveMachines: [
+      { t: .9, offset: .55, periodSec: 7, amplitude: 2, telegraphSec: 2, escapeSec: 3 }
+    ]
+  },
+  'squall-line': {
+    whirlpools: [
+      { t: .175, offset: .6, radius: 13, strength: .65, telegraphM: 130, escapeSec: 1.25 }
+    ],
+    waveMachines: [
+      { t: .855, offset: -.55, periodSec: 6, amplitude: 2.5, telegraphSec: 2, escapeSec: 2.5 }
+    ]
+  },
+  'copper-cut': clearWater,
+  'tokyo-daybreak': {
+    whirlpools: [],
+    waveMachines: [
+      { t: .825, offset: -.6, periodSec: 8, amplitude: 1.5, telegraphSec: 2.5, escapeSec: 4 }
+    ]
+  }
+}
+
+export function hazardsForTrack(track, mode) {
+  if (mode === 'time-trial' || !Object.hasOwn(HAZARD_PROFILES, track?.id)) return clearWater
+  return HAZARD_PROFILES[track.id]
+}

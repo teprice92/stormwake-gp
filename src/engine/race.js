@@ -7,6 +7,7 @@ import { Rings, hasRings, ringMode } from './rings.js';
 import { Trial, trialMode } from './trial.js';
 import { Chaos, DEFAULT_CHAOS } from './chaos.js';
 import { Weather } from './weather.js';
+import { WaterToys } from './waterToys.js';
 import { clamp, damp, num, rng, smooth, wrapAngle } from './util.js';
 
 const IDLE = { throttle: 0, brake: 0, steer: 0, boost: false, jump: false, reset: false };
@@ -29,8 +30,9 @@ const HULL_R = 1.55, HULL_OFF = 1.7;
 export class Race {
   /** humans: array of boat defs (one per player); pool: boat defs for AI; found: collectables already in the player's collection, by index;
    *  chaos: timetable of passing traffic, [] for none; difficulty: how well the AI drives, an id from difficulty.js;
-   *  weather: (track def, seconds since GO, rules.mode) => sample, from the content. Left out, it stays calm. */
-  constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN, found = [], chaos = track.def.chaos ?? DEFAULT_CHAOS, difficulty, weather = null }) {
+   *  weather: (track def, seconds since GO, rules.mode) => sample, from the content. Left out, it stays calm;
+   *  toys: (track def, rules.mode) => { whirlpools, waveMachines }, from the content. Left out, there are none. */
+  constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN, found = [], chaos = track.def.chaos ?? DEFAULT_CHAOS, difficulty, weather = null, toys = null }) {
     this.track = track;
     this.rules = rules;
     /** Time trial: the recording, and what there is to beat. Else null. */
@@ -42,12 +44,14 @@ export class Race {
     this.clock = -countdown;     // race clock, negative during the countdown
     this.random = rng(seed);
     this.weather = new Weather(weather && ((sec) => weather(track.def, sec, rules.mode)), seed);     // before the boats, which are put on its water
+    /** Whirlpools and wave machines. Never in a time trial, whatever the content says: old ghosts and times must stay comparable. */
+    this.toys = new WaterToys(track, !this.trial && toys ? toys(track.def, rules.mode) : null);
     this.collisions = rules.collisions !== false;
     this.rubber = clamp(num(rules.rubberBand, 0.4), 0, 1);
     const boost = normalizeBoost(rules.boost);
     this.pickups = new Pickups(track, boost);
     this.drama = new Drama(track, found);
-    this.chaos = new Chaos(track, chaos, seed); this.chaos.laps = this.laps;
+    this.chaos = new Chaos(track, chaos, seed); this.chaos.laps = this.laps; this.chaos.blocks.push(...this.toys.blocks);
     const aiCount = clamp(Math.round(num(rules.aiCount, 5)), 0, 12 - humans.length);
     this.entries = [];
     const first = Math.floor(this.random() * pool.length);
@@ -93,7 +97,8 @@ export class Race {
     for (const h of this.humans) lead = Math.max(lead, h.progress);
     this._draft(dt);
     this.weather.step(dt, this.clock);
-    const { wind, rough } = this.weather;
+    const { wind, rough } = this.weather, toys = this.toys.active ? this.toys : null;
+    this.toys.step(dt, this.clock, rough);
 
     for (const e of this.entries) {
       const b = e.boat;
@@ -103,7 +108,7 @@ export class Race {
         this._launch(e, inp, dt, live);
       } else {
         if (e.player < 0) { this._mood(e); if (live && e.launch >= 0) { if (this.random() < this.level.start) this._rocket(b); e.launch = -1; } }
-        inp = e.driver.update(dt, b, track, boats, this.pickups, e.player < 0 ? e.mood : undefined, e.player < 0 && live ? this.rings?.goal(e) : null, rough);
+        inp = e.driver.update(dt, b, track, boats, this.pickups, e.player < 0 ? e.mood : undefined, e.player < 0 && live ? this.rings?.goal(e) : null, rough, toys, this.clock);
         if (e.player >= 0) { b.pace = 0.8; }
         else {
           // Rubber band: chase when behind the best human, ease off when ahead. The front two chase with less help.
@@ -114,7 +119,7 @@ export class Race {
       if (!live) inp = IDLE;
       e.resetCool -= dt;
       if (inp.reset && e.resetCool <= 0) this._respawn(e);
-      b.step(dt, this.time, inp, track, wind);
+      b.step(dt, this.time, inp, track, wind, live ? toys : null);
     }
     this.drama.step(dt, this.time, this.entries, live);
     if (live) this.chaos.step(dt, this.clock, this.time, this.entries);
@@ -203,6 +208,8 @@ export class Race {
     for (const o of this.track.solids) {
       if (Math.hypot(o.x - b.x, o.z - b.z) < o.r + 4) { b.place(this.track, b.loc.s - o.r - 12, b.loc.lat, this.time); break; }
     }
+    // Nor back into the whirlpool it asked to be taken out of: past it, on the far side of the course.
+    const pool = this.toys.poolAt(b.x, b.z, 4); if (pool) b.place(this.track, b.loc.s, -(Math.sign(pool.lat) || 1) * this.track.half * 0.4, this.time);
     b.vx = Math.sin(b.yaw) * 12; b.vz = Math.cos(b.yaw) * 12;
     b.events.push({ type: 'respawn' });
   }

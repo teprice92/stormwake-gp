@@ -52,6 +52,28 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
 
+## New in v0.14
+
+- Whirlpools and wave machines. See below. Time trials have neither, and drive exactly as in v0.12 and v0.13, so old times and ghosts still compare.
+- New files, both in the `sw.js` precache list: `waterToys.js` (simulation, no Three.js) and `waterToysView.js` (signs, marker poles, driftwood, the machine, spray). `VERSION` is 0.14.0 in `sw.js` and `version.js`.
+- `tools/toys-sim.mjs` races the tracks that have them, with and without. `tests/water-toys-engine.test.mjs` covers the engine side and is imported by `tests/index.js`.
+- Fixed: rain streaks drew black specks where multisampling pushed their alpha below zero (in v0.13 too).
+
+### Whirlpools and wave machines
+
+The content half owns where they are and how strong: `docs/CONTENT.md`, "v0.14 whirlpools and wave machines". `content.js` hands over `content.toys` (`hazardsForTrack`), checked once per track with `validateHazardProfile`. An invalid profile means none, with a console warning. Missing content means none anywhere.
+
+- **`Race.toys`** is a `WaterToys`, stepped once per physics step for everybody. The engine refuses toys in a time trial even if the content offers some.
+- **The water** is real: `setToys` in `waves.js` adds the funnels and wave trains to `waveHeight`, `waveSample` and `stormWave` (GLSL), so hulls, wakes, floats and shaders share one surface. At most four of each (`TOYS`). Inside a whirlpool the sea's own waves shrink by up to 55%, or a storm would hide it.
+- **Whirlpool**: pulls inwards (`PULL`), carries round (`SWIRL`), turns the bow (`TWIST`) and slows the middle (`DRAG`). It only acts inside its radius and on a hull in the water, for `escapeSec` at most, and then not again until the boat has left. It never stops, sinks or respawns anyone. Through the middle at race speed costs 3 to 6 m/s; crawling through costs far more.
+- **Ways out**: boost leaves 35% of the grip, steering outwards takes off up to 45%. It always turns so that its inner side, towards the middle of the course, flows forwards.
+- **Wave machine**: from GO, `telegraphSec` of warning, one pulse, `escapeSec` of still water. A pulse is a train of two to three crests, 84 m long, running down the course at 40 m/s. Boats that stay on it are carried along (`CARRY`, `FACE`): at race pace about 5 m gained on Ion Quay and Squall Line and next to nothing on Tokyo Daybreak, 8 to 15 m for a slow boat. It fills no boost. The lane leaves the middle of the course clear.
+- **Weather**: a whirlpool has 80% of its strength on a calm day and all of it in the worst weather, never more than the content says. Waves from a machine ride on top of the weather's sea.
+- **Telegraphing**: two road signs with flashing lamps before each. Whirlpools have nine marker poles with chasing lamps, a foam ring and mist, and the HUD names the side to keep to from `telegraphM` out. Machines light three lamps one by one, raise their arms, sound a horn and paint running chevrons on their lane, and the HUD counts down. Both are on the map, and track select names them.
+- **Poles are not solid**, like the course's edge floats. The machine stands on the bank, out of reach.
+- **AI**: goes round whirlpools on the inner side, and boosts out if caught. On Normal and Hard it lines up for a wave that will be running when it gets there; Easy ignores them. Passing traffic steers round both.
+- **Colours and foam** are in `water.js`. A whirlpool's noise is carried round in two layers that take turns starting over, or it would wind up without end.
+
 ## New in v0.13
 
 - Dynamic weather during races. See below. Time trials are always calm, and drive exactly as in v0.12.

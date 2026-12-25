@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { configureWaves, waterLevel, waveHeight, waveSample, waveState } from './waves.js';
+import { configureWaves, toyState, waterLevel, waveHeight, waveSample, waveState } from './waves.js';
 import { makeNoiseTexture, canvasTexture, plainDepth, softNear, shyInstances } from './glsl.js';
 import { createWater, bakeShore } from './water.js';
 import { createSky } from './sky.js';
@@ -84,6 +84,7 @@ export class World {
       uNight: { value: th.night ? 1 : 0 }, uClouds: { value: clamp(waveState.amp * 0.6, 0.35, 1) }, uFogDensity: { value: this.fogDensity },
       uShadowMap: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }, uShadowTexel: { value: 1 / 2048 },
       uRain: { value: 0 }, uFlash: { value: 0 }, uBolt: { value: new THREE.Vector2() },
+      uPools: { value: toyState.pools }, uTurn: { value: toyState.turn }, uLanes: { value: toyState.lanes }, uLaneSize: { value: toyState.size }, uLaneWave: { value: toyState.wave }, uToys: { value: toyState.count },
       uShore: { value: null }, uShoreBox: { value: new THREE.Vector3() },
     };
     this.scene.fog = new THREE.FogExp2(fog, this.fogDensity);

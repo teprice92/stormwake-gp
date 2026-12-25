@@ -5,6 +5,7 @@ import { World } from './world.js';
 import { BoatView } from './boatView.js';
 import { PickupView } from './pickupView.js';
 import { RingView } from './ringView.js';
+import { WaterToysView } from './waterToysView.js';
 import { GhostView } from './ghostView.js';
 import { Ghost, Trials, courseId } from './trial.js';
 import { DramaView } from './dramaView.js';
@@ -18,7 +19,7 @@ import { Menu } from './menu.js';
 import { Input } from './input.js';
 import { Touch } from './touch.js';
 import { Audio } from './audio.js';
-import { waveSample } from './waves.js';
+import { setToys, waveSample } from './waves.js';
 import { damp, clamp } from './util.js';
 import { Post, TIERS, TIER_ORDER } from './post.js';
 import { CustomTracks, copyOf, readStore, writeStore } from './customTracks.js';
@@ -104,6 +105,8 @@ export class Game {
   get _keeps() { const { def } = this.race.track; return this.content.tracks.includes(def) || (!this.draft && this.custom.list.includes(def)); }
   /** Who comes through on this track, and when. Undefined leaves it to the race. */
   get _passes() { return this.content.chaosFor?.(this.trackDef) ?? undefined; }
+  /** Whirlpools and wave machines: (track def, mode) => profile, or null for none. */
+  get _toys() { return this.content.toys; }
   get rules() { return this.trial ? this.content.trial.rules : this.content.rules[this.rulesIndex]; }
   /** The id a track's times are kept under. */
   courseOf(def) { return courseId(def, this.custom.list.includes(def)); }
@@ -271,7 +274,7 @@ export class Game {
   _clearRace() {
     for (const v of [...this.boatViews, ...this.showViews]) v.dispose();
     for (const h of this.huds) h.dispose();
-    this.pickupView?.dispose(); this.dramaView?.dispose(); this.chaosView?.dispose(); this.ringView?.dispose(); this.ghostView?.dispose(); this.ghostView = null; this.pickupView = this.dramaView = this.chaosView = this.ringView = null;
+    this.pickupView?.dispose(); this.dramaView?.dispose(); this.chaosView?.dispose(); this.ringView?.dispose(); this.ghostView?.dispose(); this.toysView?.dispose(); setToys(); this.toysView = this.ghostView = null; this.pickupView = this.dramaView = this.chaosView = this.ringView = null;
     this.boatViews = []; this.showViews = []; this.huds = []; this.cams = []; this.race = null;
   }
   _setRace(race) {
@@ -281,13 +284,14 @@ export class Game {
     this.ringView = race.rings && new RingView(this.world, race.rings);
     this.dramaView = new DramaView(this.world, race.drama); this.dramaView.update(race.time, 0);
     this.chaosView = new ChaosView(this.world, race.chaos); race.chaos.events.length = 0;
+    this.toysView = new WaterToysView(this.world, race.toys); this.toysView.update(0, race.time); race.toys.events.length = 0;
     // Spray from the previous race would otherwise be reborn as the clock restarts.
     const d = this.world.particles.dat; d.array.fill(-1000); d.clearUpdateRanges(); d.needsUpdate = true;
   }
   _attract() {
     if (this.race?.attract && this.world.track.def === this.trackDef) return;
     this._clearRace(); this._world();
-    const race = new Race({ track: this.world.track, rules: { ...this.content.rules[0], aiCount: 6 }, humans: [], pool: this.content.boats, seed: 7, laps: 999, countdown: 0, chaos: this._passes });
+    const race = new Race({ track: this.world.track, rules: { ...this.content.rules[0], aiCount: 6 }, humans: [], pool: this.content.boats, seed: 7, laps: 999, countdown: 0, chaos: this._passes, toys: this._toys });
     race.attract = true;
     for (let i = 0; i < 1800; i++) race.step(STEP, []);
     race.boats.forEach((b) => { b.events.length = 0; });
@@ -298,7 +302,7 @@ export class Game {
     const { boats } = this.content;
     const picks = Array.from({ length: this.players }, (_, p) => boats[this.boatIndex[p]]);
     const humans = picks.map((b) => this.unlocks.look(b)), pool = boats.filter((b) => !picks.includes(b));     // rivals stay in stock colours
-    this._setRace(new Race({ track: this.world.track, rules: this.rules, difficulty: this.difficulty, humans, pool: pool.length ? pool : boats, found: this.finds.of(this.trackDef), chaos: this._passes, weather: this.content.weather, seed: Math.floor(Math.random() * 1e9) }));
+    this._setRace(new Race({ track: this.world.track, rules: this.rules, difficulty: this.difficulty, humans, pool: pool.length ? pool : boats, found: this.finds.of(this.trackDef), chaos: this._passes, weather: this.content.weather, toys: this._toys, seed: Math.floor(Math.random() * 1e9) }));
     if (this.race.trial) this._setTrial(this.race.trial);
     this.cams = humans.map(() => new ChaseCamera());
     this.huds = this.race.humans.map((e) => new Hud(this.hudRoot, e, this.race, humans.length === 1));
@@ -365,7 +369,7 @@ export class Game {
     const pull = new Map(); for (const h of race.humans) if (h.draftOf) pull.set(h.draftOf, Math.max(pull.get(h.draftOf) || 0, 0.25 + 0.75 * h.boat.draft));
     race.entries.forEach((e, i) => { this._events(e, this.boatViews[i]); this.boatViews[i].update(dt, race.time, pull.get(e) || 0); this._machine(e.player, this.boatViews[i], race.time); });
     this.ghostView?.update(dt, race.clock, race.time, race.humans[0].boat);
-    this.chaosView.update(dt, race.time, pull); this._traffic(race); this._weather(race);
+    this.chaosView.update(dt, race.time, pull); this.toysView.update(dt, race.time); this._traffic(race); this._weather(race); this._water(race);
     this.pickupView.update(race.time); this.dramaView.update(race.time, dt);
     this.world.particles.flush();
     if (this.state !== 'race' && this.state !== 'results') { this.audio.engines([]); this.audio.traffic([]); this.audio.weather(null); return; }
@@ -402,7 +406,20 @@ export class Game {
       if (type === 'dive' && this._ears(race, v) < 130) this.audio.play('splashdown', 0.75);
     }
     events.length = 0;
-    this.audio.traffic(on ? live.map((v) => ({ type: v.type, near: this._ears(race, v), on: v.behavior !== 'breach' || v.speed > 0 })) : []);
+    this.audio.traffic(on ? [...live.map((v) => ({ type: v.type, near: this._ears(race, v), on: v.behavior !== 'breach' || v.speed > 0 })), ...this._roar(race)] : []);
+  }
+  /** The nearest whirlpool, for whoever is closest to it. */
+  _roar(race) { const near = Math.min(...race.toys.pools.map((p) => Math.max(0, this._ears(race, p) - p.r * 0.6))); return near < 160 ? [{ type: 'pool', near, on: true }] : []; }
+  /** Wave machines: a horn as one gets ready, and the slam of its first wave. Whirlpools gurgle a warning, once per player and lap (hud.js). */
+  _water({ toys, humans, clock }) {
+    if (this.state === 'race' && clock > 0) {
+      for (const { type, toy } of toys.events) {
+        const near = Math.min(...humans.filter((e) => e.finishTime === null).map((e) => Math.hypot(e.boat.x - toy.x, e.boat.z - toy.z)));
+        if (near < 260) this.audio.play(type === 'tell' ? 'waveHorn' : 'waveSlam', 1 / (1 + (near / 90) ** 2));
+      }
+      for (const h of this.huds) if (h.newPool) { h.newPool = false; this.audio.play('poolWarn'); }
+    }
+    toys.events.length = 0;
   }
   /** Warnings, wind, rain and thunder. */
   _weather({ weather: w }) {
@@ -440,6 +457,8 @@ export class Game {
       if (ev.type === 'smash') { this.cams[e.player]?.bump(0.9); this.input.rumble(e.player, this.players, 0.9); }
       if (ev.type === 'pickup' || ev.type === 'eye' || ev.type === 'activate' || ev.type === 'ring') this.input.rumble(e.player, this.players, 0.25);
       if (ev.type === 'jump') { this.cams[e.player]?.bump(0.4 * ev.power); this.input.rumble(e.player, this.players, 0.35); }
+      if (ev.type === 'whirl') { this.cams[e.player]?.bump(0.5); this.input.rumble(e.player, this.players, 0.6); }
+      if (ev.type === 'surf') this.input.rumble(e.player, this.players, 0.3);
       if (ev.type === 'draft') this.input.rumble(e.player, this.players, 0.12);
       if (ev.type === 'boostStart') this.cams[e.player]?.bump(0.35);
       if (ev.type === 'respawn' && this.cams[e.player]) this.cams[e.player].ready = false;

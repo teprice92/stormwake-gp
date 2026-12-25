@@ -53,7 +53,8 @@ export class WeatherView {
       fragmentShader: /* glsl */ `
         uniform vec3 uFogColor; uniform float uFlash; uniform float uNight; varying float vA; varying float vX;
         void main() {
-          gl_FragColor = vec4(mix(uFogColor, vec3(0.9, 0.95, 1.0), mix(0.7, 0.6, uNight)) * (1.0 + uFlash), vA * (1.0 - vX * vX) * 0.46);
+          // max: at the rim of a hair-thin streak vX overshoots 1, and negative alpha draws black.
+          gl_FragColor = vec4(mix(uFogColor, vec3(0.9, 0.95, 1.0), mix(0.7, 0.6, uNight)) * (1.0 + uFlash), vA * max(1.0 - vX * vX, 0.0) * 0.46);
           ${OUTPUT_GLSL}
         }`,
     });

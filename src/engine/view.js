@@ -49,7 +49,9 @@ export class ChaseCamera {
     cam.position.x += Math.sin(time * 71) * j; cam.position.y += Math.sin(time * 83 + 1) * j; cam.position.z += Math.sin(time * 67 + 2) * j;
     this.look.set(boat.x + fx * 9, this.y + 1.5 - this.fall * 5, boat.z + fz * 9);
     cam.up.set(0, 1, 0); cam.lookAt(this.look);
-    cam.rotateZ(-boat.steer * 0.035 * s);
+    // In a whirlpool the horizon tips with the water.
+    this.tip = damp(this.tip || 0, !reduced && boat.whirl && !boat.whirl.free ? boat.whirl.pool.spin * 0.09 : 0, 5, dt);
+    cam.rotateZ(-boat.steer * 0.035 * s + this.tip);
     const base = aspect > 2.3 ? 46 : aspect > 1.2 ? 58 : 72;
     cam.fov = base + s * 6 + this.kick * (reduced ? 6 : 17) + this.pull * (reduced ? 2 : 6) + this.fall * (reduced ? 4 : 17);
     cam.aspect = aspect; cam.updateProjectionMatrix();

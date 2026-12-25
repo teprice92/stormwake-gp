@@ -235,3 +235,33 @@ export function validateWeatherProfile(value) {
   }, 'profile', errors)
   return result(errors)
 }
+
+export function validateHazardProfile(value) {
+  const errors = []
+  check(value, { whirlpools: array, waveMachines: array }, 'profile', errors)
+  const placement = { t: number(.1, .9), offset: number(-1, 1) }
+  const shapes = {
+    whirlpools: {
+      ...placement, radius: number(6, 14), strength: number(.1, .75),
+      telegraphM: number(100, 200), escapeSec: number(.5, 1.5)
+    },
+    waveMachines: {
+      ...placement, periodSec: number(5, 12), amplitude: number(.5, 3),
+      telegraphSec: number(1.5, 3), escapeSec: number(2, 6)
+    }
+  }
+  for (const [key, shape] of Object.entries(shapes)) {
+    const entries = value?.[key]
+    if (!Array.isArray(entries)) continue
+    for (const [i, entry] of entries.entries()) {
+      const path = 'profile.' + key + '[' + i + ']'
+      const before = errors.length
+      check(entry, shape, path, errors)
+      if (key === 'waveMachines' && errors.length === before) {
+        const pulse = entry.periodSec - entry.telegraphSec - entry.escapeSec
+        if (pulse < .5 || pulse > 2) errors.push(path + ': expected pulse duration of 0.5–2 seconds')
+      }
+    }
+  }
+  return result(errors)
+}

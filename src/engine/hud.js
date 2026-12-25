@@ -37,6 +37,7 @@ export class Hud {
       <div class="h-draft" data-k="draft"><b>SLIPSTREAM</b><i><u data-k="pull"></u></i></div>
       ${race.weather.at && !race.trial ? '<div class="h-wx" data-k="wx"><svg viewBox="-12 -12 24 24" data-k="vane" aria-hidden="true"><path d="M0-11 8 2 2.6 .6V11h-5.2V.6L-8 2Z"/></svg><b data-k="sky"></b><span data-k="next"></span></div>' : ''}
       <div class="h-traffic" data-k="traffic"><b data-k="who"></b><span data-k="where"></span></div>
+      ${race.toys.active ? '<div class="h-toy" data-k="toy"><b data-k="toyName"></b><span data-k="toyDo"></span></div>' : ''}
       <div class="h-msg" data-k="msg" aria-live="polite"></div><div class="h-pops" data-k="pops"></div>
       <div class="h-count" data-k="count"></div><div class="h-warn" data-k="warn"></div>`;
     this.k = {};
@@ -93,6 +94,25 @@ export class Hud {
     setText(this.k.where, chase ? `${d < -12 ? 'BEHIND YOU, ' : ''}PASSING ${side}` : `${v.behavior === 'breach' ? 'BREACHING' : 'CROSSING'} AHEAD  ${Math.max(0, Math.round(d / 10) * 10)} M`);
   }
 
+  /** A whirlpool or a wave machine ahead: which it is, how far, and what to do about it. */
+  _toy() {
+    const { e, race, k } = this, b = e.boat; if (!k.toy) return;
+    const w = b.whirl && !b.whirl.free && b.whirl.told ? b.whirl.pool : null, next = race.clock > 0 && e.finishTime === null ? w ? { toy: w, d: 0 } : race.toys.ahead(b.loc.s) : null, { toy } = next || {};
+    if (toy?.kind === 'pool' && this.toldOf !== toy) this.newPool = true;
+    this.toldOf = toy?.kind === 'pool' ? toy : next ? this.toldOf : null;
+    setClass(k.toy, 'on', !!next); if (!next) return;
+    const side = toy.lat < b.loc.lat ? 'LEFT' : 'RIGHT', far = next.d > 8 ? `${Math.round(next.d / 10) * 10} M` : '';
+    if (toy.kind === 'pool') {
+      setText(k.toyName, w ? 'CAUGHT' : 'WHIRLPOOL');
+      // Out is whichever way takes it from the middle, seen from the helm.
+      const out = (b.x - toy.x) * -Math.cos(b.yaw) + (b.z - toy.z) * Math.sin(b.yaw) > 0 ? 'RIGHT' : 'LEFT', hit = Math.abs(toy.lat - b.loc.lat) < toy.r + 3;
+      setText(k.toyDo, w ? `STEER ${out}${b.boost > 0 ? ' OR BOOST' : ''}` : hit ? `KEEP ${toy.lat < 0 ? 'RIGHT' : 'LEFT'}  ${far}` : `ON YOUR ${side}  ${far}`);
+    } else {
+      setText(k.toyName, toy.phase === 'tell' ? `WAVES IN ${Math.ceil(toy.left)}` : 'WAVES!'); setText(k.toyDo, `RIDE ${toy.lat < 0 ? 'LEFT' : 'RIGHT'}${far && `  ${far}`}`);
+    }
+    setClass(k.toy, 'hot', !!w || toy.phase === 'pulse'); k.toy.dataset.kind !== toy.kind && (k.toy.dataset.kind = toy.kind);
+  }
+
   /** The weather is about to turn. */
   forecast({ phase, sec }) { this.pop(phase === 'calm' ? 'CALM WATER AHEAD' : phase === 'clearing' ? 'SKY IS CLEARING' : `${phaseName(phase)} IN ${Math.ceil(sec)} S`, phase === 'clearing' || phase === 'calm' ? 'green' : 'red'); }
   /** What it is doing now, what comes next, and an arrow for where the wind will push you: up is straight ahead. */
@@ -120,6 +140,10 @@ export class Hud {
       case 'checkpoint': if (this.race.trial) return this._split();
         return this.message('CHECKPOINT', ev.split > 0.005 ? `+${ev.split.toFixed(2)}` : 'FASTEST', 1.1);
       case 'lap': return this.message(ev.last ? 'FINAL LAP' : `LAP ${ev.lap}`, `${fmtTime(ev.time)}${ev.best ? '  BEST' : ''}`);
+      case 'whirl': return this.pop('WHIRLPOOL!', 'red');
+      case 'whirlOut': return this.pop('BROKE FREE', 'green');
+      case 'whirlFree': return this.pop('IT LETS YOU GO');
+      case 'surf': return this.pop('RIDING THE WAVE', 'blue');
       case 'ring': return this.pop(`${ev.hidden ? 'HIDDEN ' : ev.raised ? 'HIGH ' : ''}RING  +${ev.gained}${ev.centred ? '  CENTRED' : ''}`, 'ring');
       case 'ringMiss': return this.pop(`${ev.hidden ? 'HIDDEN RING' : ev.raised ? 'HIGH RING' : 'RING'} MISSED${ev.lost > 1 ? `  STREAK OF ${ev.lost} LOST` : ''}`, 'miss');
       case 'finish': if (this.race.trial) return this._home(this.race.trial.result);
@@ -171,12 +195,12 @@ export class Hud {
     setText(k.bl, b.boosting ? 'BOOSTING' : b.boost > 0 ? 'ROCKETS READY' : 'GRAB A PICKUP');
     setClass(k.draft, 'on', b.draft > 0.12); k.pull.style.transform = `scaleX(${b.draft.toFixed(2)})`;
     const sl = clamp((Math.abs(b.speed) - 46) / 30, 0, 1);
-    this.lines.style.opacity = (sl * 0.35 + (b.boosting ? 0.45 : 0) + 0.3 * b.draft + (b.plunge ? 0.5 : 0)).toFixed(2);
+    this.lines.style.opacity = (sl * 0.35 + (b.boosting ? 0.45 : 0) + 0.3 * b.draft + (b.surfing ? 0.3 : 0) + (b.plunge ? 0.5 : 0)).toFixed(2);
     if (this.msgUntil && race.time > this.msgUntil) { k.msg.classList.remove('in'); this.msgUntil = 0; }
     const c = clock < -3 ? '' : clock < 0 ? String(Math.ceil(-clock)) : clock < 0.9 ? 'GO!' : '';
     if (c !== this.lastCount) { this.lastCount = c; k.count.textContent = c; k.count.classList.remove('in'); if (c) { void k.count.offsetWidth; k.count.classList.add('in'); } }
     setText(k.warn, e.wrongWay > 0.8 ? 'WRONG WAY' : '');
-    this._sky(); this._traffic(); this._drawMap();
+    this._sky(); this._traffic(); this._toy(); this._drawMap();
   }
 
   _drawMap() {
@@ -189,6 +213,11 @@ export class Hud {
     c.strokeStyle = '#4dffa0'; c.lineWidth = 3; for (const line of this.seen.values()) c.stroke(line);
     // Waterfalls: a pale bar across the course at the lip.
     for (const f of t.falls) { const a = t.at(f.s0, 0), l = 9; c.strokeStyle = '#4fd2ff'; c.lineWidth = 4; c.beginPath(); c.moveTo(this.mx(a.x) - a.tz * l, this.mz(a.z) + a.tx * l); c.lineTo(this.mx(a.x) + a.tz * l, this.mz(a.z) - a.tx * l); c.stroke(); }
+    for (const p of this.race.toys.pools) { c.strokeStyle = '#7af0ff'; c.lineWidth = 2.5; c.beginPath(); for (let i = 0; i <= 26; i++) { const a = i * 0.42 - p.spin * this.race.time * 2.5, r = 1 + i * 0.3; c[i ? 'lineTo' : 'moveTo'](this.mx(p.x) + Math.cos(p.spin * a) * r, this.mz(p.z) + Math.sin(p.spin * a) * r); } c.stroke(); }
+    for (const m of this.race.toys.machines) {
+      const on = m.phase === 'pulse', dim = m.phase === 'quiet' || (m.phase === 'tell' && Math.floor(this.race.time * 5) % 2); c.strokeStyle = on ? '#35f0ff' : '#ffb01f'; c.globalAlpha = dim ? 0.45 : 1; c.lineWidth = 3;
+      for (const u of [-m.long * 0.6, 0, m.long * 0.6]) { const x = m.x + m.tx * u, z = m.z + m.tz * u; c.beginPath(); c.moveTo(this.mx(x) - m.tz * 7, this.mz(z) + m.tx * 7); c.lineTo(this.mx(x) + m.tz * 7, this.mz(z) - m.tx * 7); c.stroke(); } c.globalAlpha = 1;
+    }
     for (const o of this.race.drama.keys) if (o.active) { c.fillStyle = '#2dff7a'; c.fillRect(this.mx(o.x) - 4, this.mz(o.z) - 4, 8, 8); }
     c.fillStyle = '#ff6a1a'; c.fillRect(this.mx(t.x[0]) - 4, this.mz(t.z[0]) - 4, 8, 8);
     for (const p of this.race.pickups.list) if (p.active) { const r = p.tier === 'red' ? 3.5 : 2; c.fillStyle = PICKUP[p.tier]; c.fillRect(this.mx(p.x) - r, this.mz(p.z) - r, r * 2, r * 2); }

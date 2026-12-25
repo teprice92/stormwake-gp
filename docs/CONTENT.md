@@ -238,3 +238,27 @@ Add a separate entry to `WEATHER_PROFILES` by stable track ID. Leave track JSON 
 | Generated or unknown ID (DEFAULT_WEATHER) | 20 | chop | 12 |
 
 For `time-trial` the sample stays calm with waveAmpMult 1, all other effects zero, warning false and null nextPhase and remainingSec. Preserve the v0.12 wave timing and original theme for attempts, restarts and ghost playback. Keep this baseline stable for v1 records.
+
+## v0.14 whirlpools and wave machines
+
+Add a profile to `HAZARD_PROFILES` in tracks.js by stable ID. Keep track JSON unchanged. Check it with `validateHazardProfile(profile)` from schema.js. Both arrays are required and may be empty. Use only the fields shown, with finite numbers. For example, Squall Line has one of each.
+
+```json
+{
+  "whirlpools": [
+    {"t":0.175,"offset":0.6,"radius":13,"strength":0.65,"telegraphM":130,"escapeSec":1.25}
+  ],
+  "waveMachines": [
+    {"t":0.855,"offset":-0.55,"periodSec":6,"amplitude":2.5,"telegraphSec":2,"escapeSec":2.5}
+  ]
+}
+```
+
+Read `hazardsForTrack(track, rules.mode)` from tracks.js with raw data. Treat results as read-only. Blue Rift has a whirlpool. Tokyo Daybreak introduces a smaller wave than Ion Quay. Squall Line combines both hazards on separate stretches. Mango Bay, Copper Cut, generated and unknown courses and all time trials return two empty arrays.
+
+Use main-lap fraction t from 0.1 to 0.9 and offset from −1 to 1 in half-widths, positive right. Keep a clear line down the middle. Leave room around ramps, landings, plunges, shortcuts and rewards. Check visibility in storm conditions and test escape with an empty meter.
+
+- Give a whirlpool a radius of 6–14 m and normalized peak strength of 0.1–0.75. Show foam continuously and warn telegraphM (100–200 m) before entering its radius. Cap continuous pull at escapeSec (0.5–1.5 s), then release until the boat exits.
+- Give a machine a periodSec of 5–12 s and amplitude of 0.5–3 m above local water. Repeat from GO using shared unpaused race time. Signal for telegraphSec (1.5–3 s), pulse once, then leave the final escapeSec (2–6 s) quiet. The pulse must last 0.5–2 s. Squall Line warns for two seconds, pulses for 1.5 and rests for 2.5.
+
+Start with zero boost. Only track pickups fill the meter. Show rocket form whenever the meter is positive.
