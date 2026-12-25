@@ -129,9 +129,24 @@ export function validateBoat(boat) {
   check(boat, {
     ...identity, description: string, colors: { hull: color, accent: color },
     hull: choice('catamaran', 'mono', 'hydro'),
-    ...optional(boat, { transform: { character: string, stages: array } }),
+    ...optional(boat, { skins: array, transform: { character: string, stages: array } }),
     stats: { topSpeed: unit, accel: unit, handling: unit, boost: unit, weight: unit }
   }, 'boat', errors)
+  if (Array.isArray(boat?.skins)) {
+    const ids = new Set()
+    for (const [i, skin] of boat.skins.entries()) {
+      const path = 'boat.skins[' + i + ']'
+      check(skin, {
+        id: v => typeof v === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v)
+          ? null : 'expected kebab-case id',
+        name: string, cost: number(1, Infinity, true),
+        colors: { hull: color, accent: color },
+        pattern: choice('stripes', 'wave', 'checker', 'flames')
+      }, path, errors)
+      if (ids.has(skin?.id)) errors.push(path + '.id: duplicate skin id')
+      ids.add(skin?.id)
+    }
+  }
   const stages = boat?.transform?.stages
   if (Array.isArray(stages)) {
     if (!stages.length) errors.push('boat.transform.stages: expected at least one stage')

@@ -5,6 +5,9 @@ import { VERSION } from './version.js';
 import { LEVELS } from './difficulty.js';
 import { eyeCount } from './finds.js';
 import { hasRings, ringMode } from './rings.js';
+import { painted, skinsOf } from './unlocks.js';
+import { liverySwatch } from './boatLivery.js';
+import { styleOf } from './boatShapes.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 const btn = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; };
@@ -30,7 +33,7 @@ export class Menu {
   constructor(root, game) { this.root = root; this.game = game; this.rows = []; this.r = 0; this.c = 0; this.name = null; }
 
   _screen(name, ...nodes) {
-    this.name = name; this.sizer?.disconnect(); this.sizer = null; this.move = null; this.rows = []; this.r = this.c = 0;
+    this.name = name; this.sizer?.disconnect(); this.sizer = null; this.move = this.ask = null; this.rows = []; this.r = this.c = 0;
     const s = el('section', `screen ${name}`); s.append(...nodes);
     this.root.replaceChildren(s); this.root.hidden = false;
     return s;
@@ -139,12 +142,12 @@ export class Menu {
       const [p, m, b] = row;
       const k = el('div'); k.style.setProperty('--p', ['#ff7a2b', '#2fd4ff', '#c9d6ea', '#c9d6ea', '#d4ff4a'][i]); k.append(el('b', '', p), el('span', '', m), el('span', '', b)); keys.append(k);
     });
-    const extra = el('div', 'extras'), more = [btn('chip', 'TRACK EDITOR', () => g.toEditor()), this._gfx('chip'), this._full('chip'), this._install()].filter(Boolean);
+    const extra = el('div', 'extras'), more = [g.unlocks.any && btn('chip', 'PAINT SHOP', () => g.toGarage()), btn('chip', 'TRACK EDITOR', () => g.toEditor()), this._gfx('chip'), this._full('chip'), this._install()].filter(Boolean);
     extra.append(...more);
     // Shipped courses only, so the goal doesn't move when somebody saves a track.
-    const all = g.content.tracks.reduce((n, t) => n + eyeCount(t), 0), got = g.content.tracks.reduce((n, t) => n + g.finds.of(t).length, 0);
+    const { total: all, collected: got, balance, any } = g.unlocks;
     this._screen('title', logo, list, extra, keys, el('div', 'version', `v${VERSION}`));
-    if (all) this.root.firstChild.append(el('div', 'eyes-total', `STORM EYES ${got}/${all}`));
+    if (all) this.root.firstChild.append(el('div', 'eyes-total', `STORM EYES ${got}/${all}${any ? `, ${balance} TO SPEND` : ''}`));
     this._grid([...bs.map((b) => [b]), more], Math.max(0, g.players - 1));
     this.move = (a) => this._sideways(a, list, 2, bs.length);
     this.extras = more; this.installChanged();
@@ -266,9 +269,75 @@ export class Menu {
     pick.append(arrow('left', '◀', 'Previous boat'), el('h2', '', b.name), arrow('right', '▶', 'Next boat'));
     const ok = p === 0 ? 'SHIFT / SPACE' : 'ENTER';
     const ready = btn(`btn primary ready${g.ready[p] ? ' on' : ''}`, g.ready[p] ? 'READY' : p === 0 && g.touch.offered ? 'READY UP' : `READY UP  (${p > 1 ? 'A BUTTON' : g.players === 1 ? 'ENTER' : ok})`, () => g.boatNav(p, 'ok'));
-    const box = el('div', 'pbox'); box.append(pick, el('p', '', b.description || ''), bars, ready);
+    const box = el('div', 'pbox'); box.append(pick, el('p', '', b.description || ''), bars);
+    const go = el('div', 'go'); box.append(go);
+    if (g.unlocks.any) {                    // Paint belongs to the boat, so it is the same for every player
+      const shop = btn('btn paint', '', () => g.toGarage(p)), key = g.input.playerPad(p, g.players) || p > 1 ? ' (Y)' : this._key(p ? '/' : 'R');
+      shop.append(el('span', '', `PAINT SHOP${key}`), el('em', 'coin', String(g.unlocks.balance)));
+      shop.setAttribute('aria-label', `Paint shop. ${b.name} wears ${g.unlocks.wearing(b)?.name || 'stock paint'}. ${g.unlocks.balance} storm eyes to spend.`);
+      go.append(shop);
+    }
+    go.append(ready);
     d.replaceChildren(head, box); d.classList.toggle('is-ready', g.ready[p]);
   }
+
+  /** The paint shop. `at`: the row the cursor starts on, 'boat' or 'skins'. */
+  garage(at = 'skins') {
+    const g = this.game, u = g.unlocks, def = g.garageDef, list = [null, ...skinsOf(def)], worn = u.wearing(def);
+    const purse = el('div', 'purse'); purse.append(el('b', 'coin', String(u.balance)), el('span', '', 'STORM EYES TO SPEND'), el('small', '', `${u.collected} of ${u.total} collected, ${u.spent} spent`));
+    // Left and right change the boat while the cursor is on this row.
+    const boat = el('div', 'pick'), step = (d) => { g.audio.play('move'); g.garageBoat(d); };
+    const arrow = (d, ch, name) => { const a = btn('arrow', ch, () => step(d)); a.setAttribute('aria-label', name); return a; };
+    boat.append(arrow(-1, '◀', 'Previous boat'), el('h2', '', def.name), arrow(1, '▶', 'Next boat'));
+    const row = el('div', 'skins'), say = el('p', 'say'), use = btn('btn primary use', '', () => g.garageUse()), back = btn('btn corner', 'BACK', () => g.leaveGarage());
+    say.setAttribute('role', 'status');
+    const short = (s) => s.cost - u.balance;
+    const show = (i) => {                   // the one place that marks the paint on show
+      const s = list[i];
+      cards.forEach((c, j) => { c.classList.toggle('on', i === j); c.setAttribute('aria-pressed', String(i === j)); });
+      use.textContent = s === worn ? 'EQUIPPED' : u.has(def, s) ? 'EQUIP' : short(s) > 0 ? `${short(s)} MORE EYE${short(s) > 1 ? 'S' : ''} NEEDED` : `UNLOCK FOR ${s.cost}`;
+      use.classList.toggle('off', s === worn || (!u.has(def, s) && short(s) > 0));
+      say.textContent = !u.saved ? 'This browser is not saving, so new paint lasts until you close the page.'
+        : s === worn ? `${def.name} races in this paint, whoever drives it.`
+          : u.has(def, s) ? 'Yours. Put it on whenever you like, free.'
+            : short(s) > 0 ? 'Locked. Storm eyes are hidden on every track. Collect more to unlock this paint.' : 'Locked. Unlock it once and it stays yours. Looks only: the boat drives the same.';
+    };
+    const cards = list.map((s, i) => {
+      const c = btn('skin', ''), look = painted(def, s), mine = u.has(def, s);
+      const state = el('i', s === worn ? 'worn' : '', s === worn ? 'EQUIPPED' : !mine ? 'LOCKED' : s ? 'UNLOCKED' : 'FREE');
+      c.append(liverySwatch(look, styleOf(def).design, 240, 60), el('b', '', s ? s.name || s.id : 'Stock'), state);
+      if (!mine) { const price = el('span', 'coin', String(s.cost)); price.setAttribute('aria-label', `${s.cost} storm eyes`); c.append(price); if (short(s) > 0) c.classList.add('dear'); }
+      c.onselectitem = () => { g.garagePreview(s); show(i); };
+      // The first click or tap looks. One on the paint already on show acts, as does Enter or gamepad A.
+      c.addEventListener('click', () => { if (g.garage.skin === s) g.garageUse(); else { g.audio.play('move'); this._select(1, i); } });
+      return c;
+    });
+    row.append(...cards);
+    const box = el('div', 'pbox'); box.append(boat, row, say, use);
+    this._screen('garage', el('h1', '', 'PAINT SHOP'), back, purse, box);
+    const on = Math.max(0, list.indexOf(g.garage.skin));
+    show(on); this._grid([[boat], cards, [use]], at === 'boat' ? 0 : 1, at === 'boat' ? 0 : on);
+    this.move = (a) => {
+      if (this.ask || this.r !== 0) return false;
+      if (a === 'left' || a === 'right') { step(a === 'left' ? -1 : 1); return true; }
+      if (a === 'ok') { this.nav('down'); return true; }
+      return false;
+    };
+  }
+  /** Nothing is spent without a yes here, and the cursor starts on NO, so pressing twice by accident is harmless. */
+  askUnlock(def, skin) {
+    const g = this.game, u = g.unlocks, wrap = el('div', 'ask'), box = el('div', 'dialog');
+    const no = btn('btn', 'NOT NOW', () => this.unask()), yes = btn('btn primary', `UNLOCK FOR ${skin.cost}`, () => g.garageBuy());
+    const foot = el('div', 'foot'); foot.append(no, yes);
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', `Unlock ${skin.name}?`);
+    box.append(el('h1', '', `UNLOCK ${(skin.name || skin.id).toUpperCase()}?`), el('p', '', `It costs ${skin.cost} of your ${u.balance} storm eyes and leaves ${u.balance - skin.cost}. ${def.name} puts it on right away. Your collection stays as it is.`), foot);
+    wrap.append(box); for (const n of this.root.firstChild.children) n.inert = true;
+    this.root.firstChild.append(wrap); this.ask = wrap;
+    this._grid([[no, yes]]);
+  }
+  /** Closes the question. False if none was open. */
+  unask() { if (!this.ask) return false; this.garage(); return true; }
+  tooDear() { const p = this.root.querySelector('.purse'); p?.animate?.([{ transform: 'none' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'none' }], { duration: 220 }); }
 
   pause() {
     const g = this.game, box = el('div', 'dialog');

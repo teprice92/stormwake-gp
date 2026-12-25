@@ -7,7 +7,7 @@ const KEYS = {
 const MENU = {
   KeyW: ['up', 0], KeyS: ['down', 0], KeyA: ['left', 0], KeyD: ['right', 0], Space: ['ok', 0], ShiftLeft: ['ok', 0],
   ArrowUp: ['up', 1], ArrowDown: ['down', 1], ArrowLeft: ['left', 1], ArrowRight: ['right', 1], Enter: ['ok', 1], NumpadEnter: ['ok', 1], ShiftRight: ['ok', 1],
-  Escape: ['esc', -1], Backspace: ['back', -1], KeyR: ['alt', -1], KeyM: ['mute', -1], KeyV: ['split', -1], KeyP: ['pause', -1], KeyG: ['graphics', -1], KeyF: ['fullscreen', -1],
+  Escape: ['esc', -1], Backspace: ['back', -1], KeyR: ['alt', -1], Slash: ['alt', 1], KeyM: ['mute', -1], KeyV: ['split', -1], KeyP: ['pause', -1], KeyG: ['graphics', -1], KeyF: ['fullscreen', -1],
 };
 const GAME_KEYS = new Set([...Object.values(KEYS).flatMap((k) => Object.values(k).flat()), 'Tab']);
 const dz = (v) => (Math.abs(v) < 0.14 ? 0 : (v - Math.sign(v) * 0.14) / 0.86);

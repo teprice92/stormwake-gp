@@ -19,6 +19,37 @@ export function readTrack(text) {
 
 Use validateBoat or validateRules for the other kinds. Fix each reported path, then add the validated object to TRACKS in tracks.js, BOATS in boats.js or RULESETS in rules.js under src/content/. Run `node --test tests/` from the root. Play a lap to check sight lines, course crossings and ramp landings. The validators check data shape and ranges. They cannot establish driveability or balance.
 
+## Storm-eye boat skins
+
+Keep stock colors on the boat as the free default. Omit `skins` for legacy boats or provide an array of cosmetic unlocks, cheapest first. For example, one entry looks like this.
+
+```json
+{
+  "id": "dockside-dash",
+  "name": "Dockside Dash",
+  "cost": 3,
+  "colors": { "hull": "#153880", "accent": "#70ffef" },
+  "pattern": "stripes"
+}
+```
+
+Use a lowercase kebab-case ID unique within the boat. Saves depend on the pair of boat and skin IDs. Never rename or reuse either after release. Give each paint a nonblank display name and a positive integer cost in storm eyes. Only the fields shown are allowed. Skins never change stats or transformations.
+
+Choose a distinct #RRGGBB hull and a contrasting #RRGGBB accent. Check both at speed in split-screen. Use broad accent marks that survive at small sizes.
+
+| Pattern | Accent design |
+| --- | --- |
+| `stripes` | Two parallel bands running bow to stern |
+| `wave` | A sweeping crest along each flank |
+| `checker` | A band of large alternating hull and accent squares |
+| `flames` | Tapered tongues trailing from the bow toward the stern |
+
+Validation requires a listed pattern. Renderers can fall back to the existing livery in the skin colors for missing or unfamiliar patterns.
+
+Each shipped boat offers a 3–5 eye paint for partial exploration and a 7–10 eye paint for players saving most of a track’s ten eyes. The 20 paints cost 125 eyes against 60 available, so players choose favorites. Spending leaves the collection record intact. Generated boats offer a 4-eye wave and a 9-eye checker.
+
+Run `node --test tests/skins.test.mjs` to check the catalog and validation.
+
 ## Track design
 
 Each [x,z] pair is in meters on the water plane. The engine closes the loop and derives checkpoints. Leave a straight near the start and give turns room for a 6 m boat. Width is positive in meters. Use 36–55 for racing. A prop's t follows the spline, with 0 and 1 at the same seam. Offset 0 is centered and ±1 are opposite edges. Scale 1 is normal size. Try paired buoys at ±0.9 and keep rocks near the edges.

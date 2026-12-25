@@ -51,6 +51,27 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
 
+## New in v0.11
+
+- Paint shop: storm eyes buy paint for boats. See below. Cosmetic only: a painted boat has the same stats, boost and transformation.
+- New file, in the `sw.js` precache list: `unlocks.js`. `VERSION` is 0.11.0 in `sw.js` and `version.js`.
+- `/` is a menu key now, for P2 what R is for P1.
+
+### Storm-eye unlocks
+
+The content half owns the paint (`boat.skins`): `docs/CONTENT.md`. Stock always comes first, is free, and is what a boat wears until told otherwise.
+
+- **Economy** (`unlocks.js`). Collected = eyes found on the shipped tracks (`finds.js`, 60 in all; eyes on editor tracks are kept but don't count, or anyone could mint them). Spent = the prices of all the paint that is owned, added up on demand and never stored. Balance = collected - spent, never below 0. Buying doesn't touch `stormwake.eyes`, so the counts on the track cards stay true.
+- **Because spent is derived**, changing a price later also changes what earlier buyers have spent, and removing a skin refunds it.
+- **Storage**: `localStorage` key `stormwake.unlocks`, `{ owned: { boatId: [skinId] }, equipped: { boatId: skinId } }`. Broken JSON, wrong types, unknown ids and paint that is equipped but not owned all fall back to stock. Unknown ids stay in the store. If storage is blocked the shop works until the page closes, and says so.
+- **Opening it**: PAINT SHOP on the title screen, or in each player's panel on boat select (R for P1, `/` for P2, Y on a gamepad, a tap). One screen for everybody (`state` is `garage`), and any player can drive it. Leaving goes back where it came from. Boat select then shows the boat that was last on view for the player who opened it, and everybody readies up again.
+- **In it**: up to the boat row, left and right to change boat; on the paint row, left and right preview. OK, or a second click or tap on the same paint, uses it: owned paint goes on at once, locked paint asks first. The question starts on NOT NOW, so a double press spends nothing. A yes buys and equips.
+- **Paint is per boat**, not per player. Two players on the same boat wear the same paint and tell each other apart by number and name board, as before.
+- `Unlocks.look(def)` returns a painted copy of the boat def (`colors` and `pattern` replaced), used for human boats in races and on boat select. The AI and the title screen's race use the stock defs.
+- `boatLivery.js` maps `pattern` to a design: `wave`, `stripes`, `checker`, `flames`. Any other name keeps the boat's own design in the skin's colours. A new pattern is one entry in `PATTERNS`.
+- Rocket glow and flame tint come from the skin's accent through `glowColor`, which forces full saturation, so dark or pale paint still lights up.
+- Content without any skins has no shop, no buttons and no balance.
+
 ## New in v0.10
 
 - Ring Master: a ruleset scored by rings. See Ring Master below. Every other ruleset plays exactly as in v0.9.
@@ -447,7 +468,7 @@ Simulation, no Three.js, runs in plain Node:
 Presentation:
 - `world.js` builds everything for a track. `resolveTheme` in `content.js` picks tropical, arctic, neon or storm scenery from the track's text and colours.
 - `terrain.js`: canyon banks, the rock beside hidden paths, and waterfalls. `dramaView.js`: barriers, activators, storm eyes, hazards.
-- `finds.js`: which storm eyes have been collected.
+- `finds.js`: which storm eyes have been collected. `unlocks.js`: what they were spent on, and which paint each boat wears.
 - `water.js`, `sky.js`, `particles.js`, `boatModel.js` (with `boatGeo.js`, `boatShapes.js`, `boatKit.js`, `boatLivery.js`), `chaosView.js`, `pickupView.js`, `boatView.js` (wake, hull foam, landing ring, contact shadow, spray), `glsl.js`.
 - `post.js`: graphics tiers and bloom.
 - `editor.js` (editor screen), `customTracks.js` (themes, checks beyond the schema, storage, JSON import and export).
@@ -480,10 +501,24 @@ Lap count comes from the ruleset. `track.lapsDefault` is only used if a ruleset 
 
 ### Custom track storage
 
-`localStorage` keys: `stormwake.tracks` (saved list), `stormwake.draft` (last valid editor state), `stormwake.quality`, `stormwake.volume`, `stormwake.muted`, `stormwake.touch`, `stormwake.difficulty`, `stormwake.eyes` (`{trackId: [indexes into collectables]}`). If storage is blocked, saves last until the tab closes and the editor says so.
+`localStorage` keys: `stormwake.tracks` (saved list), `stormwake.draft` (last valid editor state), `stormwake.quality`, `stormwake.volume`, `stormwake.muted`, `stormwake.touch`, `stormwake.difficulty`, `stormwake.eyes` (`{trackId: [indexes into collectables]}`), `stormwake.unlocks` (see Storm-eye unlocks). If storage is blocked, saves last until the tab closes and the editor says so.
 Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery field, so `resolveTheme` reads the biome from the id.
 
 ## Checked
+
+v0.11, in Node and headless Chromium with software GL, no page errors. Frames were stepped by hand; key, tap and click events were real, gamepads were simulated. Content was the content half's uncommitted v0.11 files, as they stood on 2026-12-24:
+
+- Buying: 12 eyes, a 9-eye paint, 3 left, equipped, `stormwake.eyes` unchanged, all still there after a reload. A double press on a locked paint and Esc both spend nothing. Stock goes back on for free.
+- Too few eyes: no question, and `buy` and `equip` refuse when called directly.
+- Storage: broken JSON, arrays, strings, null, wrong types, repeated and out-of-range eyes, unknown skin ids, paint equipped but not owned, eyes cleared after buying, storage that throws on every access, and content without skins.
+- An eye event during a race raised the balance by one, and it held after a reload. The event was injected, not driven through.
+- 2P race: both players painted, all rivals in stock. 1P in rocket form. Both players on one boat.
+- Racing 15 s in each of the 20 paints ends in exactly the same state as in stock.
+- All 20 paints looked at folded and in rocket form with the rockets firing.
+- Tapping through the shop at 844x390 with nothing off screen, boat select with 4 players, two simulated gamepads.
+- Going through all 20 paints leaves 94 more geometries in memory, and a second time through adds none. Switching paint takes about 50 ms here.
+- Service worker 0.11.0 installs, and the shop opens offline.
+- Tests: 40 of 40, plus 3 of 3 in `tests/skins.test.mjs`, which `tests/index.js` did not import yet. Screenshots: `docs/stormwake-v11-*.png`.
 
 v0.10, in Node and headless Chromium with software GL, no page errors. Content was the content half's uncommitted v0.10 files, as they stood on 2026-12-24. Waves and course heights on, as in the browser:
 
@@ -639,6 +674,10 @@ v0.1:
 
 ## Not done, or not checked
 
+- v0.11 needs a person, a real GPU, a real gamepad and a real phone: how the paints look at speed and in 3P and 4P split-screen, whether switching paint stutters, thumb reach in the shop, Y on a physical pad, and the unlock sound (the storm eye one). Whether 3 to 10 eyes feels like a fair price is also open.
+- The shop has only been seen in the fallback font, because the web font was not reachable. Barlow Condensed is narrower, so there should be more room, not less.
+- There is no refund or reset button, and paint can't be changed from the pause menu.
+
 - v0.10 needs a person: whether raised rings are fair, whether the pops in the middle of the screen are too much, the two new sounds, which nobody has heard, and the waterfall rings above.
 - Creeping through every ring at 62% speed beats the AI almost every time, because the scoring has no reward for speed beyond the tie-break. That is the content half's call.
 - `tools/balance-sim.mjs` never sets the waves, so it races on flat water with the ramps at their real height. Its numbers compare with each other, not with the browser. `ring-sim.mjs` does set them.
@@ -651,7 +690,7 @@ v0.1:
 - There is no announcer line for traffic, only the horn, siren and roar. The editor has no tool for `chaos`; it keeps the field if a track's JSON has it.
 - v0.7 needs a person and a real GPU: frame rate at the top of a fall, 4P HIGH first (559 draws and 3.6 million triangles in one test frame), how a plunge feels and whether its camera is comfortable, how easy hidden paths and storm eyes are to spot, whether hidden paths are worth their risk to a human, and the new sounds, which nobody has heard.
 - No activator raises a ramp; activators only open barriers. No shipped track has a hazard.
-- Storm eyes unlock nothing yet, and are kept per browser, not per player.
+- Storm eyes and paint are kept per browser, not per player.
 - v0.6 needs a person and a real GPU: how hard the AI should be now, how strong the slipstream feels, jump timing, LB and E as jump buttons, the size and brightness of the canisters at speed, 4P frame rate with twice the pickups, and whether the draft wind and jump sounds sit right in the mix.
 - v0.5 has not been heard by anyone. The character of the new effects, the balance of music, engines and announcer, and how tiring the engine gets over a long race need real speakers. Levels are in `LEVEL` (`sfx.js`) and `MUSIC`, `SFX`, `VOICE` (`audio.js`).
 - Sound on iPhone and Safari, and starting sound with only a gamepad, are untested.

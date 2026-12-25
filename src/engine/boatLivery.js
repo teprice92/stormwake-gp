@@ -31,11 +31,39 @@ const DESIGNS = [
     deck(c, A, T) { poly(c, shade('#b48a5a', 0.75), [[-400, 0], [240, 0], [200, 64], [-400, 92]]); c.fillStyle = 'rgba(20,10,4,.35)'; for (let x = 8; x < 92; x += 12) c.fillRect(-400, x, 620, 1.2); } },
 ];
 
+/** Tongues of fire: `[root, tip height, half width at the root, length]`, burning aft from the bow. */
+const tongues = (c, color, list, grow = 0) => { c.fillStyle = color; for (const [y, to, w, len] of list) {
+  const r = w + grow, tip = 400 - len - grow * 2.2, m = 400 - len * 0.5;
+  c.beginPath(); c.moveTo(410, y - r); c.bezierCurveTo(m + 60, y - r, m + 20, to - r * 1.15, tip, to); c.bezierCurveTo(m + 40, to + r * 0.55, m + 90, y + r, 410, y + r); c.closePath(); c.fill(); } };
+const squares = (c, color, x0, y0, cols, rows, w, h) => { c.fillStyle = color; for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) if ((i + j) % 2 === 0) c.fillRect(x0 + i * w, y0 + j * h, w, h); };
+
+/** Patterns that skins ask for by name (docs/CONTENT.md). Any other name keeps the boat's own design, in the skin's colours. */
+const PATTERNS = new Map([
+  ['wave', DESIGNS[0]],
+  ['stripes', DESIGNS[1]],
+  ['checker', { // Big squares over the stern half, closed off by a bar.
+    side(c, A, T) { squares(c, A, -400, -70, 8, 5, 54, 54); poly(c, A, [[32, -70], [56, -70], [56, 200], [32, 200]]); poly(c, T, [[62, -70], [68, -70], [68, 200], [62, 200]]); poly(c, A, [[400, 72], [150, 72], [180, 92], [400, 92]]); },
+    deck(c, A, T) { squares(c, A, -400, 0, 8, 4, 54, 54); poly(c, A, [[32, 0], [56, 0], [56, 200], [32, 200]]); poly(c, T, [[62, 0], [68, 0], [68, 200], [62, 200]]); poly(c, A, [[400, 0], [180, 0], [150, 22], [400, 22]]); } }],
+  ['flames', { // Licks from the nose, edged in the trim colour.
+    side(c, A, T) { const l = [[112, 128, 30, 600], [72, 84, 26, 750], [38, 40, 22, 620], [4, 2, 26, 780], [-34, -34, 26, 540]]; tongues(c, T, l, 5); tongues(c, A, l); c.fillRect(330, -70, 80, 270); },
+    deck(c, A, T) { const l = [[0, 0, 24, 780], [36, 42, 20, 600], [70, 84, 22, 760], [108, 126, 22, 580]]; tongues(c, T, l, 5); tongues(c, A, l); c.fillRect(330, 0, 80, 200); } }],
+]);
+const designOf = (def, design) => PATTERNS.get(def.pattern) || DESIGNS[design % DESIGNS.length];
+const trimOf = (hull) => (Math.abs(bright(hull) - 1) < 0.22 ? '#10161f' : '#ffffff');
+
+/** One side of the hull on a small canvas, for the paint shop. */
+export function liverySwatch(def, design, w, h) {
+  const n = document.createElement('canvas'), c = n.getContext('2d'); n.width = w; n.height = h;
+  c.fillStyle = def.colors.hull; c.fillRect(0, 0, w, h);
+  c.translate(w / 2, h * 0.78); c.scale(w / 800, -h / 170); designOf(def, design).side(c, def.colors.accent, trimOf(def.colors.hull));
+  return n;
+}
+
 /** Paint job, hull number and name board for one boat, on one texture. */
 export function liveryTexture(def, design, number, label) {
   const { hull: H, accent: A } = def.colors, hb = bright(H), ab = bright(A);
-  const trim = Math.abs(hb - 1) < 0.22 ? '#10161f' : '#ffffff', seam = hb > 0.25 ? 'rgba(0,0,0,.26)' : 'rgba(255,255,255,.14)';
-  const D = DESIGNS[design % DESIGNS.length], len = (ATLAS.z1 - ATLAS.z0) * 100;
+  const trim = trimOf(H), seam = hb > 0.25 ? 'rgba(0,0,0,.26)' : 'rgba(255,255,255,.14)';
+  const D = designOf(def, design), len = (ATLAS.z1 - ATLAS.z0) * 100;
   return canvasTexture(SIZE, SIZE, (c, W, Ht) => {
     c.fillStyle = '#fff'; c.fillRect(0, 0, W, Ht);
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';

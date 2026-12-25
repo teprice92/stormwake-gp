@@ -16,6 +16,7 @@ Hydro Thunder Hurricane formula. No install, no build step.
 - **Slipstream** — sit in a rival's whitewater to build up speed, then swing out and pass
 - **Dramatic maps** — plunge down 45 to 70 m waterfalls, race through canyons, and look for the hidden path on every track: smash its barrier, or hit the green activator to open the gate
 - **Storm eyes** — ten hidden collectables per track, saved in your browser
+- **Paint shop** — spend storm eyes on two new paint jobs per boat, 20 in all. Open it from the title screen or boat select (R, P2 / , or Y on a gamepad). Looks only: every boat drives the same in any paint, and rivals stay in stock colours
 - **Ring Master** — race for points: through the rings on the course, high ones past the ramps and a hidden one on every secret path. Dead centre and unbroken streaks pay extra, and points beat finishing order
 - **AI difficulty** — Easy, Normal or Hard on the track screen, remembered. Hard rivals take the racing line, choose their pickups and rocket off the start
 - AI rivals leave pickups for a human close behind them (less so on Hard)

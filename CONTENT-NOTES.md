@@ -1,3 +1,22 @@
+# Content handoff for v0.11 storm-eye unlocks
+
+Read `boat.skins ?? []` in display order. Each entry has `{ id, name, cost, colors: { hull, accent }, pattern }`. Persist ownership and selection by boat ID and skin ID together. Keep both IDs stable. Use free stock paint for no selection or a stale ID. Apply paint per racer without mutating shared boat data, stats or boost stages. Use the existing livery in the selected colors for unknown or missing patterns. See docs/CONTENT.md for the four designs.
+
+| Boat | First paint (eyes) | Premium paint (eyes) |
+| --- | --- | --- |
+| Skipper | Dockside Dash (3) | Pink Squall (8) |
+| Needle | Lemon Stitch (4) | Hot Hem (9) |
+| Halide | Arc Flash (5) | Ember Glass (10) |
+| Ballast | Foam Freight (4) | Kiln Run (8) |
+| Afterglow | First Light (3) | Midnight Surge (10) |
+| Mayfly | Pond Skater (4) | Match Wing (7) |
+| Salt Shaker | Brine Line (5) | Pepper Mill (9) |
+| Sidewinder | Dune Dice (3) | Violet Venom (8) |
+| Pocket Comet | Frost Tail (4) | Cherry Orbit (9) |
+| Tug Life | Wharf Wager (5) | Boiler Bloom (7) |
+
+The first tier costs 40 eyes in total and the second costs 85. At 3–5 eyes, a first purchase takes only part of a ten-eye track. At 7–10, a premium paint rewards a thorough sweep or saving across courses. Even the cheapest pair costs 11, so a player who clears one track still has a reason to explore another. The 125-eye catalog exceeds the six tracks’ 60 eyes. Subtract spending from the balance and preserve the collection record.
+
 # Content handoff for v0.10 Ring Master
 
 Select `rules.mode === 'ring-master'` (shipped id `ring-master`). Missing mode and scoring preserve race order. Use the existing lap finish and boost systems. The preset uses 3 laps, 4 AI, collisions, rubberBand 0.45 and Arcade boost tuning with startAmount 0.

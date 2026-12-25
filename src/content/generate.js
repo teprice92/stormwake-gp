@@ -77,6 +77,12 @@ export function generateBoat(seed) {
     id: 'custom-' + key, name: 'Custom ' + key.toUpperCase(),
     description: 'A custom ' + hull + ' with complementary racing stripes.',
     hull, colors: { hull: color(paint), accent: color(paint ^ 0xffffff) },
+    skins: [
+      { id: 'signal-foam', name: 'Signal Foam', cost: 4,
+        colors: { hull: paint & 0x800000 ? '#124073' : '#931449', accent: '#fff797' }, pattern: 'wave' },
+      { id: 'buoy-rush', name: 'Buoy Rush', cost: 9,
+        colors: { hull: paint & 0x800000 ? '#65ffda' : '#ffb842', accent: '#221338' }, pattern: 'checker' }
+    ],
     stats: { topSpeed: stat(), accel: stat(), handling: stat(), boost: stat(), weight: stat() }
   }
 }

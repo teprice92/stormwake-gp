@@ -8,6 +8,7 @@ import { RingView } from './ringView.js';
 import { DramaView } from './dramaView.js';
 import { ChaosView } from './chaosView.js';
 import { Finds } from './finds.js';
+import { Unlocks, painted } from './unlocks.js';
 import { saveLevel, savedLevel } from './difficulty.js';
 import { ChaseCamera, layout, columns, orbit } from './view.js';
 import { Hud } from './hud.js';
@@ -47,7 +48,7 @@ export class Game {
     const saved = readStore('stormwake.quality');
     this.quality = QUALITY.includes(saved) ? saved : 'auto'; this.autoTier = 0;
     this.difficulty = savedLevel();
-    this.custom = new CustomTracks(content.validateTrack); this.finds = new Finds();
+    this.custom = new CustomTracks(content.validateTrack); this.finds = new Finds(); this.unlocks = new Unlocks(content, this.finds);
     app.querySelector('#stage').append(r.domElement);
     this.hudRoot = app.querySelector('#huds');
     this.audio = new Audio();
@@ -145,20 +146,23 @@ export class Game {
     clearTimeout(this.swap);
     this.state = 'boats'; this.ready.fill(false);
     this.audio.menuScene(); this.audio.prepareRace(this.musicId);
-    this._clearRace(); this._world();
-    // Show boats on calm-ish open water, far enough apart to stay out of each other's shot.
-    this.show = Array.from({ length: this.players }, (_, p) => {
+    this._clearRace(); this._world(); this._lineUp(this.players);
+    for (let p = 0; p < this.players; p++) this._showBoat(p);
+    this.menu.boats();
+  }
+  /** Boats to look at, on calm-ish open water, far enough apart to stay out of each other's shot. */
+  _lineUp(n) {
+    this.show = Array.from({ length: n }, (_, p) => {
       const s = this.world.track.at(60 + p * 90, 0);
       return { x: s.x, z: s.z, yaw: s.yaw, y: 0, pitch: 0, roll: 0, speed: 0, steer: 0, contact: 1, airTime: 0, vx: 0, vz: 0, boost: 0, boosting: false };
     });
     this.showViews = [];
-    for (let p = 0; p < this.players; p++) this._showBoat(p);
     this.cams = this.show.map(() => new THREE.PerspectiveCamera(40, 1, 0.3, 4000));
-    this.menu.boats();
   }
-  _showBoat(p) {
+  _showBoat(p, def = this.unlocks.look(this.content.boats[this.boatIndex[p]])) {
     this.showViews[p]?.dispose();
-    this.show[p].def = this.content.boats[this.boatIndex[p]]; this.show[p].seen = 0;
+    // The same boat in another colour goes through its transformation again, but quietly.
+    this.show[p].seen = this.show[p].def?.id === def.id ? 6.5 : 0; this.show[p].def = def;
     this.showViews[p] = new BoatView(this.world, this.show[p]);
   }
   boatNav(p, a) {
@@ -173,6 +177,45 @@ export class Game {
     if (this.ready.slice(0, this.players).every(Boolean)) {
       clearTimeout(this.go); this.go = setTimeout(() => { if (this.state === 'boats' && this.ready.slice(0, this.players).every(Boolean)) this.startRace(); }, 350);
     }
+  }
+
+  // ---- paint shop ----
+  /** `p`: the player who asked, from boat select. Left out on the title screen. */
+  toGarage(p = -1) {
+    if (!this.unlocks.any || (this.state !== 'title' && this.state !== 'boats')) return;
+    clearTimeout(this.go);
+    this.garage = { p, boat: p < 0 ? 0 : this.boatIndex[p], skin: null };
+    this.state = 'garage'; this._clearRace(); this._world(); this._lineUp(1);
+    this.garageBoat(0);
+  }
+  get garageDef() { return this.content.boats[this.garage.boat]; }
+  /** Step through the boats. Each opens on the paint it wears. */
+  garageBoat(step) {
+    const n = this.content.boats.length, g = this.garage;
+    g.boat = (g.boat + step + n) % n; g.skin = this.unlocks.wearing(this.garageDef);
+    this._showBoat(0, painted(this.garageDef, g.skin)); this.menu.garage(step ? 'boat' : 'skins');
+  }
+  /** Look at a paint, owned or not. Only `garageUse` puts it on. */
+  garagePreview(skin) {
+    if (skin === this.garage.skin) return;
+    this.garage.skin = skin; this._showBoat(0, painted(this.garageDef, skin));
+  }
+  /** Wear the paint on show if it is owned. If not, ask before spending anything. */
+  garageUse() {
+    const { skin } = this.garage, def = this.garageDef;
+    if (this.unlocks.equip(def, skin)) this.menu.garage('skins');
+    else if (skin.cost <= this.unlocks.balance) this.menu.askUnlock(def, skin);
+    else { this.audio.play('ringMiss'); this.menu.tooDear(); }
+  }
+  garageBuy() {
+    const { skin } = this.garage, def = this.garageDef;
+    if (this.unlocks.buy(def, skin)) { this.unlocks.equip(def, skin); this.audio.play('eye'); }
+    this.menu.garage('skins');
+  }
+  /** Back where the player came from. Boat select then shows the boat they were last looking at. */
+  leaveGarage() {
+    const { p, boat } = this.garage;
+    if (p < 0) this.toTitle(); else { this.boatIndex[p] = boat; this.toBoats(); }
   }
 
   _padsChanged() { if (this.state === 'boats') for (let p = 0; p < this.players; p++) this.menu.boatPanel(p); }
@@ -194,12 +237,13 @@ export class Game {
     if (s === 'pause') { if (a === 'back' || a === 'pause') this.resume(); else this.menu.nav(a); return; }
     if (s === 'boats') {
       const p = src.pad !== undefined ? this.input.padPlayer(src.pad, this.players) : this.players === 1 ? 0 : src.kb;
+      if (a === 'alt') { if (p < this.players) this.toGarage(Math.max(0, p)); return; }
       if (a === 'back') { if (p >= 0 && this.ready[p]) this.boatNav(p, 'ok'); else { this.audio.play('back'); this.toTracks(); } } else if (p >= 0) this.boatNav(p, a);
       return;
     }
     if (a === 'back') {
       this.audio.play('back');
-      if (s === 'tracks') this.toTitle(); else if (s === 'results') { if (this.draft) this.toEditor(); else this.toTracks(); }
+      if (s === 'garage') { if (!this.menu.unask()) this.leaveGarage(); } else if (s === 'tracks') this.toTitle(); else if (s === 'results') { if (this.draft) this.toEditor(); else this.toTracks(); }
       return;
     }
     if (a === 'alt' && s === 'tracks') return this.reroll();
@@ -245,8 +289,8 @@ export class Game {
   startRace() {
     this._clearRace(); this._world(); this.menu.hide();
     const { boats } = this.content;
-    const humans = Array.from({ length: this.players }, (_, p) => boats[this.boatIndex[p]]);
-    const pool = boats.filter((b) => !humans.includes(b));
+    const picks = Array.from({ length: this.players }, (_, p) => boats[this.boatIndex[p]]);
+    const humans = picks.map((b) => this.unlocks.look(b)), pool = boats.filter((b) => !picks.includes(b));     // rivals stay in stock colours
     this._setRace(new Race({ track: this.world.track, rules: this.rules, difficulty: this.difficulty, humans, pool: pool.length ? pool : boats, found: this.finds.of(this.trackDef), chaos: this._passes, seed: Math.floor(Math.random() * 1e9) }));
     this.cams = humans.map(() => new ChaseCamera());
     this.huds = this.race.humans.map((e) => new Hud(this.hudRoot, e, this.race, humans.length === 1));
@@ -287,7 +331,7 @@ export class Game {
     this.touch.update();                           // may pause
     const s = this.state;
     if (s === 'editor') return;                    // it covers the whole window
-    if (s === 'boats') this._boatsFrame(dt);
+    if (s === 'boats' || s === 'garage') this._boatsFrame(dt);
     else if (this.race) {
       if (s !== 'pause') this._simulate(dt);
       if (s === 'title' || s === 'tracks') this._attractView(dt);
@@ -325,7 +369,7 @@ export class Game {
     for (const c of model.cues) {
       const last = c.do === 'ready', lock = c.do === 'lock' || last;
       if (c.do === 'lock' && race) view.clunk(time, c.stage === c.of - 1);
-      if (player < 0 || this.race?.attract || !(race || this.state === 'boats')) continue;
+      if (player < 0 || this.race?.attract || !(race || this.state === 'boats' || this.state === 'garage')) continue;
       this.audio.machine(c, boat.def, this.players);
       if (race && lock && !last) { this.cams[player]?.bump(0.2 + 0.08 * c.stage); this.input.rumble(player, this.players, 0.22 + 0.1 * c.stage); }
     }
@@ -414,7 +458,7 @@ export class Game {
   }
 
   _boatsFrame(dt) {
-    const t = this.time, w = {}, rects = columns(this.players);
+    const t = this.time, w = {}, n = this.show.length, rects = columns(n), ready = (p) => this.state === 'boats' && this.ready[p];
     this.world.update(t, dt);
     this.views = this.show.map((b, p) => {
       waveSample(b.x, b.z, t, w);
@@ -422,9 +466,9 @@ export class Game {
       const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
       b.pitch = Math.atan(w.dx * fx + w.dz * fz) * 0.8; b.roll = Math.atan(w.dx * fz - w.dz * fx) * 0.6;
       // Every boat shows off its transformation, again and again. You hear it the first time only.
-      b.seen += dt; b.boosting = this.ready[p]; b.boost = this.ready[p] || (b.seen > 0.7 && (b.seen - 0.7) % 6.5 < 3.4) ? 1 : 0;
-      this.showViews[p].update(dt, t); this._machine(this.ready[p] || b.seen < 6 ? p : -1, this.showViews[p], t);
-      const aspect = (this.w / this.players) / this.h;
+      b.seen += dt; b.boosting = ready(p); b.boost = ready(p) || (b.seen > 0.7 && (b.seen - 0.7) % 6.5 < 3.4) ? 1 : 0;
+      this.showViews[p].update(dt, t); this._machine(ready(p) || b.seen < 6 ? p : -1, this.showViews[p], t);
+      const aspect = (this.w / n) / this.h;
       const near = aspect < 0.6 ? 17 : aspect < 1 ? 14 : 10.5;
       orbit(this.cams[p], b, t, aspect, { radius: near, height: 2.9, speed: 0.35, phase: b.yaw + 0.7 + p, fov: 42, lookY: aspect < 1 ? -1.6 : -0.7 });
       return { rect: rects[p], cam: this.cams[p], focus: b };

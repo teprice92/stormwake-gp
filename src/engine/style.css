@@ -49,7 +49,7 @@ h1 { font-size: clamp(32px, 5vh, 56px); line-height: 1; }
 .eyes { position: absolute; right: 8px; bottom: 6px; display: flex; align-items: center; gap: 6px; padding: 0 9px 0 7px; background: rgba(3, 10, 28, .82); color: #ffd257; font-size: clamp(14px, 2vh, 18px); font-style: italic; font-weight: 800; font-variant-numeric: tabular-nums; }
 .eyes::before { content: ""; width: .62em; height: .62em; border: .17em solid currentColor; border-radius: 50%; } .eyes.all { background: #ffd257; color: #2a1c00; }
 .pick-line em, .eyes-line, .eyes-total { color: #ffd257; font-style: italic; font-weight: 800; }
-.eyes-total { position: absolute; right: max(14px, var(--sr)); top: max(10px, var(--st)); font-size: 17px; pointer-events: none; }
+.eyes-total { position: absolute; right: max(14px, var(--sr)); top: max(10px, var(--st)); font-size: 17px; padding: 1px 12px; background: rgba(3, 10, 28, .72); pointer-events: none; }
 .card:hover { border-color: rgba(255, 255, 255, .55); } .card.on { border-color: var(--orange); } .card.on > b { background: var(--orange); color: #1a0700; } .card.sel { border-color: #fff; }
 .card:focus-visible { outline: none; }
 .chips, .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .lbl { font-weight: 600; color: var(--soft); margin-right: 4px; }
@@ -71,6 +71,25 @@ h1 { font-size: clamp(32px, 5vh, 56px); line-height: 1; }
 .bar { height: 9px; background: rgba(160, 200, 255, .18); transform: skewX(-20deg); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--p); }
 .ready { width: min(100%, 460px); margin-top: 6px; background: var(--p) !important; border-color: var(--p) !important; } .ready.on { background: #fff !important; }
 .corner { position: absolute; left: calc(14px + var(--sl)); top: calc(12px + var(--st)); z-index: 2; font-size: 18px; padding: 4px 16px; min-height: 40px; }
+
+/* ---------- paint shop ---------- */
+/* A price or balance in storm eyes: a ring with an open centre, like the icon on the water. */
+.coin { display: inline-flex; align-items: center; gap: .3em; color: #ffd257; font-style: italic; font-weight: 800; font-variant-numeric: tabular-nums; }
+.coin::before { content: ""; flex: none; width: .62em; height: .62em; border: .17em solid currentColor; border-radius: 50%; }
+.go { width: min(100%, 460px); display: grid; gap: 8px; } .paint { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 19px; padding-block: 5px; min-height: 40px; }
+.garage { overflow: hidden; background: linear-gradient(rgba(3, 8, 24, .7), transparent 24%); }
+.garage > h1 { position: absolute; left: 0; right: 0; top: calc(14px + var(--st)); text-align: center; pointer-events: none; }
+.purse { position: absolute; right: calc(18px + var(--sr)); top: calc(10px + var(--st)); display: grid; grid-template-columns: auto auto; align-items: center; justify-content: end; column-gap: 10px; text-align: right; line-height: 1.1; }
+.purse b { font-size: 40px; } .purse span { font-weight: 600; } .purse small { grid-column: 1 / -1; font-size: 16px; color: var(--soft); }
+.garage .pbox { --p: var(--orange); padding-inline: max(16px, var(--sl)) max(16px, var(--sr)); } .garage .pick { border: 2px solid transparent; } .garage .pick.sel { border-color: #fff; } .garage .pick h2 { font-size: clamp(30px, 6vh, 50px); }
+.skins { display: flex; gap: 12px; max-width: 100%; overflow: auto hidden; touch-action: pan-x; scrollbar-width: thin; scrollbar-color: var(--soft) transparent; }
+.skin { flex: 0 0 auto; width: clamp(150px, 24vw, 240px); display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 5px 8px; padding: 0 0 6px; text-align: left; background: var(--panel); border: 3px solid transparent; } .skin canvas { grid-column: 1 / -1; width: 100%; display: block; }
+.skin b { padding-left: 10px; font-size: 21px; font-style: italic; font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .skin .coin { padding-right: 10px; font-size: 20px; }
+/* Locked paint can be looked at, not worn. */
+.skin { position: relative; } .skin i { position: absolute; left: 0; top: 0; padding: 0 9px; background: rgba(3, 10, 28, .82); font-size: 14px; font-style: normal; font-weight: 700; letter-spacing: .04em; } .skin .worn { background: var(--cyan); color: #02202b; }
+.skin.dear .coin { color: #ff9a8c; } .skin:hover { border-color: rgba(255, 255, 255, .55); } .skin.on { border-color: var(--orange); } .skin.sel { border-color: #fff; } .skin:focus-visible { outline: none; }
+.say { min-height: 1.35em; } .use { width: min(100%, 460px); } .use.off { background: rgba(4, 13, 34, .85); border-color: var(--line); color: var(--soft); } .use.off.sel { border-color: #fff; background: rgba(4, 13, 34, .85); }
+.ask { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 16px; background: rgba(3, 8, 24, .72); } .ask .dialog { width: min(480px, 100%); } .ask .btn { flex: 1; padding-inline: 10px; white-space: nowrap; }
 
 .pause, .results { display: grid; place-items: center; background: rgba(3, 8, 24, .6); padding: max(20px, var(--st)) max(20px, var(--sr)) max(20px, var(--sb)) max(20px, var(--sl)); }
 .dialog { display: grid; gap: 10px; width: min(400px, 100%); background: rgba(4, 13, 34, .93); padding: 30px 34px; border-top: 6px solid var(--orange); } .dialog.wide { width: min(780px, 100%); gap: 18px; }
@@ -157,6 +176,8 @@ th { text-align: left; color: var(--soft); font-weight: 600; font-size: 16px; } 
   .results .dialog .foot { position: sticky; bottom: calc(-1 * max(8px, var(--sb))); padding: 8px 0; background: rgb(4, 13, 34); } .results .dialog .btn { min-height: 44px; }
 }
 
+@media (max-width: 700px) { .garage > h1 { display: none; } .purse b { font-size: 32px; } }
+@media (max-height: 480px) { .garage > h1 { font-size: 26px; } .garage .pbox { gap: 5px; padding-top: 24px; } .garage .say { font-size: 16px; line-height: 1.15; } .purse b { font-size: 30px; } .skin { width: clamp(150px, 24vw, 200px); } .skin b { font-size: 18px; } .garage .pick h2 { font-size: 28px; } .go { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } .go .btn { margin: 0; padding-inline: 8px; min-height: 44px; } .extras { gap: 8px; } .extras .chip { font-size: 17px; padding-inline: 12px; } }
 @media (max-height: 480px) and (pointer: coarse) { .tracks .chip, .tracks .btn { min-height: 40px; } .corner { min-height: 44px; } }
 @media (max-height: 480px) and (min-width: 600px) {
   #editor { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 290px; } .ed-side { border-top: 0; border-left: 2px solid var(--line); grid-row: 1 / 3; grid-column: 2; } .ed-top { grid-column: 1; padding: 6px 8px; gap: 6px 10px; }
