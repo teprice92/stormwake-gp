@@ -15,13 +15,15 @@ async function run() {
   game.start();
   boot.remove();
 
-  // Quick start: ?race=2&track=mango-bay&rules=arcade&ai=hard
+  // Quick start: ?race=2&track=mango-bay&rules=arcade&ai=hard, or ?trial&track=mango-bay&boat=skipper
   const q = new URLSearchParams(location.search);
   if (QUALITY.includes(q.get('quality'))) game.quality = q.get('quality');   // not saved
   if (LEVELS.some((l) => l.id === q.get('ai'))) game.difficulty = q.get('ai');   // nor this
-  if (q.has('race')) {
+  if (q.has('race') || (q.has('trial') && game.trials)) {
     const find = (list, id) => Math.max(0, list.findIndex((o) => o.id === id));
-    game.players = Math.min(4, Math.max(1, Number(q.get('race')) || 2));
+    game.trial = !q.has('race');
+    game.players = game.trial ? 1 : Math.min(4, Math.max(1, Number(q.get('race')) || 2));
+    if (q.has('boat')) game.boatIndex[0] = find(content.boats, q.get('boat'));
     if (q.get('track') === 'random' && content.randomTrack) {
       if (q.has('seed')) game.seed = Number(q.get('seed')) || 0;
       game.trackIndex = game.trackList().length - 1;

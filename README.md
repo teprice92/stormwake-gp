@@ -18,6 +18,7 @@ Hydro Thunder Hurricane formula. No install, no build step.
 - **Storm eyes** — ten hidden collectables per track, saved in your browser
 - **Paint shop** — spend storm eyes on two new paint jobs per boat, 20 in all. Open it from the title screen or boat select (R, P2 / , or Y on a gamepad). Looks only: every boat drives the same in any paint, and rivals stay in stock colours
 - **Ring Master** — race for points: through the rings on the course, high ones past the ramps and a hidden one on every secret path. Dead centre and unbroken streaks pay extra, and points beat finishing order
+- **Time trials** — one boat, one lap, and your own best run as a ghost to chase. Gold, silver and bronze times on every shipped track, with records kept in your browser
 - **AI difficulty** — Easy, Normal or Hard on the track screen, remembered. Hard rivals take the racing line, choose their pickups and rocket off the start
 - AI rivals leave pickups for a human close behind them (less so on Hard)
 - Animated wave water with real buoyancy physics, spray/wake particles, AI fleet, rubber-banding

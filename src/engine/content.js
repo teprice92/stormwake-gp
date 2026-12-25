@@ -29,8 +29,15 @@ export async function loadContent() {
     randomTrack: null,
     // Timetable of passing traffic for a track. Null: the engine's own default (chaos.js).
     chaosFor: typeof tracks?.chaosForTrack === 'function' ? tracks.chaosForTrack : null,
+    trial: null,
     validateTrack: typeof schema?.validateTrack === 'function' ? schema.validateTrack : null,
   };
+  // Time trials: the ruleset, target times, and the checks a time and a ghost go through. Null: the mode isn't offered.
+  if (rules?.TIME_TRIAL && typeof rules.medalForTime === 'function' && typeof schema?.validateGhost === 'function') {
+    const r = schema.validateRules(rules.TIME_TRIAL);
+    if (r.ok) content.trial = { rules: rules.TIME_TRIAL, targets: rules.TIME_TARGETS || {}, medal: rules.medalForTime, checkGhost: schema.validateGhost };
+    else console.warn('[stormwake] time trial rules are invalid:', r.errors);
+  }
   if (typeof gen?.generateTrack === 'function') {
     content.randomTrack = (seed) => {
       const t = gen.generateTrack(seed);

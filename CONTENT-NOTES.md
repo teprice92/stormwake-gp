@@ -1,3 +1,11 @@
+# v0.12 time trials
+
+Import `TIME_TRIAL`, `TIME_TARGETS` and `medalForTime(trackId, timeSec)` from src/content/rules.js. Add TIME_TRIAL separately at mode selection to preserve the six existing RULESETS. Its id and mode are `time-trial`. Force one local racer, one standing-start lap, no AI, collisions or catch-up. Start empty, refill only from pickups and show rocket form whenever boost > 0. TIME_TARGETS[trackId] gives { gold, silver, bronze } in seconds. Medal returns lowercase or null.
+
+Use `validateGhost(value)` from src/content/schema.js before saving or playing. Record { version: 1, trackId, boatId, timeSec, samples } with [elapsedSec,x,y,z,yaw,pitch,roll,rocket] tuples (metres, radians, rocket 0/1). Start at 0, sample at 10 Hz and end exactly at timeSec. Cap at 6001 samples and 600 seconds. Keep the time even if recording fails.
+
+Proposed localStorage keys per course are `stormwake.tt.v1.best.<trackId>` for { timeSec, medal, boatId } and `stormwake.tt.v1.ghost.<trackId>` for the ghost. See docs/CONTENT.md for playback and save checks.
+
 # Content handoff for v0.11 storm-eye unlocks
 
 Read `boat.skins ?? []` in display order. Each entry has `{ id, name, cost, colors: { hull, accent }, pattern }`. Persist ownership and selection by boat ID and skin ID together. Keep both IDs stable. Use free stock paint for no selection or a stale ID. Apply paint per racer without mutating shared boat data, stats or boost stages. Use the existing livery in the selected colors for unknown or missing patterns. See docs/CONTENT.md for the four designs.

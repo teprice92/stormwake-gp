@@ -181,13 +181,39 @@ const ringRules = {
 
 export function validateRules(rules) {
   const errors = []
+  const trial = rules?.mode === 'time-trial'
   check(rules, {
     ...identity, laps, rubberBand: unit, aiCount: number(0, Infinity, true),
-    ...(rules && (Object.hasOwn(rules, 'mode') || Object.hasOwn(rules, 'scoring')) ? ringRules : {}),
+    ...(trial ? { mode: choice('time-trial') } : rules && (Object.hasOwn(rules, 'mode') || Object.hasOwn(rules, 'scoring')) ? ringRules : {}),
     ...optional(rules, { difficulty: choice('easy', 'normal', 'hard') }),
     collisions: v => typeof v === 'boolean' ? null : 'expected boolean',
-    boost: { startAmount: number(0), drainPerSec: number(0), speedMult: number(1),
-      pickupAmount: unit, pickupSpacing: positive, pickupRespawnSec: positive }
+    boost: { startAmount: trial ? choice(0) : number(0), drainPerSec: number(0), speedMult: number(1),
+      pickupAmount: unit, pickupSpacing: positive, pickupRespawnSec: positive },
+    ...(trial ? { laps: choice(1), aiCount: choice(0), rubberBand: choice(0), collisions: choice(false) } : {})
   }, 'rules', errors)
+  return result(errors)
+}
+
+const ghostId = v => string(v) || (v.length > 128 ? 'expected at most 128 characters' : null)
+
+export function validateGhost(ghost) {
+  const errors = []
+  check(ghost, {
+    version: choice(1), trackId: ghostId, boatId: ghostId,
+    timeSec: v => positive(v) || number(0, 600)(v), samples: array
+  }, 'ghost', errors)
+  if (errors.length) return result(errors)
+  const { samples, timeSec } = ghost
+  if (samples.length < 2 || samples.length > 6001)
+    return result(['ghost.samples: expected 2 to 6001 samples'])
+  for (const [i, frame] of samples.entries()) {
+    const path = 'ghost.samples[' + i + ']'
+    if (!Array.isArray(frame) || frame.length !== 8 ||
+        !Array.from(frame).every(Number.isFinite) || ![0, 1].includes(frame[7]))
+      return result([path + ': expected [seconds,x,y,z,yaw,pitch,roll,rocket(0/1)]'])
+    if (i === 0 ? frame[0] !== 0 : frame[0] <= samples[i - 1][0])
+      return result([path + '[0]: times must increase strictly from zero'])
+  }
+  if (samples.at(-1)[0] !== timeSec) errors.push('ghost.samples: last time must equal timeSec')
   return result(errors)
 }

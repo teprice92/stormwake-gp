@@ -46,3 +46,26 @@ export const AI_DIFFICULTIES = {
   hard: { reaction: 0.6, lineAccuracy: 1.15, pickupAggression: 1.3, rubberBand: 0.6 },
 }
 export const aiDifficulty = (rules) => AI_DIFFICULTIES[rules?.difficulty] || { reaction: 1, lineAccuracy: 1, pickupAggression: 1, rubberBand: 1 }
+
+// Standalone solo mode, outside the multiplayer rules menu.
+export const TIME_TRIAL = {
+  id: 'time-trial', mode: 'time-trial', name: 'Time Trial', laps: 1,
+  boost: { startAmount: 0, drainPerSec: 20, speedMult: 1.45,
+    pickupAmount: .50, pickupSpacing: 120, pickupRespawnSec: 2.2 },
+  rubberBand: 0, collisions: false, aiCount: 0
+}
+
+// Standing-start seconds, rounded from Track.length / pace + 3.
+export const TIME_TARGETS = {
+  'mango-bay': { gold: 38, silver: 46, bronze: 58 },
+  'blue-rift': { gold: 47, silver: 58, bronze: 73 },
+  'ion-quay': { gold: 47, silver: 57, bronze: 72 },
+  'squall-line': { gold: 59, silver: 73, bronze: 92 },
+  'copper-cut': { gold: 52, silver: 64, bronze: 80 },
+  'tokyo-daybreak': { gold: 52, silver: 64, bronze: 81 }
+}
+
+export function medalForTime(trackId, timeSec) {
+  if (!Object.hasOwn(TIME_TARGETS, trackId) || !Number.isFinite(timeSec) || timeSec <= 0) return null
+  return ['gold', 'silver', 'bronze'].find(m => timeSec <= TIME_TARGETS[trackId][m]) ?? null
+}

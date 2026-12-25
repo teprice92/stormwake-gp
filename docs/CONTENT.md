@@ -194,3 +194,16 @@ Try Salt Shaker on the open ocean, Sidewinder in the canyon and Pocket Comet on 
 Boost Brawl starts six opponents with collisions enabled and strong catch-up. Endurance runs eight laps with 45 base points per pickup. For a custom race, `generateRuleset(seed)` rolls 2–8 laps, 1–6 AI boats, collisions, catch-up and pickup settings of 20–50% per pickup, 95–280 m between clusters and 2–9 s to respawn.
 
 The generator copies the selected theme and default lap count while building its own spline and props. Expanding the theme pool can change automatic selections for older seeds. Save the full JSON for exact replay across versions.
+## v0.12 time trials
+
+Import `TIME_TRIAL`, `TIME_TARGETS` and `medalForTime(trackId, timeSec)` from src/content/rules.js. Add TIME_TRIAL separately at mode selection to preserve the six existing RULESETS. Its id and mode are `time-trial`. Force one local racer, one standing-start lap, no AI, collisions or catch-up. Start empty, refill only from pickups and show rocket form whenever boost > 0. TIME_TARGETS[trackId] gives { gold, silver, bronze } in seconds. Medal returns lowercase or null.
+
+Use `validateGhost(value)` from src/content/schema.js before saving or playing. Record { version: 1, trackId, boatId, timeSec, samples } with [elapsedSec,x,y,z,yaw,pitch,roll,rocket] tuples (metres, radians, rocket 0/1). Start at 0, sample at 10 Hz and end exactly at timeSec. Cap at 6001 samples and 600 seconds. Keep the time even if recording fails.
+
+Use localStorage keys per course are `stormwake.tt.v1.best.<trackId>` for { timeSec, medal, boatId } and `stormwake.tt.v1.ghost.<trackId>` for the ghost.
+
+For a new course, estimate gold, silver and bronze by dividing engine Track.length in metres by 46, 37 and 29 m/s respectively, adding three seconds for launch and rounding to whole seconds. These are initial estimates. Playtest before adjusting. Compare positive finite elapsed seconds before display rounding. Ties earn the medal. Courses without targets can still record personal bests.
+
+Pass parsed JSON to validateGhost and check its { ok, errors } result. Use only the listed fields, nonblank IDs up to 128 UTF-16 code units, positive finite timeSec ≤ 600 and 2–6001 dense eight-number tuples. All values must be finite. Timestamps increase strictly from zero, excluding countdown and pauses. Replace a duplicate finish sample. Interpolate world positions and use shortest-angle interpolation for rotations. Hold the preceding rocket flag until the next sample. Ghosts are visual only and cannot trigger pickups or gates.
+
+Share one best across boats per stable course ID. On a strictly faster valid finish, write the best record, then replace or clear the old ghost. Recompute the medal from timeSec on load. Ignore corrupt or unavailable storage and skip ghosts whose track, boat or finish time differs from the best or whose boat is unavailable. Give distinct course IDs to generated variants before saving.

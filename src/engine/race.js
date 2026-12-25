@@ -4,6 +4,7 @@ import { Pickups } from './pickups.js';
 import { levelOf } from './difficulty.js';
 import { Drama } from './drama.js';
 import { Rings, hasRings, ringMode } from './rings.js';
+import { Trial, trialMode } from './trial.js';
 import { Chaos, DEFAULT_CHAOS } from './chaos.js';
 import { clamp, damp, num, rng, smooth, wrapAngle } from './util.js';
 
@@ -30,6 +31,9 @@ export class Race {
   constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN, found = [], chaos = track.def.chaos ?? DEFAULT_CHAOS, difficulty }) {
     this.track = track;
     this.rules = rules;
+    /** Time trial: the recording, and what there is to beat. Else null. */
+    this.trial = trialMode(rules) ? new Trial(track.def.id) : null;
+    if (this.trial) { humans = humans.slice(0, 1); chaos = []; }     // alone on the water, so every attempt meets the same course
     this.level = levelOf(difficulty);
     this.laps = Math.max(1, Math.round(num(laps, num(rules.laps, num(track.def.lapsDefault, 3)))));
     this.time = 0;               // drives the water
@@ -114,6 +118,7 @@ export class Race {
     // Nothing is up for grabs before GO, or for boats coasting round after the flag.
     if (live) this.pickups.step(this.time, this.entries.filter((e) => e.finishTime === null).map((e) => e.boat), (b) => this._respawnTime(b));
     for (const e of this.entries) this._progress(e, dt);
+    if (this.trial && this.humans[0]?.finishTime === null) this.trial.recorder.step(this.clock, this.humans[0].boat);
     this.rings?.step(this.time, this.entries);
     this._rank();
   }
@@ -273,12 +278,15 @@ export class Race {
         b.events.push({ type: 'checkpoint', cp, split: this._split(cp) });
         continue;
       }
-      const lapTime = this.clock - e.lapStart;
-      e.lapStart = this.clock;
+      // Against the clock, steps are too coarse: work out when in this one the line was crossed.
+      const now = this.trial ? this.clock - dt * clamp((e.progress - cp * this.track.checkpointLength) / (d || 1), 0, 1) : this.clock;
+      const lapTime = now - e.lapStart;
+      e.lapStart = now;
       const best = lapTime < e.bestLap;
       e.bestLap = Math.min(e.bestLap, lapTime);
       if (cp / N >= this.laps) {
-        e.finishTime = this.clock;
+        e.finishTime = now;
+        if (this.trial) this.trial.run = this.trial.recorder.finish(now, b, this.trial.course, b.def.id);
         e.finishRank = ++this.finished;
         b.events.push({ type: 'finish', rank: e.finishRank });
       } else {

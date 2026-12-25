@@ -1,5 +1,6 @@
 import { clamp, fmtTime, ordinal } from './util.js';
 import { RING_COLOR } from './rings.js';
+import { MEDALS, fmtGap, fmtMs } from './trial.js';
 
 const PCOL = ['#ff7a2b', '#2fd4ff', '#b7ff3c', '#ff5fc4'];
 const PICKUP = { blue: '#1f8bff', red: '#ff2a2a' };       // on the map
@@ -25,9 +26,9 @@ export class Hud {
     el.style.setProperty('--p', playerColor(entry.player));
     el.innerHTML = `
       <div class="speedlines"></div><div class="vignette"></div>
-      <div class="h-pos"><b data-k="pos"></b><sup data-k="ord"></sup><i data-k="of"></i></div>
+      ${race.trial ? '<div class="h-gap" data-k="gapbox"><span>GHOST</span><b data-k="gap"></b></div>' : '<div class="h-pos"><b data-k="pos"></b><sup data-k="ord"></sup><i data-k="of"></i></div>'}
       ${solo ? '' : `<div class="h-tag">P${entry.player + 1}</div>`}
-      <div class="h-lap"><span>LAP</span><b data-k="lap"></b><em data-k="time"></em><small data-k="best"></small><small class="h-eyes" data-k="eyes"></small></div>
+      <div class="h-lap${race.trial ? ' h-clock' : ''}"><span>${race.trial ? 'TIME TRIAL' : 'LAP'}</span><b data-k="lap"></b><em data-k="time"></em>${race.trial ? '<small data-k="goal"></small>' : ''}<small data-k="best"></small><small class="h-eyes" data-k="eyes"></small></div>
       ${race.rings ? '<div class="h-rings"><b data-k="pts"></b><span>PTS</span><em data-k="streak"></em></div>' : ''}
       <canvas class="h-map" width="200" height="200"></canvas>
       <div class="h-speed"><div><b data-k="mph"></b><span>MPH</span></div>
@@ -65,7 +66,7 @@ export class Hud {
   }
 
   message(text, sub = '', dur = 1.9) {
-    const m = this.k.msg; m.innerHTML = '';
+    const m = this.k.msg; m.innerHTML = ''; m.dataset.gap = '';
     const b = document.createElement('b'); b.textContent = text; m.append(b);
     if (sub) { const s = document.createElement('span'); s.textContent = sub; m.append(s); }
     m.classList.remove('in'); void m.offsetWidth; m.classList.add('in');
@@ -102,22 +103,50 @@ export class Hud {
       case 'smash': return this.pop('SMASH!', 'red');
       case 'eye': return ev.fresh ? this.message(ev.count === ev.total ? 'ALL STORM EYES' : 'STORM EYE', `${ev.count} OF ${ev.total}`, 1.6) : this.pop('STORM EYE  FOUND BEFORE');
       case 'launch': return this.message('ROCKET START', '', 1.3);
-      case 'checkpoint': return this.message('CHECKPOINT', ev.split > 0.005 ? `+${ev.split.toFixed(2)}` : 'FASTEST', 1.1);
+      case 'checkpoint': if (this.race.trial) return this._split();
+        return this.message('CHECKPOINT', ev.split > 0.005 ? `+${ev.split.toFixed(2)}` : 'FASTEST', 1.1);
       case 'lap': return this.message(ev.last ? 'FINAL LAP' : `LAP ${ev.lap}`, `${fmtTime(ev.time)}${ev.best ? '  BEST' : ''}`);
       case 'ring': return this.pop(`${ev.hidden ? 'HIDDEN ' : ev.raised ? 'HIGH ' : ''}RING  +${ev.gained}${ev.centred ? '  CENTRED' : ''}`, 'ring');
       case 'ringMiss': return this.pop(`${ev.hidden ? 'HIDDEN RING' : ev.raised ? 'HIGH RING' : 'RING'} MISSED${ev.lost > 1 ? `  STREAK OF ${ev.lost} LOST` : ''}`, 'miss');
-      case 'finish': if (this.race.rings) return this.message(`${this.e.ring.points.toLocaleString('en')} PTS`, `FINISHED  ${fmtTime(this.e.finishTime)}`, 1e9);
+      case 'finish': if (this.race.trial) return this._home(this.race.trial.result);
+        if (this.race.rings) return this.message(`${this.e.ring.points.toLocaleString('en')} PTS`, `FINISHED  ${fmtTime(this.e.finishTime)}`, 1e9);
         return this.message(`${ev.rank}${ordinal(ev.rank)}`, `FINISHED  ${fmtTime(this.e.finishTime)}`, 1e9);
     }
   }
 
+  // ---- time trial ----
+  /** Checkpoint: the time so far, and how that compares with the ghost at the same spot. */
+  _split() {
+    const { trial, clock } = this.race, gap = trial.gap(this.e, clock);
+    this.message('CHECKPOINT', gap === null ? fmtTime(clock) : `${fmtGap(gap)} ${gap < 0 ? 'AHEAD' : 'BEHIND'}`, 1.1);
+    this.k.msg.dataset.gap = gap === null ? '' : gap < 0 ? 'up' : 'down';
+  }
+  _home(r) {
+    const said = [r.record ? (r.was ? 'NEW RECORD' : 'FIRST TIME SET') : fmtGap(r.timeSec - r.was.timeSec, 3), r.medal && `${r.medal.toUpperCase()} MEDAL`];
+    this.message(fmtMs(r.timeSec), said.filter(Boolean).join('  '), 1e9);
+  }
+  _clock() {
+    const { e, race, k } = this, { trial } = race, clock = Math.max(0, race.clock), home = e.finishTime !== null;
+    setText(k.time, home ? fmtMs(e.finishTime) : fmtTime(clock));
+    setText(k.best, trial.best ? `BEST ${fmtMs(trial.best.timeSec)}` : 'NO TIME YET');
+    // The best medal still in reach, so the goal moves down as the clock runs past it.
+    const next = !home && trial.targets && MEDALS.find((m) => clock <= trial.targets[m]);
+    setText(k.goal, next ? `${next.toUpperCase()} ${fmtTime(trial.targets[next])}` : ''); if (next && k.goal.dataset.medal !== next) k.goal.dataset.medal = next;
+    const gap = home ? this.gap ?? null : trial.gap(e, clock); this.gap = gap;
+    setClass(k.gapbox, 'on', gap !== null); if (gap === null) return;
+    setText(k.gap, fmtGap(gap)); setClass(k.gapbox, 'up', gap < 0);
+  }
+
   update() {
     const { e, race, k } = this, b = e.boat, clock = race.clock;
-    const place = race.rings ? e.place : e.position;           // by points in Ring Master
-    setText(k.pos, String(place)); setText(k.ord, ordinal(place)); setText(k.of, `/${race.entries.length}`);
-    setText(k.lap, `${Math.min(e.lap, race.laps)}/${race.laps}`);
-    setText(k.time, fmtTime(e.finishTime ?? Math.max(0, clock)));
-    setText(k.best, Number.isFinite(e.bestLap) ? `BEST ${fmtTime(e.bestLap)}` : '');
+    if (race.trial) this._clock();
+    else {
+      const place = race.rings ? e.place : e.position;           // by points in Ring Master
+      setText(k.pos, String(place)); setText(k.ord, ordinal(place)); setText(k.of, `/${race.entries.length}`);
+      setText(k.lap, `${Math.min(e.lap, race.laps)}/${race.laps}`);
+      setText(k.time, fmtTime(e.finishTime ?? Math.max(0, clock)));
+      setText(k.best, Number.isFinite(e.bestLap) ? `BEST ${fmtTime(e.bestLap)}` : '');
+    }
     const { eyes, found } = race.drama; setText(k.eyes, eyes.length ? `STORM EYES ${found}/${eyes.length}` : '');
     if (race.rings) { const g = e.ring; setText(k.pts, g.points.toLocaleString('en')); setText(k.streak, g.streak > 1 ? `STREAK ${g.streak}` : `RINGS ${g.hit}/${race.rings.total}`); }
     if (b.path && !this.seen.has(b.path)) this.seen.set(b.path, this._sidePath(b.path));
@@ -152,6 +181,8 @@ export class Hud {
     // Rings still to come this time round, the next one big.
     if (this.race.rings) for (const [i, o] of this.race.rings.ahead(this.e).entries()) { c.beginPath(); c.arc(this.mx(o.x), this.mz(o.z), i ? 2.6 : 7, 0, 7); c.lineWidth = i ? 1.5 : 3.5; c.strokeStyle = RING_COLOR[o.kind]; c.stroke(); }
     for (const v of this.race.chaos.live) if (Math.floor(this.race.time * 5) % 2 && (v.behavior !== 'breach' || v.warn > 0.1)) { const p = v.behavior === 'breach' ? t.at(v.s, 0) : v; c.fillStyle = TRAFFIC[v.type]; c.beginPath(); c.moveTo(this.mx(p.x), this.mz(p.z) - 8); c.lineTo(this.mx(p.x) + 8, this.mz(p.z)); c.lineTo(this.mx(p.x), this.mz(p.z) + 8); c.lineTo(this.mx(p.x) - 8, this.mz(p.z)); c.fill(); }
+    const g = this.race.trial?.ghost && this.race.clock > 0 && this.race.trial.ghost.at(this.race.clock, (this.ghostAt ||= {}));
+    if (g && g.on > 0) { c.globalAlpha = g.on; c.beginPath(); c.arc(this.mx(g.x), this.mz(g.z), 7, 0, 7); c.fillStyle = 'rgba(140,230,255,.45)'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#a9f0ff'; c.stroke(); c.globalAlpha = 1; }
     for (let i = this.race.order.length - 1; i >= 0; i--) {
       const e = this.race.order[i], me = e === this.e;
       c.beginPath(); c.arc(this.mx(e.boat.x), this.mz(e.boat.z), me ? 9 : e.player >= 0 ? 7 : 5, 0, 7);

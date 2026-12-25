@@ -7,6 +7,7 @@ Covers `index.html`, `src/main.js` and `src/engine/`. No build step.
 Needs WebGL2. Three.js 0.170 and its addons are vendored in `vendor/`. Apart from its own files, the game only requests the Barlow Condensed font from Google Fonts, which is optional (offline, the browser logs one failed request and uses a fallback face).
 
 Quick start for testing: `?race=2&track=mango-bay&rules=arcade&split=columns`, or `?race=1&track=random&seed=42`.
+Time trial: `?trial&track=ion-quay&boat=needle` (`boat` works for P1 in a race too).
 Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|auto` to force a graphics tier, neither of them saved. `?editor` opens the track editor.
 `window.STORMWAKE` is the live `Game` object.
 
@@ -50,6 +51,26 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - AI boats leave pickups for humans, and what they do take comes back sooner. See Fairness.
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
+
+## New in v0.12
+
+- Time trials with ghost boats. See below. Races, Ring Master and split-screen are unchanged.
+- New files, both in the `sw.js` precache list: `trial.js` (recording, playback, records; no Three.js) and `ghostView.js` (drawing). `VERSION` is 0.12.0 in `sw.js` and `version.js`.
+- `tests/ghosts.test.mjs` covers the engine side and is imported by `tests/index.js`. `tests/time-trials.test.mjs` covers the content side.
+
+### Time trials
+
+The content half owns the rules, medal times, ghost format and storage keys: `docs/CONTENT.md`, "v0.12 time trials". `content.js` hands them over as `content.trial`, or null if they are missing or invalid, and then the mode isn't offered.
+
+- **Flow**: TIME TRIAL on the title screen sets `game.trial` and one player. Track select then shows the best time, its boat, the medal times and a medal on each card, in place of rules and rivals. Boat select shows the best in that boat. Choosing 1 to 4 players, or racing from the editor, leaves the mode.
+- **`Race.trial`** is a `Trial`, or null in any other mode. It allows one human, and turns traffic off so every attempt meets the same course. Boost works as everywhere else: empty at the start, pickups only, rocket form while there is any. The rocket start still works.
+- **The clock**: the moment the line is crossed is worked out inside the physics step, because steps are 8 ms apart. Final times show milliseconds, rounded up, so 38.0004 never looks like 38.000.
+- **Recording**: 10 poses a second, on the tenth, about 16 kB for a 33 s lap. The last sample is exactly the finishing time. Over ten minutes there is no recording, but the time counts.
+- **Playback**: smooth curves through the positions, the short way round for angles, the rocket flag held. A respawn is a cut, not a slide. The ghost is never in `race.entries`, so it can't touch, tow, collect or trigger anything.
+- **On screen**: a see-through copy of the record's boat, with its own transformation, a GHOST tag and a ring on the map. It fades out between 11 and 3 m from the player. The big number top left is seconds behind (+) or ahead (-) of the ghost at the same spot on the course, not at the same moment.
+- **Records** (`Trials`): `stormwake.tt.v1.best.<course>`, `.ghost.<course>`, and the engine's own `.boats.<course>`, `{ boatId: seconds }`. Only a strictly faster run replaces the best and its ghost. The medal is worked out from the time on every load. A ghost is skipped if it is invalid or doesn't match the best time, boat and course.
+- **Course ids** (`courseId`): shipped tracks use their id. Editor tracks add a hash of the course, so editing one starts its records afresh and renaming doesn't. Old records of edited courses stay in the store. Random courses are kept only until the page closes, and the results say so.
+- One ghost per course, shared by all boats, as the contract says. It is solo only: `docs/ROADMAP.md` also mentions split-screen ghosts, which the contract rules out.
 
 ## New in v0.11
 
@@ -461,6 +482,7 @@ Simulation, no Three.js, runs in plain Node:
 - `boat.js`: four-point buoyancy, thrust, grip, ramps, air, boost, plunges.
 - `drama.js`: barriers, activators, storm eyes and hazards for one race.
 - `chaos.js`: traffic and its swell, for one race.
+- `trial.js`: time trial recording, ghost playback and records.
 - `pickups.js`: boost pickup placement, collection and respawn.
 - `ai.js`: racing line, braking for bends, avoidance, ramps, pickups, boost.
 - `race.js`: collisions, laps, ranking, rubber band. Boats push events (`land`, `hit`, `pickup`, `lap`...) that the presentation layer drains.
@@ -501,10 +523,32 @@ Lap count comes from the ruleset. `track.lapsDefault` is only used if a ruleset 
 
 ### Custom track storage
 
-`localStorage` keys: `stormwake.tracks` (saved list), `stormwake.draft` (last valid editor state), `stormwake.quality`, `stormwake.volume`, `stormwake.muted`, `stormwake.touch`, `stormwake.difficulty`, `stormwake.eyes` (`{trackId: [indexes into collectables]}`), `stormwake.unlocks` (see Storm-eye unlocks). If storage is blocked, saves last until the tab closes and the editor says so.
+`localStorage` keys: `stormwake.tracks` (saved list), `stormwake.draft` (last valid editor state), `stormwake.quality`, `stormwake.volume`, `stormwake.muted`, `stormwake.touch`, `stormwake.difficulty`, `stormwake.eyes` (`{trackId: [indexes into collectables]}`), `stormwake.unlocks` (see Storm-eye unlocks), `stormwake.tt.v1.*` (see Time trials). If storage is blocked, saves last until the tab closes and the editor says so.
 Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery field, so `resolveTheme` reads the biome from the id.
 
 ## Checked
+
+v0.12, in Node and headless Chromium with software GL, no page errors. Laps were driven by the AI in the player's seat, with frames stepped by hand unless noted:
+
+- Whole laps: first time, then a slower one in another boat against the ghost, results, records and medals back on track and boat select.
+- Playback stays within 1.5 m of the drive it recorded, and the gap within 0.15 s (tests).
+- Random course: not stored, but its ghost is there for the next attempt. Editor course: stored, and no old ghost after an edit.
+- Broken, foreign and blocked storage (tests). Six restarts with a ghost: no growth in geometries, textures or programs.
+- Real keys from the title to a run and the pause menu, in the live loop with drawing stubbed out. Touch layout at 844x390, title also at 667x375.
+- Service worker 0.12.0 installs, and time trial opens offline as far as boat select.
+- A 4P Arcade race after a trial: eight boats, no ghost, the usual HUD.
+- Tests: 57 of 57. Screenshots: `docs/stormwake-v12-*.png`.
+
+The medal times are too easy. The AI's lap in each of the ten boats, with a rocket start, waves and course heights on:
+
+| Track | Gold | AI best | AI median | AI slowest | Golds of 10 |
+|---|---|---|---|---|---|
+| Mango Bay | 38 s | 28.98 | 34.20 | 35.55 | 10 |
+| Blue Rift | 47 | 42.53 | 44.60 | 54.76 | 8 |
+| Ion Quay | 47 | 39.06 | 42.26 | 44.16 | 10 |
+| Squall Line | 59 | 48.26 | 50.07 | 52.56 | 10 |
+| Copper Cut | 52 | 39.36 | 41.34 | 44.38 | 10 |
+| Tokyo Daybreak | 52 | 43.70 | 45.28 | 50.58 | 10 |
 
 v0.11, in Node and headless Chromium with software GL, no page errors. Frames were stepped by hand; key, tap and click events were real, gamepads were simulated. Content was the content half's uncommitted v0.11 files, as they stood on 2026-12-24:
 
@@ -674,6 +718,10 @@ v0.1:
 
 ## Not done, or not checked
 
+- v0.12 needs a person and a real GPU: how readable the ghost is at speed on bright water, whether it distracts, and new medal times (`TIME_TARGETS`, the content half's), which are far too generous now.
+- There is no switch to hide the ghost, no quick-restart key (it is in the pause menu), and no button to clear records.
+- Not tried in a trial: a gamepad, and a real phone.
+
 - v0.11 needs a person, a real GPU, a real gamepad and a real phone: how the paints look at speed and in 3P and 4P split-screen, whether switching paint stutters, thumb reach in the shop, Y on a physical pad, and the unlock sound (the storm eye one). Whether 3 to 10 eyes feels like a fair price is also open.
 - The shop has only been seen in the fallback font, because the web font was not reachable. Barlow Condensed is narrower, so there should be more room, not less.
 - There is no refund or reset button, and paint can't be changed from the pause menu.
@@ -703,5 +751,5 @@ v0.1:
 - `vendor/addons/postprocessing/OutputPass.js` can't be imported because its `OutputShader.js` was never vendored. Nothing uses it.
 - Pickup spacing and amounts, and how strong the transformation looks, need a playtest on a real GPU.
 - The editor draws `boost` props but has no tool to place them.
-- No online play or saved records.
+- No online play or shared records.
 - Tuning lives in the `Boat` constructor (speed, grip, turn), the ramp launch line in `Boat.step`, and `Race.step` (rubber band).

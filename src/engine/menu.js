@@ -7,6 +7,7 @@ import { eyeCount } from './finds.js';
 import { hasRings, ringMode } from './rings.js';
 import { painted, skinsOf } from './unlocks.js';
 import { liverySwatch } from './boatLivery.js';
+import { MEDALS, MEDAL_COLOR, fmtGap, fmtMs } from './trial.js';
 import { styleOf } from './boatShapes.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -63,7 +64,8 @@ export class Menu {
   /** Short screens lay a list out in two columns, filled downwards. Left and right then cross between them. */
   _sideways(a, box, half, n) {
     if ((a !== 'left' && a !== 'right') || this.r >= n || getComputedStyle(box).gridAutoFlow !== 'column') return false;
-    const to = this.r + (a === 'left' ? -half : half);
+    let to = this.r + (a === 'left' ? -half : half);
+    if (to >= n && Math.floor(this.r / half) < Math.floor((n - 1) / half)) to = n - 1;     // the next column is shorter
     if (to >= 0 && to < n) { this._select(to, 0); this.game.audio.play('move'); }
     return true;
   }
@@ -132,6 +134,7 @@ export class Menu {
     const list = el('nav', 'choices');
     const opts = [['1 PLAYER', 'Race the fleet'], ['2 PLAYERS', 'Split-screen'], ['3 PLAYERS', 'Needs a gamepad'], ['4 PLAYERS', 'Needs two gamepads']];
     const bs = opts.map(([a, b], i) => { const x = btn('choice', '', () => g.choosePlayers(i + 1)); x.append(el('b', '', a), el('span', '', b)); return x; });
+    if (g.trials) { const x = btn('choice', '', () => g.chooseTrial()); x.append(el('b', '', 'TIME TRIAL'), el('span', '', 'You, the clock and your ghost')); bs.push(x); }
     list.append(...bs);
     const keys = el('div', 'keys');
     const kb = [['P1', 'W A S D', 'SHIFT boost   E jump'], ['P2', 'ARROW KEYS', 'ENTER boost   . jump']], pad = ['PAD', 'RT / LT + STICK', 'X or RB boost   LB jump'];
@@ -148,18 +151,19 @@ export class Menu {
     const { total: all, collected: got, balance, any } = g.unlocks;
     this._screen('title', logo, list, extra, keys, el('div', 'version', `v${VERSION}`));
     if (all) this.root.firstChild.append(el('div', 'eyes-total', `STORM EYES ${got}/${all}${any ? `, ${balance} TO SPEND` : ''}`));
-    this._grid([...bs.map((b) => [b]), more], Math.max(0, g.players - 1));
+    this._grid([...bs.map((b) => [b]), more], g.trial ? bs.length - 1 : Math.max(0, g.players - 1));
     this.move = (a) => this._sideways(a, list, 2, bs.length);
     this.extras = more; this.installChanged();
   }
 
   /** `cursor` is the footer button to stay on, for actions that redraw this screen. */
   tracks(cursor = null) {
-    const g = this.game, grid = el('div', 'cards'), pick = el('p', 'pick-line'), list = g.trackList();
+    const g = this.game, { trial } = g, grid = el('div', 'cards'), pick = el('p', 'pick-line'), list = g.trackList();
     grid.tabIndex = -1;
     const show = (i) => {                                    // the one place that marks the chosen track
       cards.forEach((c, j) => { c.classList.toggle('on', i === j); c.setAttribute('aria-pressed', String(i === j)); });
       const t = list[i];
+      if (trial) goals(t.def);
       const eyes = eyeCount(t.def);
       pick.replaceChildren(el('b', '', t.def.name), ...(eyes && !t.random ? [el('em', '', `STORM EYES ${g.finds.of(t.def).length}/${eyes}`)] : []), el('span', '', t.random ? `A new generated course. ${g.touch.likely ? 'Tap REROLL RANDOM for another.' : 'Press R to reroll.'}` : t.def.description || ''));
     };
@@ -173,14 +177,24 @@ export class Menu {
       if (t.random) art.append(el('span', 'badge', 'RANDOM'));
       const eyes = t.random ? 0 : eyeCount(t.def);
       if (eyes) { const got = g.finds.of(t.def).length, n = el('span', `eyes${got === eyes ? ' all' : ''}`, `${got}/${eyes}`); n.setAttribute('aria-label', `${got} of ${eyes} storm eyes`); art.append(n); }
+      const medal = trial && g.trials.best(g.courseOf(t.def))?.medal;
+      if (medal) { const m = this._medal(medal); m.classList.add('on-card'); art.append(m); }
       c.append(art, el('b', '', t.def.name));
-      c.onselectitem = () => { g.pickTrack(i); show(i); describe(); };
+      c.onselectitem = () => { g.pickTrack(i); show(i); if (!trial) describe(); };
       // First click chooses, so the footer (and EDIT THIS TRACK) can act on it. A click on the chosen track goes on.
       // Enter and gamepad A arrive as clicks without a pointer, always on the chosen one.
       c.addEventListener('click', () => { if (i === g.trackIndex) g.toBoats(); else { g.audio.play('move'); this._select(0, i); } });
       return c;
     });
     grid.append(...cards);
+    // Time trial: what there is to beat here, in place of the rules and the rivals.
+    const beat = el('div', 'goals');
+    const goals = (def) => {
+      const id = g.courseOf(def), want = g.trials.targets(id), best = g.trials.best(id), run = best && g.trials.ghost(id);
+      const own = el('span', 'own'); own.append(el('b', '', best ? fmtMs(best.timeSec) : 'NO TIME YET'));
+      if (best) own.append(el('em', '', `BEST, ${this._boatName(best.boatId)}${run ? '. Its ghost races you' : ''}`)); else own.append(el('em', '', 'Your first lap becomes the ghost'));
+      beat.replaceChildren(own, ...(want ? MEDALS.map((m) => { const x = el('span', 'goal'); x.append(this._medal(m), el('b', '', fmtMs(want[m]).slice(0, -4))); if (best && best.timeSec <= want[m]) x.classList.add('won'); return x; }) : [el('span', 'hint', 'No medal times for this track, but your best still counts')]));
+    };
     const rules = el('div', 'chips'), info = el('p', 'hint');
     const chips = g.content.rules.map((r, i) => btn('chip', r.name, () => this._select(1, i)));
     // Ring Master depends on the track too: without rings it is a plain race.
@@ -206,16 +220,18 @@ export class Menu {
     };
     levels.forEach((b, i) => { b.onselectitem = () => grade(i); });
     rivals.append(el('span', 'lbl', 'AI RIVALS'), ...levels, say);
-    set(g.rulesIndex); grade(Math.max(0, LEVELS.findIndex((l) => l.id === g.difficulty)), false);
+    if (!trial) set(g.rulesIndex);
+    grade(Math.max(0, LEVELS.findIndex((l) => l.id === g.difficulty)), false);
     const foot = el('div', 'foot');
-    const back = btn('btn', 'BACK', () => g.toTitle()), next = btn('btn primary', 'CHOOSE BOATS', () => g.toBoats());
+    const back = btn('btn', 'BACK', () => g.toTitle()), next = btn('btn primary', trial ? 'CHOOSE BOAT' : 'CHOOSE BOATS', () => g.toBoats());
     const bottom = [back];
     if (g.content.randomTrack) bottom.push(btn('btn', 'REROLL RANDOM', () => g.reroll(true)));
     bottom.push(btn('btn', 'TRACK EDITOR', () => g.toEditor()), btn('btn', 'EDIT THIS TRACK', () => g.editSelected()), next);
     foot.append(...bottom);
-    this._screen('tracks', el('h1', '', 'CHOOSE YOUR WATER'), grid, pick, rules, rivals, foot);
+    this._screen('tracks', el('h1', '', trial ? 'TIME TRIAL' : 'CHOOSE YOUR WATER'), grid, pick, ...(trial ? [beat] : [rules, rivals]), foot);
     show(g.trackIndex);
-    this._grid([cards, chips, levels, bottom], cursor ? 3 : 0, cursor ? Math.max(0, bottom.findIndex((b) => b.textContent === cursor)) : g.trackIndex);
+    const rows = trial ? [cards, bottom] : [cards, chips, levels, bottom];
+    this._grid(rows, cursor ? rows.length - 1 : 0, cursor ? Math.max(0, bottom.findIndex((b) => b.textContent === cursor)) : g.trackIndex);
 
     // Cards fill the space between the title and the footer. Pick the column count that shows every track as large as
     // possible; past the point where they would be unreadable, this grid alone scrolls and keeps the cursor in view.
@@ -246,6 +262,10 @@ export class Menu {
     };
   }
 
+  /** A medal: its colour, and its name for whoever can't see the colour. */
+  _medal(name) { const m = el('i', 'medal', name[0].toUpperCase()); m.style.setProperty('--m', MEDAL_COLOR[name]); m.setAttribute('role', 'img'); m.setAttribute('aria-label', name); return m; }
+  _boatName(id) { return this.game.content.boats.find((b) => b.id === id)?.name || 'retired boat'; }
+
   boats() {
     const g = this.game, s = this._screen('boats');
     this.panels = Array.from({ length: g.players }, (_, p) => {
@@ -270,6 +290,7 @@ export class Menu {
     const ok = p === 0 ? 'SHIFT / SPACE' : 'ENTER';
     const ready = btn(`btn primary ready${g.ready[p] ? ' on' : ''}`, g.ready[p] ? 'READY' : p === 0 && g.touch.offered ? 'READY UP' : `READY UP  (${p > 1 ? 'A BUTTON' : g.players === 1 ? 'ENTER' : ok})`, () => g.boatNav(p, 'ok'));
     const box = el('div', 'pbox'); box.append(pick, el('p', '', b.description || ''), bars);
+    if (g.trial) { const t = g.trials.boatBest(g.courseOf(g.trackDef), b.id); box.append(el('div', 'boat-best', t ? `BEST IN THIS BOAT ${fmtMs(t)}` : 'NO TIME IN THIS BOAT YET')); }
     const go = el('div', 'go'); box.append(go);
     if (g.unlocks.any) {                    // Paint belongs to the boat, so it is the same for every player
       const shop = btn('btn paint', '', () => g.toGarage(p)), key = g.input.playerPad(p, g.players) || p > 1 ? ' (Y)' : this._key(p ? '/' : 'R');
@@ -341,7 +362,7 @@ export class Menu {
 
   pause() {
     const g = this.game, box = el('div', 'dialog');
-    const b = [btn('btn primary', 'RESUME', () => g.resume()), btn('btn', 'RESTART RACE', () => g.startRace())];
+    const b = [btn('btn primary', 'RESUME', () => g.resume()), btn('btn', g.trial ? 'RESTART RUN' : 'RESTART RACE', () => g.startRace())];
     if (g.players === 2) b.push(btn('btn', `SPLIT: ${g.split === 'rows' ? 'TOP / BOTTOM' : 'SIDE BY SIDE'}`, (e) => { g.toggleSplit(); e.currentTarget.textContent = `SPLIT: ${g.split === 'rows' ? 'TOP / BOTTOM' : 'SIDE BY SIDE'}`; }));
     this.snd = btn('btn', '', () => g.toggleMute());
     b.push(this._slider('MUSIC', 'music'), this._slider('EFFECTS', 'sfx'), this.snd,
@@ -359,7 +380,27 @@ export class Menu {
     };
   }
 
+  /** Time trial: the time, what it was up against, and what comes next. */
+  _trialResults(race) {
+    const g = this.game, r = race.trial.result, box = el('div', 'dialog wide trial'), e = race.humans[0];
+    const top = el('div', 'run'), said = el('p', 'verdict', r.record ? (r.was ? `NEW RECORD, ${(r.was.timeSec - r.timeSec).toFixed(3)} FASTER` : 'FIRST TIME ON THIS COURSE') : r.boatRecord ? `BEST IN THIS BOAT, ${fmtGap(r.timeSec - r.was.timeSec, 3)} OFF THE RECORD` : `${fmtGap(r.timeSec - r.was.timeSec, 3)} OFF THE RECORD`);
+    if (r.medal) top.append(this._medal(r.medal)); top.append(el('b', '', fmtMs(r.timeSec)));
+    const best = r.record ? { timeSec: r.timeSec, boatId: e.boat.def.id } : r.was, facts = el('div', 'facts');
+    const fact = (k, v, sub = '') => { const d = el('div'); d.append(el('span', '', k), el('b', '', v), el('small', '', sub)); facts.append(d); };
+    fact('RECORD', fmtMs(best.timeSec), this._boatName(best.boatId));
+    fact(`BEST IN ${e.boat.def.name.toUpperCase()}`, fmtMs(r.boatRecord ? r.timeSec : r.own));
+    if (r.next) fact(`NEXT: ${r.next.medal.toUpperCase()}`, fmtMs(r.next.timeSec).slice(0, -4), `${(r.timeSec - r.next.timeSec).toFixed(3)} to find`);
+    const notes = [];
+    if (r.record) notes.push(r.ghost ? 'This run is the ghost to beat now.' : 'The run was too long to keep as a ghost. The time counts.');
+    if (!r.saved) notes.push(g._keeps ? 'This browser is not saving everything, so some of it lasts only until you close the page.' : 'Random courses are not saved, so this time lasts until you close the page.');
+    const b = [btn('btn primary', 'TRY AGAIN', () => g.startRace()), btn('btn', 'CHANGE BOAT', () => g.toBoats()), btn('btn', 'CHANGE TRACK', () => g.toTracks()), btn('btn', 'TITLE', () => g.toTitle())];
+    const foot = el('div', 'foot'); foot.append(...b);
+    box.append(el('h1', '', race.track.def.name.toUpperCase()), top, said, facts, ...(notes.length ? [el('p', 'note', notes.join(' '))] : []), foot);
+    this.refresh = null; this._screen('results', box); this._grid([b]);
+  }
+
   results(race) {
+    if (race.trial) return this._trialResults(race);
     const g = this.game, box = el('div', 'dialog wide'), t = el('table'), tb = el('tbody');
     const hr = el('tr'); ['', 'RACER', 'BOAT', ...(race.rings ? ['POINTS', 'RINGS', 'TIME'] : ['TIME', 'BEST LAP'])].forEach((x) => hr.append(el('th', '', x)));
     const th = el('thead'); th.append(hr); t.append(th, tb);

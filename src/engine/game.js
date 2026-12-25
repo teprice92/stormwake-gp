@@ -5,6 +5,8 @@ import { World } from './world.js';
 import { BoatView } from './boatView.js';
 import { PickupView } from './pickupView.js';
 import { RingView } from './ringView.js';
+import { GhostView } from './ghostView.js';
+import { Ghost, Trials, courseId } from './trial.js';
 import { DramaView } from './dramaView.js';
 import { ChaosView } from './chaosView.js';
 import { Finds } from './finds.js';
@@ -49,6 +51,7 @@ export class Game {
     this.quality = QUALITY.includes(saved) ? saved : 'auto'; this.autoTier = 0;
     this.difficulty = savedLevel();
     this.custom = new CustomTracks(content.validateTrack); this.finds = new Finds(); this.unlocks = new Unlocks(content, this.finds);
+    this.trial = false; this.trials = content.trial && new Trials(content);      // `trial`: racing the clock, not a fleet
     app.querySelector('#stage').append(r.domElement);
     this.hudRoot = app.querySelector('#huds');
     this.audio = new Audio();
@@ -101,7 +104,9 @@ export class Game {
   get _keeps() { const { def } = this.race.track; return this.content.tracks.includes(def) || (!this.draft && this.custom.list.includes(def)); }
   /** Who comes through on this track, and when. Undefined leaves it to the race. */
   get _passes() { return this.content.chaosFor?.(this.trackDef) ?? undefined; }
-  get rules() { return this.content.rules[this.rulesIndex]; }
+  get rules() { return this.trial ? this.content.trial.rules : this.content.rules[this.rulesIndex]; }
+  /** The id a track's times are kept under. */
+  courseOf(def) { return courseId(def, this.custom.list.includes(def)); }
 
   // ---- screens ----
   toEditor(def = null) {
@@ -121,11 +126,13 @@ export class Game {
   }
   raceDraft(def) {
     this.editor.close(); this.input.muted = false; this.input.down.clear();
-    this.draft = def; this.startRace();
+    this.trial = false; this.draft = def; this.startRace();
   }
 
   toTitle() { this.draft = null; this.state = 'title'; this.audio.menuScene(); this._attract(); this.menu.title(); }
-  choosePlayers(n) { this.players = n; this.toTracks(); this.audio.title(); }
+  /** Time trial: always one player, one lap, nobody else out there. */
+  chooseTrial() { if (!this.trials) return; this.choosePlayers(1, true); }
+  choosePlayers(n, trial = false) { this.players = n; this.trial = trial; this.toTracks(); this.audio.title(); }
   toTracks() { this.draft = null; this.state = 'tracks'; this.audio.menuScene(); this._attract(); this.menu.tracks(); }
   pickTrack(i) {
     if (i === this.trackIndex) return;
@@ -264,7 +271,7 @@ export class Game {
   _clearRace() {
     for (const v of [...this.boatViews, ...this.showViews]) v.dispose();
     for (const h of this.huds) h.dispose();
-    this.pickupView?.dispose(); this.dramaView?.dispose(); this.chaosView?.dispose(); this.ringView?.dispose(); this.pickupView = this.dramaView = this.chaosView = this.ringView = null;
+    this.pickupView?.dispose(); this.dramaView?.dispose(); this.chaosView?.dispose(); this.ringView?.dispose(); this.ghostView?.dispose(); this.ghostView = null; this.pickupView = this.dramaView = this.chaosView = this.ringView = null;
     this.boatViews = []; this.showViews = []; this.huds = []; this.cams = []; this.race = null;
   }
   _setRace(race) {
@@ -292,11 +299,20 @@ export class Game {
     const picks = Array.from({ length: this.players }, (_, p) => boats[this.boatIndex[p]]);
     const humans = picks.map((b) => this.unlocks.look(b)), pool = boats.filter((b) => !picks.includes(b));     // rivals stay in stock colours
     this._setRace(new Race({ track: this.world.track, rules: this.rules, difficulty: this.difficulty, humans, pool: pool.length ? pool : boats, found: this.finds.of(this.trackDef), chaos: this._passes, seed: Math.floor(Math.random() * 1e9) }));
+    if (this.race.trial) this._setTrial(this.race.trial);
     this.cams = humans.map(() => new ChaseCamera());
     this.huds = this.race.humans.map((e) => new Hud(this.hudRoot, e, this.race, humans.length === 1));
     this._layout();
     this.count = ''; this.doneAt = null; this.slow = 0; this.lastLapCalled = this.finishCalled = this.armed = false;
     this.state = 'race'; this.audio.raceScene(this.musicId);
+  }
+  /** What there is to beat on this course, and the best run so far as a ghost. */
+  _setTrial(t) {
+    const { boats } = this.content;
+    t.course = this.courseOf(this.trackDef); t.best = this.trials.best(t.course); t.targets = this.trials.targets(t.course);
+    const run = this.trials.ghost(t.course); if (!run) return;
+    t.ghost = new Ghost(run, this.world.track);
+    this.ghostView = new GhostView(this.world, t.ghost, boats.find((b) => b.id === run.boatId));
   }
   toggleSplit() { this.split = this.split === 'rows' ? 'columns' : 'rows'; this._layout(); }
   _layout() {
@@ -348,6 +364,7 @@ export class Game {
     this.world.update(race.time, dt);
     const pull = new Map(); for (const h of race.humans) if (h.draftOf) pull.set(h.draftOf, Math.max(pull.get(h.draftOf) || 0, 0.25 + 0.75 * h.boat.draft));
     race.entries.forEach((e, i) => { this._events(e, this.boatViews[i]); this.boatViews[i].update(dt, race.time, pull.get(e) || 0); this._machine(e.player, this.boatViews[i], race.time); });
+    this.ghostView?.update(dt, race.clock, race.time, race.humans[0].boat);
     this.chaosView.update(dt, race.time, pull); this._traffic(race);
     this.pickupView.update(race.time); this.dramaView.update(race.time, dt);
     this.world.particles.flush();
@@ -402,6 +419,7 @@ export class Game {
       else if (ev.type === 'ring') view.collect(this.race.time, ev.hidden ? 'green' : 'gold');
       else if (ev.type === 'jump') view.jump(this.race.time, ev.power);
       if (!human) continue;
+      if (ev.type === 'finish' && this.race.trial) this._timed(e, this.race.trial);
       this.huds[e.player]?.event(ev);
       if (ev.type === 'eye' && this._keeps) this.finds.add(this.race.track.def, ev.index);
       if (this.state !== 'race') continue;
@@ -417,6 +435,9 @@ export class Game {
     e.boat.events.length = 0;
   }
 
+  /** The clock has stopped. Random courses come and go, so their times last as long as the page. */
+  _timed(e, trial) { trial.result = this.trials.finish(trial.course, e.boat.def.id, e.finishTime, trial.run, this._keeps); }
+
   /** After the events, so a final lap or finish in the same frame goes first. The audio side does the throttling. */
   _remarks(race) {
     const racing = race.clock > 0 ? race.humans.filter((e) => e.finishTime === null) : [];
@@ -429,7 +450,7 @@ export class Game {
   /** The announcer speaks for the first player to get there. The rest get their own jingle. */
   _sound(ev) {
     if (ev.type === 'lap' && ev.last && !this.lastLapCalled) { this.lastLapCalled = true; this.audio.finalLap(); }
-    else if (ev.type === 'finish' && !this.finishCalled) { this.finishCalled = true; this.audio.finish(this.race.rings ? 0 : ev.rank); }       // points decide in Ring Master, and they aren't all in yet
+    else if (ev.type === 'finish' && !this.finishCalled) { this.finishCalled = true; this.audio.finish(this.race.rings || this.race.trial ? 0 : ev.rank); }       // points decide in Ring Master, and they aren't all in yet; alone there is no place to call
     else this.audio.play(ev.type === 'pickup' && ev.tier === 'red' ? 'pickupRed' : ev.type, ev.power);
     if (ev.type === 'pickup' && ev.fresh) this.armed = true;
     if (ev.type === 'land' && ev.fall > 12) this.audio.play('splashdown', clamp(ev.fall / 45, 0.4, 1));
