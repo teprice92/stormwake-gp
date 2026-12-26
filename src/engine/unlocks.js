@@ -23,7 +23,7 @@ export function skinsOf(def) {
 export function painted(def, skin) {
   if (!skin) return def;
   const hex = (k) => (HEX.test(skin.colors?.[k]) ? skin.colors[k] : def.colors[k]);
-  return { ...def, colors: { ...def.colors, hull: hex('hull'), accent: hex('accent') }, pattern: skin.pattern };
+  return { ...def, colors: { ...def.colors, hull: hex('hull'), accent: hex('accent') }, pattern: skin.pattern, skin: skin.id };
 }
 
 export class Unlocks {

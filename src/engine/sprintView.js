@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTexture, plainDepth, softNear } from './glsl.js';
+import { SIGHT } from './stages.js';
 import { SPARK, SPARK_GOLD, SPARK_GREEN, SPARK_RED } from './particles.js';
 
 const NEXT = [2.2, 1.35, 0.2], DONE = [0.12, 1.15, 0.72], LATER = [0.2, 0.5, 0.75], MISSED = [2.4, 0.2, 0.12], HEIGHT = 11;
@@ -13,7 +14,7 @@ export class SprintView {
     this.world = world; this.race = race; this.junk = []; this.root = new THREE.Group(); this.shells = []; this.time = 0; world.scene.add(this.root);
     const { track } = race, own = (o) => { this.junk.push(o); return o; }, dim = world.theme.night || world.theme.biome === 'arctic', std = (color, o) => own(new THREE.MeshStandardMaterial({ color, roughness: 0.45, ...o }));
     const steel = std('#27333f', { metalness: 0.55 }), N = race.sprint.count;
-    this.posts = []; this.gates = [];
+    this.posts = []; this.gates = []; this.boards = [];
     for (let i = 0; i < N; i++) for (const side of [-1, 1]) {
       const s = track.gates[i], p = track.at(s, side * (track.bank(s, side) + 1.8)); this.posts.push({ i, side, ...p });
       if (side > 0) { const a = this.posts[i * 2], x = (a.x + p.x) / 2, z = (a.z + p.z) / 2; this.gates.push({ x, z, y: track.heightAt(s), yaw: track.at(s, 0).yaw, w: Math.hypot(a.x - p.x, a.z - p.z) }); }
@@ -38,7 +39,7 @@ export class SprintView {
         c.fillStyle = '#081a2c'; c.fillRect(0, 0, W, H); c.strokeStyle = '#28f0c0'; c.lineWidth = 8; c.strokeRect(5, 5, W - 10, H - 10); c.textAlign = 'center'; c.fillStyle = '#28f0c0'; c.font = '700 26px "Barlow Condensed", Impact, sans-serif'; c.fillText('CHECKPOINT', W / 2, 36);
         c.fillStyle = '#fff'; c.font = 'italic 800 78px "Barlow Condensed", Impact, sans-serif'; c.fillText(`${p.i + 1}/${N}`, W / 2, 108);
       }));
-      const m = new THREE.Mesh(board, this.gates[p.i].mat ||= std('#ffffff', { map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: dim ? 0.8 : 0.35 })); m.position.set(p.x, p.y + 6.2, p.z); m.rotation.y = p.yaw + Math.PI + p.side * 0.2; m.translateX(p.side * 2.6); this.root.add(m);
+      const m = new THREE.Mesh(board, this.gates[p.i].mat ||= std('#ffffff', { map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: dim ? 0.8 : 0.35 })); m.position.set(p.x, p.y + 6.2, p.z); m.rotation.y = p.yaw + Math.PI + p.side * 0.2; m.translateX(p.side * 2.6); this.root.add(m); this.boards.push(m);
     }
     // The curtain: thin lines of light over the water, brightest at the bottom, sliding upwards.
     this.sheen = own(canvasTexture(8, 128, (c, W, H) => { c.fillStyle = '#000'; c.fillRect(0, 0, W, H); for (let k = 0; k < 4; k++) { const g = c.createLinearGradient(0, k * 32, 0, k * 32 + 32); g.addColorStop(0, '#fff'); g.addColorStop(0.25, '#333'); g.addColorStop(1, '#0a0a0a'); c.fillStyle = g; c.fillRect(0, k * 32, W, 32); } }));
@@ -53,6 +54,7 @@ export class SprintView {
     this.posts.forEach((p, k) => {
       const is = p.i === next, c = is ? (missed ? MISSED : NEXT) : p.i < next ? DONE : LATER; set(this.light, k, c, is ? beat : 1); set(this.shaft, k, c, is ? 1 : 0.35);
     });
+    for (const b of this.boards) b.visible = Math.hypot(b.position.x - e.boat.x, b.position.z - e.boat.z) < SIGHT;
     this.light.instanceColor.needsUpdate = this.shaft.instanceColor.needsUpdate = true;
     const g = this.gates[next]; this.curtain.visible = !!g; if (!g) return;
     this.curtain.position.set(g.x, g.y, g.z); this.curtain.rotation.y = g.yaw; this.curtain.scale.set(g.w - 3, 1, 1);

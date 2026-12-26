@@ -98,7 +98,7 @@ h1 { font-size: clamp(32px, 5vh, 56px); line-height: 1; }
 th { text-align: left; color: var(--soft); font-weight: 600; font-size: 16px; } th, td { padding: 6px 10px; } td { border-top: 1px solid var(--line); } tr.me td { color: var(--p); font-weight: 600; }
 
 .pause .dialog { gap: 7px; } .pause .btn { padding-block: 5px; min-height: 40px; }
-.slider { display: grid; grid-template-columns: 106px 1fr 42px; align-items: center; gap: 12px; text-align: left; touch-action: none; } .slider .bar { height: 14px; pointer-events: none; } .slider .bar i { background: var(--cyan); } .slider em { text-align: right; } .slider.sel .bar i { background: var(--orange); }
+.slider { display: grid; grid-template-columns: 116px 1fr 36px; align-items: center; gap: 12px; text-align: left; touch-action: none; } .slider .bar { height: 14px; pointer-events: none; } .slider .bar i { background: var(--cyan); } .slider em { text-align: right; } .slider.sel .bar i { background: var(--orange); }
 
 /* ---------- track editor ---------- */
 #editor { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 360px; background: var(--navy); padding: var(--st) var(--sr) var(--sb) var(--sl); }
@@ -264,3 +264,10 @@ tr.foe td { color: var(--r); } tr.foe .emblem { margin-right: 6px; }
 .h-route { left: calc(3 * var(--u) + var(--il)); top: calc(14 * var(--u) + var(--it)); width: calc(29 * var(--u)); display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: calc(.9 * var(--u)); font-variant-numeric: tabular-nums; }
 .h-route.low { top: calc(23 * var(--u) + var(--it)); } .h-route b { font-size: calc(4.6 * var(--u)); white-space: nowrap; } .h-route span { font-size: calc(2.4 * var(--u)); white-space: nowrap; } .h-route canvas { grid-column: 1 / -1; width: 100%; margin-left: calc(-1 * var(--u)); }
 .touch .h-route { left: calc(26 * var(--u) + var(--il)); top: calc(2.4 * var(--u) + var(--it)); width: calc(24 * var(--u)); } .touch .h-route.low { top: calc(12 * var(--u) + var(--it)); }
+/* Track select: circuits and sprints on tabs of their own. */
+.tracks-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px clamp(16px, 3vw, 44px); } .tabs { display: flex; gap: 8px; }
+.tab { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 5px 20px; background: var(--panel); border: 0; border-bottom: 4px solid transparent; color: var(--soft); font-size: clamp(20px, 3vh, 27px); font-style: italic; font-weight: 800; line-height: 1.15; }
+.tab i { font-size: .72em; opacity: .8; } .tab.on { color: #fff; border-color: var(--orange); } .tab.sel { box-shadow: 0 0 0 3px #fff; } .tab:hover { color: #fff; }
+@media (max-width: 700px) { .tracks-head { gap: 6px 14px; } .tab { padding: 3px 14px; } }
+@media (max-height: 480px) { .tab { min-height: 34px; padding: 3px 14px; font-size: 18px; border-bottom-width: 3px; } .pick-line span { flex: 1 1 100%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pick-line em { font-size: 15px; } .card .badge.run, .card .eyes { font-size: 13px; padding-inline: 6px; } .card .eyes { top: 4px; right: 4px; bottom: auto; } }
+@media (max-height: 480px) and (pointer: coarse) { .tab { min-height: 40px; } }

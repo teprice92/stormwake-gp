@@ -2,6 +2,7 @@ import { clamp, lerp, num, smooth } from './util.js';
 
 const STEP = 2; // metres between centreline samples
 const FALL_SLOPE = 0.45, FALL_MIN = 5;     // a descent steeper than this, and at least this many metres, is a waterfall
+const CASCADE = 0.34;                      // on a sprint this will do: its falls are longer, and as steep at the lip
 const SHOULDER = 9;                        // metres of shallows past the edge markers before the hard wall
 const RAMP_IN = 75;                        // metres a hidden path takes to swing away from the course, and back
 const ROCK = 8.5;                          // thickness of the rock between a hidden path and the course
@@ -13,6 +14,7 @@ const OPEN = 2.5;                          // less rock than this between the tw
 export const FADE_FROM = 14, FADE_TO = 24;
 // Sprints: water before the start line and after the finish, metres; and how far short of either end a boat is held.
 const APRON = 150, BASIN = 430, STOP = 16;
+const FINE = 1.6;                          // metres to a cell of the height map, on a sprint that would otherwise need coarser ones
 const D = {};
 const pathLat = (c, s) => c.side * c.centre(s);        // signed lateral position of a hidden path's middle line
 
@@ -81,7 +83,7 @@ export class Track {
   /** Checkpoints of a sprint, in metres, the finish last. They have to be taken in this order. */
   _gates(list) {
     const at = (Array.isArray(list) ? list : []).map((c) => num(typeof c === 'object' ? c?.t : c, NaN)).filter((t) => t > 0 && t < 1).sort((a, b) => a - b).filter((t, i, a) => !i || t - a[i - 1] > 1e-4);
-    const n = at.length ? 0 : clamp(Math.round(this.length / 300), 4, 12); for (let i = 1; i < n; i++) at.push(i / n);      // none given: evenly spaced
+    const n = at.length ? 0 : Math.max(4, Math.round(this.length / 300)); for (let i = 1; i < n; i++) at.push(i / n);      // none given: evenly spaced
     this.gates = [...at.map((t) => t * this.length), this.length]; this.checkpointCount = this.gates.length;
   }
 
@@ -167,7 +169,7 @@ export class Track {
     if (!this.open) { if (last.t < 1) keys.push({ t: 1, h: keys[0].h }); else last.h = keys[0].h; }
     const n = keys.length - 1, L = this.length, rate = [];
     for (let i = 0; i < n; i++) rate[i] = (keys[i + 1].h - keys[i].h) / ((keys[i + 1].t - keys[i].t) * L);
-    const fall = rate.map((r, i) => r < -FALL_SLOPE && keys[i].h - keys[i + 1].h >= FALL_MIN);
+    const fall = rate.map((r, i) => r < -(this.open ? CASCADE : FALL_SLOPE) && keys[i].h - keys[i + 1].h >= FALL_MIN);
     // Monotone cubic between keys: no overshoot, so a crest never rises above the height it was given.
     const grade = keys.map((_, i) => {
       if (this.open && (!i || i === n)) return 0;
@@ -298,7 +300,8 @@ export class Track {
     const b = this.bounds, reach = this.half + 60, size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) + reach * 2;
     // Square for a circuit. A sprint is long and narrow, and a box that fits it keeps the cells small enough for a waterfall's lip.
     const wx = this.open ? b.maxX - b.minX + reach * 2 : size, wz = this.open ? b.maxZ - b.minZ + reach * 2 : size;
-    const cell = Math.max(1.2, this.open ? Math.max(Math.sqrt(wx * wz) / 1000, wx / 4000, wz / 4000) : size / 1000), n = Math.ceil(wx / cell) + 1, m = Math.ceil(wz / cell) + 1, x0 = b.cx - wx / 2, z0 = b.cz - wz / 2;
+    // A long one that wanders gets more cells, not bigger ones: past FINE metres a fall's lip goes soft. 4096 is what every graphics chip can hold.
+    const plain = Math.max(Math.sqrt(wx * wz) / 1000, wx / 4000, wz / 4000), cell = Math.max(1.2, !this.open ? size / 1000 : plain <= FINE ? plain : Math.max(FINE, Math.sqrt(wx * wz) / 2200, wx / 4090, wz / 4090)), n = Math.ceil(wx / cell) + 1, m = Math.ceil(wz / cell) + 1, x0 = b.cx - wx / 2, z0 = b.cz - wz / 2;
     const data = new Float32Array(n * m), near = new Float32Array(n * m).fill(Infinity);
     for (let i = 0; i < this.n; i += 2) {
       const cx = this.x[i], cz = this.z[i], tx = this.tx[i], tz = this.tz[i], s = this.sOf(i);
@@ -340,12 +343,19 @@ export class Track {
   locate(x, z, hint = -1, out = {}) {
     const N = this.n;
     let best = -1, bd = Infinity;
-    let from = hint < 0 ? 0 : hint - 14, to = hint < 0 ? N : hint + 15;
-    if (this.open) { from = Math.max(0, from); to = Math.min(N, to); }
-    for (let q = from; q < to; q++) {
-      const i = ((q % N) + N) % N;
-      const d = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2;
-      if (d < bd) { bd = d; best = i; }
+    if (hint < 0) {
+      // Every eighth sample first. Along the course no point is closer than its distance less the way to it, so few stretches need a proper look.
+      const { x: X, z: Z } = this, far = (this.far8 ||= new Float32Array(Math.ceil(N / 8))), slack = 7 * this.ds + 0.01; let least = Infinity;
+      for (let i = 0, k = 0; i < N; i += 8, k++) { const d = (far[k] = Math.sqrt((X[i] - x) ** 2 + (Z[i] - z) ** 2)); if (d < least) least = d; }
+      for (let i = 0, k = 0; i < N; i += 8, k++) if (far[k] <= least + slack) for (let q = i, e = Math.min(N, i + 8); q < e; q++) { const d = (X[q] - x) ** 2 + (Z[q] - z) ** 2; if (d < bd) { bd = d; best = q; } }
+    } else {
+      let from = hint - 14, to = hint + 15;
+      if (this.open) { from = Math.max(0, from); to = Math.min(N, to); }
+      for (let q = from; q < to; q++) {
+        const i = ((q % N) + N) % N;
+        const d = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2;
+        if (d < bd) { bd = d; best = i; }
+      }
     }
     const dx = x - this.x[best], dz = z - this.z[best], tx = this.tx[best], tz = this.tz[best];
     out.i = best;

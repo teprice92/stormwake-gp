@@ -1,9 +1,9 @@
 // Whirlpools and wave machines: the content's profile (docs/CONTENT.md, "v0.14 whirlpools and wave machines") turned into water that moves
 // and pushes. One of these belongs to a race. The water's shape lives in waves.js, where physics and shaders share it. No Three.js in here.
-import { TOYS, setToys, trainShape } from './waves.js';
+import { setToys, trainShape } from './waves.js';
 import { clamp, num, smooth, wrapAngle } from './util.js';
 
-const TAU = Math.PI * 2;
+const TAU = Math.PI * 2, MOST = 24;                                    // of each on one course. The shaders draw the nearest few (waves.js)
 export const PULL = 60, SWIRL = 30, TWIST = 2.2, DRAG = 2.8;         // at strength 1: m/s2 inwards and round, turn of the bow in rad/s, and speed lost per second in the core
 const FAIR = 0.8;                                                      // share of its strength a whirlpool has on a calm day. The worst weather brings out the rest, never more
 const ROCKET = 0.35, HELM = 0.45;                                      // what is left of it under boost; what steering straight out takes off
@@ -20,7 +20,7 @@ export class WaterToys {
   constructor(track, profile = null) {
     this.track = track; this.events = [];
     const at = (o) => { const s = clamp(num(o.t, 0), 0, 1) * track.length, lat = clamp(num(o.offset, 0), -1, 1) * track.half, p = track.at(s, lat); return { s, lat, x: p.x, y: p.y, z: p.z, tx: p.tx, tz: p.tz, yaw: p.yaw }; };
-    const list = (k) => (Array.isArray(profile?.[k]) ? profile[k] : []).slice(0, TOYS);
+    const list = (k) => (Array.isArray(profile?.[k]) ? profile[k] : []).slice(0, MOST);
     /** `spin`: +1 turns from +x towards +z. Chosen so that the side nearest the middle of the course flows forwards: skimming it gives a push. */
     this.pools = list('whirlpools').map((o) => {
       const p = at(o), r = clamp(num(o.radius, 10), 4, 20), strength = clamp(num(o.strength, 0.4), 0, 1);

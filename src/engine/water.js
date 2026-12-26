@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { TOYS, TOYS_GLSL, WAVE_GLSL } from './waves.js';
-import { SKY_GLSL, FOG_GLSL, SHADOW_GLSL, OUTPUT_GLSL } from './glsl.js';
+import { SKY_GLSL, FOAM_GLSL, FOG_GLSL, SHADOW_GLSL, OUTPUT_GLSL } from './glsl.js';
 
 // Camera-following grid: ~1.1 m cells near the middle, growing to the horizon. Growth is gentle because the grid slides
 // with the camera: where cells are coarse next to the waves the surface pops at every step, and from a high jump
@@ -18,7 +18,7 @@ const SHORE_RES = 512;
 /** Bake 1 at the waterline .. 0 at SHORE_REACH from a list of blobs: {x, z, r, edge(angle)}. */
 export function bakeShore(bounds, blobs, long = false) {
   // A square round a circuit. A sprint gets a box of its own shape, about 3 m to a cell.
-  const half = bounds.r + 260, wide = long ? bounds.maxX - bounds.minX + 520 : half * 2, deep = long ? bounds.maxZ - bounds.minZ + 520 : half * 2, cell = long ? Math.max(3, wide / 2048, deep / 2048) : (half * 2) / SHORE_RES;
+  const half = bounds.r + 260, wide = long ? bounds.maxX - bounds.minX + 520 : half * 2, deep = long ? bounds.maxZ - bounds.minZ + 520 : half * 2, cell = long ? Math.max(3, wide / 4090, deep / 4090) : (half * 2) / SHORE_RES;
   const N = long ? Math.ceil(wide / cell) : SHORE_RES, K = long ? Math.ceil(deep / cell) : SHORE_RES, x0 = bounds.cx - (N * cell) / 2, z0 = bounds.cz - (K * cell) / 2;
   const data = new Uint8Array(N * K);
   for (const o of blobs) {
@@ -65,7 +65,7 @@ export function createWater(uniforms) {
     fragmentShader: /* glsl */ `
       uniform float uTime; uniform float uAmp; uniform vec3 uDeep; uniform vec3 uCrest; uniform float uFresnelMax; uniform sampler2D uNoise; uniform float uRain;
       uniform sampler2D uShore; uniform vec4 uShoreBox; // centre x, z and 1 / size either way
-      ${SKY_GLSL} ${FOG_GLSL} ${SHADOW_GLSL} ${TOYS_GLSL}
+      ${SKY_GLSL} ${FOAM_GLSL} ${FOG_GLSL} ${SHADOW_GLSL} ${TOYS_GLSL}
       varying vec3 vW; varying vec2 vG; varying float vH;
       // Noise carried round by a whirlpool. The middle turns faster than the edge, so it would wind up without end: two layers take turns starting over.
       float whirl(vec2 q, float d, float turn, float phase) {
@@ -76,8 +76,13 @@ export function createWater(uniforms) {
         vec3 toEye = cameraPosition - vW; float dist = length(toEye); vec3 V = toEye / dist;
         vec4 n1 = texture2D(uNoise, vW.xz * 0.021 + uTime * vec2(0.011, 0.017));
         vec4 n2 = texture2D(uNoise, vW.zx * 0.074 + uTime * vec2(-0.021, 0.013));
-        vec2 d = (n1.xy - 0.5) * 0.3 + (n2.xy - 0.5) * 0.34;
-        d *= 1.0 / (1.0 + dist * 0.006);
+        // Three layers of ripples, each turned another way, the finest only close by.
+        vec2 g = vW.xz; float close = 1.0 - smoothstep(6.0, 34.0, dist), near = 1.0 - smoothstep(30.0, 150.0, dist);
+        vec2 r1 = texture2D(uNoise, vec2(g.x * 0.8 + g.y * 0.6, g.y * 0.8 - g.x * 0.6) * 0.047 + uTime * vec2(-0.03, 0.008)).xy - 0.5;
+        vec2 r2 = texture2D(uNoise, vec2(g.x * 0.94 - g.y * 0.34, g.y * 0.94 + g.x * 0.34) * 0.15 + uTime * vec2(-0.075, -0.02)).xy - 0.5;
+        vec4 n3 = texture2D(uNoise, vec2(g.x * 0.36 + g.y * 0.93, g.y * 0.36 - g.x * 0.93) * 0.37 + uTime * vec2(-0.16, 0.05)); vec2 r3 = n3.xy - 0.5;
+        vec2 d = (r1 * 0.46 + r2 * 0.36 * (0.35 + 0.65 * near) + r3 * 0.3 * close) * (0.5 + 0.8 * n1.a);
+        d *= 1.0 / (1.0 + dist * 0.008);
         // Rain: the surface goes dull and rough, and close by every drop leaves a ring.
         float pock = 0.0;
         if (uRain > 0.01) {
@@ -119,18 +124,16 @@ export function createWater(uniforms) {
         vec3 N = normalize(vec3(-vG.x * 1.2 + d.x, 1.0, -vG.y * 1.2 + d.y));
         float ndv = max(dot(N, V), 0.0);
         float fres = min(0.03 + 0.97 * pow(1.0 - ndv, 5.0), uFresnelMax);
-        vec3 R = reflect(-V, N); R.y = abs(R.y) + 0.06; R = normalize(R);
+        vec3 R = reflect(-V, N); R.y = abs(R.y) + 0.05 + 0.1 * smoothstep(40.0, 400.0, dist); R = normalize(R);
         vec3 refl = skyGradient(R);
         float rs = max(dot(R, uSunDir), 0.0);
         float sun = stormShadow(vW);
         refl += uSunColor * sun * (pow(rs, 420.0) * 7.0 + pow(rs, 70.0) * 0.6);
         // Glitter: tiny facets that catch the sun for an instant, inside a wide cone around its reflection.
-        vec4 n3 = texture2D(uNoise, vW.xz * 0.23 + uTime * vec2(0.045, -0.031));
-        vec4 n4 = texture2D(uNoise, vW.zx * 0.31 + uTime * vec2(-0.038, 0.027));
-        vec3 Ng = normalize(N + vec3(n3.x + n4.y - 1.0, 0.0, n3.y + n4.x - 1.0) * 0.85);
+        vec3 Ng = normalize(N + vec3(r3.x + r2.y, 0.0, r3.y + r2.x) * 1.1);
         float rg = max(dot(reflect(-V, Ng), uSunDir), 0.0);
         float px = max(length(dFdx(vW.xz)), length(dFdy(vW.xz)));   // fade before facets shrink below a pixel
-        float glint = pow(rg, 600.0) / (1.0 + px * px * 6.0) * smoothstep(0.52, 0.66, n3.b * 0.5 + n4.b * 0.5) * pow(rs, 5.0) * sun / (1.0 + dist * 0.004);
+        float glint = pow(rg, 600.0) / (1.0 + px * px * 6.0) * smoothstep(0.5, 0.64, n3.b * 0.5 + n2.b * 0.5) * pow(rs, 5.0) * sun / (1.0 + dist * 0.004);
         float hh = min(vH / uAmp, 1.35);                              // about -0.75 .. 1.25
         float lit = 0.55 + 0.45 * max(dot(N, uSunDir), 0.0) * sun; lit *= mix(0.62, 1.0, sun);
         // Distance to the nearest shoreline in metres, baked per track.
@@ -140,23 +143,22 @@ export function createWater(uniforms) {
         vec3 body = mix(uDeep, uCrest, clamp(0.28 + hh * 0.42 + (n1.a - 0.5) * 0.5, 0.0, 1.0)) * lit;
         // Light bleeding through crests when looking towards the sun.
         float thru = pow(max(dot(-V, normalize(uSunDir * vec3(1.0, 0.2, 1.0))), 0.0), 3.0);
-        body += uCrest * thru * smoothstep(0.0, 1.0, hh) * 0.9 * sun;
+        body += uCrest * thru * smoothstep(0.0, 1.0, hh) * 1.1 * sun;
+        body *= 1.0 + dot(d, vec2(0.5, 0.35)) * 0.9;                                  // ripples shade the water under them too
         body = mix(body, uCrest * lit * 1.05, 0.6 * smoothstep(14.0, 0.0, shore));   // shallows
         body = mix(body, uDeep * lit * 0.32, throat * 0.94);                         // the throat swallows the light
         body = mix(body, uCrest * 1.25 * lit + uSunColor * thru * 0.35 * sun, clamp(face * 1.5, 0.0, 0.8));          // light through the face of a machine's wave
         vec3 col = mix(body, refl, fres * (1.0 - 0.7 * throat));
         col += uSunColor * glint * 16.0 * mix(1.0, 0.5, uNight);
-        // Whitecaps: a dense lip at the crest and a lace trail behind it; stronger in rough seas.
-        float slope = length(vG);
-        float cap = smoothstep(0.35, 1.05, hh + (n1.b - 0.5) * 1.6) * smoothstep(0.03, 0.2, slope + uAmp * 0.03);
-        float lace = smoothstep(0.5, 0.72, n2.b * 0.6 + n1.b * 0.5);
-        float lip = smoothstep(0.72, 1.12, hh + (n1.b - 0.5) * 0.9) * smoothstep(0.4, 0.6, n2.b * 0.55 + n3.b * 0.45);
-        float foam = max(cap * lace, lip) * clamp(uAmp * 0.8, 0.12, 0.85) / (1.0 + dist * 0.004);
+        // Whitecaps: a dense lip at the crest and a web of bubbles trailing behind it; stronger in rough seas.
+        float slope = length(vG), sea = clamp(uAmp * 0.8, 0.12, 0.9);
+        float cap = smoothstep(0.5, 1.2, hh + (n1.b - 0.5) * 1.5) * smoothstep(0.03, 0.2, slope + uAmp * 0.03);
+        float foam = lather(g + d * 2.0, cap * (0.35 + 0.6 * sea)) * sea / (1.0 + dist * 0.004);
         // Surf: a churning edge on the land plus sets of ragged lines rolling in towards it.
         float ragged = shore + (n2.b - 0.5) * 5.0 + (n1.b - 0.5) * 5.0;
         float sets = pow(0.5 + 0.5 * sin(ragged * 1.05 + uTime * 1.15), 5.0) * smoothstep(11.0, 2.0, shore);
         float wash = smoothstep(3.4, 0.4, ragged + sin(uTime * 0.8 + vW.x * 0.07) * 0.9);
-        float surf = max(wash, sets * 0.8) * smoothstep(0.34, 0.62, n2.b * 0.5 + n3.b * 0.5) / (1.0 + dist * 0.003);
+        float surf = lather(g, max(wash, sets * 0.75)) / (1.0 + dist * 0.003);
         foam = max(max(foam, surf * 0.9), pock * 0.18);
         foam = max(foam, froth * 0.92 / (1.0 + dist * 0.0016));
         vec3 foamCol = mix(vec3(0.92), uFogColor, 0.25) * mix(1.0, 0.4, uNight) * mix(0.62, 1.0, sun);
@@ -199,7 +201,7 @@ export function hugMaterial(uniforms, { body, lift = 0.07, extra = {}, head = ''
     fragmentShader: /* glsl */ `
       uniform float uTime; uniform sampler2D uNoise; uniform vec3 uCrest;
       ${Object.entries(extra).map(([k, v]) => `uniform ${v?.isColor ? 'vec3' : 'float'} ${k};`).join('\n')}
-      ${SKY_GLSL} ${FOG_GLSL} ${SHADOW_GLSL}
+      ${SKY_GLSL} ${FOAM_GLSL} ${FOG_GLSL} ${SHADOW_GLSL}
       varying vec3 vW; varying vec2 vUv; varying float vA;
       void main() {
         vec3 col = vec3(1.0); float alpha = vA, sun = stormShadow(vW);

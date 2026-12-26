@@ -118,11 +118,11 @@ export class Falls {
   }
 
   /** Mist standing in the pools. */
-  update(time, dt, particles) {
+  update(time, dt, particles, near) {
     if (!this.track.falls.length || dt <= 0) return;
     const p = {}, { half } = this.track, R = Math.random;
     for (this.carry += dt * 75; this.carry > 1; this.carry--) for (const f of this.track.falls) {
-      const big = clamp(f.drop / 50, 0.3, 1), s = f.s1 - 14 + R() * 22; this.track.at(s, (R() * 2 - 1) * half, p);
+      if (near && !near(this.track.at(f.s1, 0, p))) continue; const big = clamp(f.drop / 50, 0.3, 1), s = f.s1 - 14 + R() * 22; this.track.at(s, (R() * 2 - 1) * half, p);
       particles.emit(time, p.x, p.y + 0.6, p.z, p.tx * 5 + (R() - 0.5) * 4, (3 + R() * 10) * big, p.tz * 5 + (R() - 0.5) * 4, 1.3 + R() * 1.3, (2.4 + R() * 3.6) * big, R() < 0.7 ? MIST : SPRAY);
     }
   }

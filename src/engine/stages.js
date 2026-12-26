@@ -1,6 +1,7 @@
 // A sprint's scenery changes on the way: every course is told in legs, each with its own land, plants and landmarks. Also what stands
 // at both ends: grandstands, flags and boards that count down the distance. Static, except for what `update` moves.
-// Courses are matched by id; any other sprint gets one leg in the colours of its biome, and still the start and finish.
+// The content says which legs a course has (`legs`, docs/CONTENT.md). The first two courses have theirs here. Any other sprint gets one leg in the
+// colours of its biome, and still the start and finish.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTexture, shyInstances } from './glsl.js';
@@ -20,7 +21,7 @@ const LEGS = {
     { to: 1, set: 'needles', plants: false, land: { low: '#6d93b4', mid: '#a7cfe6', high: '#f3fbff', rock: '#5b8fb8' } },
   ],
 };
-const SIGHT = 1500;                    // metres to the furthest scenery drawn. The haze has it by then
+export const SIGHT = 1500;                    // metres to the furthest scenery drawn. The haze has it by then
 const BLOCK = 420;                     // scenery is kept in stretches this long, so what is out of sight costs nothing
 const CLOTH = ['#ff4b2b', '#ffc21f', '#21c8e8', '#f4f7fb', '#7b5cff', '#2fd07a', '#ff5fa2', '#22314d'];
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler();
@@ -28,7 +29,7 @@ const mat = (x, y, z, ry = 0, sx = 1, sy = sx, sz = sx, rx = 0, rz = 0) => M.com
 const C = (c, k = 1) => new THREE.Color(c).multiplyScalar(k);
 
 /** One colour for a whole piece, so that many can be merged into one mesh. `fade(y)`: brightness by height. */
-function paint(geo, color, fade) {
+export function paint(geo, color, fade) {
   const g = geo.index ? geo.toNonIndexed() : geo, n = g.attributes.position.count, a = new Float32Array(n * 3), k = C(color); if (g !== geo) geo.dispose();
   for (let i = 0; i < n; i++) { const f = fade ? fade(g.attributes.position.getY(i)) : 1; a[i * 3] = k.r * f; a[i * 3 + 1] = k.g * f; a[i * 3 + 2] = k.b * f; }
   g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g;
@@ -37,22 +38,29 @@ const merge = (bits) => { const g = mergeGeometries(bits); bits.forEach((b) => b
 const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 const cyl = (a, b, h, n, x = 0, y = 0, z = 0) => new THREE.CylinderGeometry(a, b, h, n).translate(x, y, z);
 
+/** What a leg can be made of: each has a method of the same name below. */
+export const SETS = ['basalt', 'caldera', 'delta', 'beacons', 'station', 'needles'];
+const STRIPES = ['#e8402a', '#1f86c9', '#e0a21c', '#2f9e6a'];     // lighthouses, one colour to a leg
+
 export class Stages {
   constructor(world) {
     this.world = world; this.track = world.track; this.rand = rng(world.theme.seed + 16); this.feet = []; this.blocks = []; this.spin = []; this.pulses = []; this.vents = []; this.carry = 0;
-    const own = LEGS[this.track.def.id]; this.legs = own || [{ to: 1 }];
+    const { id, legs } = this.track.def, known = (l) => Number.isFinite(l?.to) && (!l.set || SETS.includes(l.set)), own = Array.isArray(legs) && legs.length && legs.every(known) ? legs : LEGS[id]; this.legs = own || [{ to: 1 }];
     this.looks = new Map(this.legs.map((l) => [l, l.land && Object.fromEntries(Object.entries(l.land).map(([k, c]) => [k, C(c)]))]));
   }
   leg(s) { const t = s / this.track.length; return this.legs.find((l) => t < l.to) || this.legs[this.legs.length - 1]; }
   /** Land colours at s, or null for the biome's own. */
   look(s) { return this.looks.get(this.leg(s)); }
   /** The ground on which plants may grow. */
-  green(p) { return this.leg(this.track.locate(p.x, p.z, -1, this.loc ||= {}).s).plants !== false; }
+  green(p) { return this.legAt(p).plants !== false; }
+  legAt(p) { return this.leg(this.track.locate(p.x, p.z, -1, this.loc ||= {}).s); }
+  /** What grows on a leg: a river delta has palms, except in the ice. The rest is as the biome has it. */
+  kind(l, usual) { return l.set === 'delta' && usual !== 'city' && this.world.theme.biome !== 'arctic' ? 'palm' : usual; }
 
   /** Everything that stands along the course. The islands have to be there already. */
   build() {
-    const T = this.track, L = T.length; let from = 0;
-    for (const l of this.legs) { if (l.set) this[`_${l.set}`](from * L, Math.min(1, l.to) * L); from = l.to; }
+    const T = this.track, L = T.length; let from = 0; this.told = {};
+    for (const l of this.legs) { this.now = l; if (l.set) { this.told[l.set] = (this.told[l.set] || 0) + 1; this[`_${l.set}`](from * L, Math.min(1, l.to) * L); } from = l.to; }
     this._ends(); this._boards();
     if (this.world.theme.biome === 'arctic') this._aurora();
   }
@@ -72,14 +80,16 @@ export class Stages {
   // ---- Ember Falls ----
   /** Six-sided columns in clusters, tallest in the middle, like organ pipes out of the sea. */
   _columns(list, x, y, z, R, H, warm = 0) {
-    const { rand } = this, w = 1.75, n = Math.ceil(R / w);
+    const { rand } = this, w = 1.75, n = Math.ceil(R / w), stone = this._stone();
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
       const dx = (i + (j % 2) * 0.5) * w * 1.74, dz = j * w * 1.5, d = Math.hypot(dx, dz) / R; if (d > 1) continue;
       const h = H * (1 - d ** 1.6) * (0.72 + rand() * 0.34) + 1.2;
-      list.push({ m: mat(x + dx, y - 5, z + dz, 0, w, h + 5, w), c: C(rand() < 0.5 ? '#5a4a47' : '#6d5850', 0.62 + rand() * 0.45).lerp(C('#a4512c'), warm * rand() * 0.6) });
+      list.push({ m: mat(x + dx, y - 5, z + dz, 0, w, h + 5, w), c: C(rand() < 0.5 ? stone[0] : stone[1], 0.62 + rand() * 0.45).lerp(C('#a4512c'), warm * rand() * 0.6) });
     }
     this.feet.push({ x, z, r: R * 0.92 });
   }
+  /** Two shades of basalt, towards the leg's own rock where the content has painted it. */
+  _stone(l = this.now) { const own = this.track.def.legs && l?.land?.rock; return ['#5a4a47', '#6d5850'].map((c) => (own ? C(c).lerp(C(own, 1.35), 0.6) : C(c))); }
   _hex() { return merge([paint(cyl(0.98, 1.02, 1, 6, 0, 0.5, 0), '#ffffff', (y) => 0.55 + 0.45 * y), paint(cyl(0.72, 0.98, 0.012, 6, 0, 1.006, 0), '#ffd9b8')]); }
   _basalt(a, b, far = 1, warm = 0) {
     const { rand } = this, list = [];
@@ -111,7 +121,7 @@ export class Stages {
       const l = c.createLinearGradient(0, 0, W, 0); l.addColorStop(0, '#3a0a02'); l.addColorStop(0.2, '#ff5a10'); l.addColorStop(0.5, '#ffc23a'); l.addColorStop(0.8, '#ff5a10'); l.addColorStop(1, '#3a0a02'); c.fillStyle = l; c.fillRect(0, 0, W, H);
       for (let i = 0; i < 90; i++) { const x = rand() * W, y = rand() * H, r = 3 + rand() * 11; c.fillStyle = `rgba(${40 + rand() * 40},8,2,${0.35 + rand() * 0.5})`; for (const o of [-H, 0, H]) { c.beginPath(); c.ellipse(x, y + o, r * 0.7, r * 1.6, rand(), 0, 7); c.fill(); } }
     });
-    map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(1, 1.6); this.lava = map;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(1, 1.6); (this.lava ||= []).push(map);
     const hot = new THREE.MeshBasicMaterial({ map, color: C('#ffffff', 1.55), side: THREE.DoubleSide });
     this.add(g, hot, flows); this.add(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: C('#ff7a1c', 1.3), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }), pools);
   }
@@ -148,7 +158,7 @@ export class Stages {
     }
     if (!list.length) return;
     const bits = [paint(cyl(3.2, 5.4, 4.6, 8, 0, 0, 0), '#5b6880'), paint(cyl(1.85, 1.85, 0.3, 16, 0, 14.4, 0), '#26303f'), paint(new THREE.ConeGeometry(1.5, 1.5, 16).translate(0, 17.6, 0), '#e8402a'), paint(cyl(0.07, 0.07, 1.8, 6, 0, 19, 0), '#dfe8f2')];
-    for (let i = 0; i < 6; i++) bits.push(paint(cyl(1.72 - i * 0.1, 1.82 - i * 0.1, 2.05, 16, 0, 3.2 + i * 2.05, 0), i % 2 ? '#f2f7fc' : '#e8402a'));
+    for (let i = 0; i < 6; i++) bits.push(paint(cyl(1.72 - i * 0.1, 1.82 - i * 0.1, 2.05, 16, 0, 3.2 + i * 2.05, 0), i % 2 ? '#f2f7fc' : STRIPES[(this.told.beacons - 1) % STRIPES.length]));
     for (let i = 0; i < 6; i++) { const t = (i / 6) * 6.283; bits.push(paint(cyl(0.05, 0.05, 2.2, 5, Math.cos(t) * 1.2, 15.6, Math.sin(t) * 1.2), '#26303f')); }
     this.add(merge(bits), this._std('#ffffff', { vertexColors: true, roughness: 0.5 }), list);
     this.add(new THREE.SphereGeometry(0.85, 14, 10), new THREE.MeshBasicMaterial({ color: C('#fff2c4', 2.4) }), heads);
@@ -159,7 +169,7 @@ export class Stages {
   }
   /** The relay itself: domes, a great dish that follows the pulse, huts with lit windows, masts, and rings of light running up the tower. */
   _station(a, b) {
-    const { rand } = this, domes = [], pods = [], masts = [], tips = [], seen = [];
+    const { rand } = this, domes = [], pods = [], masts = [], tips = [], seen = [], huts = [];
     const put = (s, side, off, room) => { const p = this._spot(s, side, off, room, false); if (!p || seen.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < (o.room + room) * 0.9)) return null; p.room = room; seen.push(p); return p; };
     const deck = (p, r) => { pods.push({ m: mat(p.x, p.y, p.z, p.yaw, r, 1, r) }); this.feet.push({ x: p.x, z: p.z, r }); };
     const mid = (a + b) / 2;
@@ -167,7 +177,7 @@ export class Stages {
     for (let s = a + 45; s < b; s += 38) for (const side of [-1, 1]) {
       if (rand() < 0.4) continue; const r = 4.5 + rand() * 3.5, p = put(s, side, r + 12 + rand() * 10, r); if (!p) continue; deck(p, r);
       if (rand() < 0.6) domes.push({ m: mat(p.x, p.y + 1.5, p.z, rand() * 6, r * 0.78) }); else { const h = 11 + rand() * 9; masts.push({ m: mat(p.x, p.y + 1.4, p.z, p.yaw, 1, h, 1) }); tips.push({ m: mat(p.x, p.y + 1.6 + h, p.z, 0, 0.42), c: C(rand() < 0.5 ? '#ff3b30' : '#36f2ff', 2) }); }
-      const q = put(s + 17, side, 13, 4); if (q) this.huts = [...(this.huts || []), { m: mat(q.x, q.y + 1.5, q.z, q.yaw + Math.PI / 2) }], deck(q, 4.4);
+      const q = put(s + 17, side, 13, 4); if (q) { huts.push({ m: mat(q.x, q.y + 1.5, q.z, q.yaw + Math.PI / 2) }); deck(q, 4.4); }
     }
     this.add(merge([paint(cyl(1, 1, 0.5, 24, 0, 1.25, 0), '#8b98aa'), paint(cyl(1.02, 1.02, 0.12, 24, 0, 1.44, 0), '#ffb01f'), ...[0, 1, 2, 3, 4].map((i) => paint(cyl(0.06, 0.07, 9, 7, 0.8 * Math.cos(i * 1.257), -3.2, 0.8 * Math.sin(i * 1.257)), '#4c5a6e'))]), this._std('#ffffff', { vertexColors: true, metalness: 0.3 }), pods);
     // A radome: white panels with dark seams, and a warm glow at the foot.
@@ -175,8 +185,8 @@ export class Stages {
     this.add(up(shell), this._std('#eaf2fa', { flatShading: true, roughness: 0.35, emissive: '#5fb4d8', emissiveIntensity: 0.12 }), domes);
     this.add(up(seams), new THREE.MeshBasicMaterial({ color: '#5c7690', wireframe: true, transparent: true, opacity: 0.55 }), domes);
     const bits = [paint(box(9, 3.2, 3.6, 0, 1.6, 0), '#e0562c'), paint(box(9.2, 0.3, 3.8, 0, 3.3, 0), '#f2f7fc'), paint(cyl(0.3, 0.3, 1.4, 10, 2.8, 4, 0), '#7f8da0')];
-    this.add(merge(bits), this._std('#ffffff', { vertexColors: true, roughness: 0.5 }), this.huts);
-    this.add(merge([-3, -1, 1, 3].flatMap((x) => [1.84, -1.84].map((z) => box(1.2, 1, 0.08, x, 1.9, z)))), new THREE.MeshBasicMaterial({ color: C('#ffc875', 1.5) }), this.huts);
+    this.add(merge(bits), this._std('#ffffff', { vertexColors: true, roughness: 0.5 }), huts);
+    this.add(merge([-3, -1, 1, 3].flatMap((x) => [1.84, -1.84].map((z) => box(1.2, 1, 0.08, x, 1.9, z)))), new THREE.MeshBasicMaterial({ color: C('#ffc875', 1.5) }), huts);
     const mast = [paint(cyl(0.12, 0.3, 1, 6, 0, 0.5, 0), '#b9c6d6')]; for (let i = 1; i < 6; i++) mast.push(paint(box(1.7 - i * 0.2, 0.012, 0.16, 0, i / 6, 0), '#e0562c'));
     this.add(merge(mast), this._std('#ffffff', { vertexColors: true, metalness: 0.4 }), masts); this.add(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial(), tips);
   }
@@ -260,7 +270,7 @@ export class Stages {
     for (let left = 500; left < L - 200; left += 500) for (const side of [-1, 1]) {
       let p = null, s = L - left; for (let k = 0; k < 6 && !p; k++) p = this._spot(s + k * 0.5, side, 5.5, 4, false); if (!p) continue;
       const map = canvasTexture(256, 128, (c, W, H) => { c.fillStyle = '#0b1a30'; c.fillRect(0, 0, W, H); c.strokeStyle = '#28f0c0'; c.lineWidth = 8; c.strokeRect(6, 6, W - 12, H - 12); c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = 'italic 800 74px "Barlow Condensed", Impact, sans-serif'; c.fillText(left >= 1000 ? `${(left / 1000).toFixed(1)} KM` : `${left} M`, W / 2, 74); c.fillStyle = '#28f0c0'; c.font = '700 27px "Barlow Condensed", Impact, sans-serif'; c.fillText('TO FINISH', W / 2, 108); });
-      const b = new THREE.Mesh(g, this._std('#ffffff', { map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: glow })); b.position.set(p.x, p.y + 4.6, p.z); b.rotation.y = p.yaw + Math.PI + side * 0.25; this.world.scene.add(b); post.push({ m: mat(p.x, p.y, p.z) });
+      const b = new THREE.Mesh(g, this._std('#ffffff', { map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: glow })); b.position.set(p.x, p.y + 4.6, p.z); b.rotation.y = p.yaw + Math.PI + side * 0.25; this.world.scene.add(b); this.keep(b, { center: p, radius: 6 }); post.push({ m: mat(p.x, p.y, p.z) });
     }
     this.add(cyl(0.16, 0.2, 9, 8, 0, 0, 0), this._std('#39424d'), post);
   }
@@ -270,10 +280,10 @@ export class Stages {
     const { set } = this.leg(o.s), w = o.span, h = o.height, add = (g, m) => { const q = new THREE.Mesh(g, m); group.add(q); return q; };
     if (set === 'caldera' || set === 'basalt' || (set === 'delta' && this.track.h)) {
       // Rock grown over the course, column by column.
-      const bits = [], N = 34, { rand } = this;
+      const bits = [], N = 34, { rand } = this, tone = this.track.def.legs ? this._stone(this.leg(o.s)) : ['#54443f', '#6e4c3c'];
       for (let layer = 0; layer < 3; layer++) for (let i = 0; i <= N; i++) {
         const u = (i / N) * 2 - 1, x = u * (w / 2 + 2.6), up = h * 1.12 * Math.sqrt(Math.max(0, 1 - Math.abs(u) ** 3.4)), thick = 3.4 + 4.6 * Math.abs(u) ** 3 + rand() * 1.8, end = Math.abs(u) > 0.93, y = end ? -5 : up - 0.6 - rand() * 0.8;
-        bits.push(paint(cyl(1.25, 1.25, (end ? up + 6 : thick + 0.8), 6, x, y + (end ? up + 6 : thick + 0.8) / 2, (layer - 1) * 2.1 + (i % 2) * 1), rand() < 0.5 ? '#54443f' : '#6e4c3c', () => 0.8 + 0.3 * rand()));
+        bits.push(paint(cyl(1.25, 1.25, (end ? up + 6 : thick + 0.8), 6, x, y + (end ? up + 6 : thick + 0.8) / 2, (layer - 1) * 2.1 + (i % 2) * 1), rand() < 0.5 ? tone[0] : tone[1], () => 0.8 + 0.3 * rand()));
       }
       add(merge(bits), this._std('#ffffff', { vertexColors: true, flatShading: true, roughness: 0.85 })); return true;
     }
@@ -298,6 +308,17 @@ export class Stages {
     }
     return true;
   }
+  /** A mesh of loose triangles that runs the whole length, in squares of the map instead. */
+  cut(mesh, size = 500) {
+    const { geometry: g, material } = mesh, names = Object.keys(g.attributes), p = g.attributes.position.array, by = new Map();
+    for (let i = 0; i < p.length; i += 9) { const k = `${Math.floor(p[i] / size)},${Math.floor(p[i + 2] / size)}`; if (!by.has(k)) by.set(k, []); by.get(k).push(i); }
+    for (const list of by.values()) {
+      const part = new THREE.BufferGeometry();
+      for (const n of names) { const from = g.attributes[n].array, to = new Float32Array(list.length * 9); list.forEach((at, i) => to.set(from.subarray(at, at + 9), i * 9)); part.setAttribute(n, new THREE.BufferAttribute(to, 3)); }
+      part.computeBoundingSphere(); const m = new THREE.Mesh(part, material); this.world.scene.add(m); this.keep(m, part.boundingSphere);
+    }
+    g.dispose();
+  }
   /** Leaves `mesh` out of sight for viewports further away than anybody can see. */
   keep(mesh, sphere) { this.blocks.push({ mesh, x: sphere.center.x, z: sphere.center.z, r: sphere.radius }); }
   /** Before drawing the view from around `focus`. */
@@ -312,7 +333,7 @@ export class Stages {
       head.rotation.y = yaw + Math.sin(time * 0.16) * 0.8;
       rings.forEach((r, i) => { const f = (time * 0.35 + i / 3) % 1; r.position.z = 9 + f * 42; r.scale.setScalar(2 + f * 9); r.material.opacity = smooth(0, 0.12, f) * (1 - f) * 0.8; });
     }
-    if (this.lava) this.lava.offset.y = (time * 0.055) % 1;
+    for (const l of this.lava || []) l.offset.y = (time * 0.055) % 1;
     if (dt <= 0 || !this.vents.length) return;
     const near = this.vents.filter((v) => boats.some((b) => Math.hypot(b.x - v.x, b.z - v.z) < 420)), R = Math.random; if (!near.length) return;
     for (this.carry += dt * 9 * near.length; this.carry > 1; this.carry--) { const v = near[Math.floor(R() * near.length)]; this.world.particles.emit(time, v.x + (R() - 0.5) * 12, v.y, v.z + (R() - 0.5) * 12, (R() - 0.5) * 2, 3 + R() * 4, (R() - 0.5) * 2, 2 + R() * 1.6, 3.5 + R() * 4, MIST); }

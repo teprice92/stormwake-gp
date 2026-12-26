@@ -51,14 +51,21 @@ export function configureWaves(amp, speed, levels = null) {
 export function setSea(k) { waveState.amp = Math.min(HIGHEST, Math.max(0.05, waveState.base * k)); }
 
 // Whirlpools and wave trains (waterToys.js), on top of the open sea. Both lists belong to the race that stepped last.
-export const TOYS = 4;                 // the most of each. The shaders have room for no more
+export const TOYS = 4;                 // the most of each that the shaders have room for. A course may have more: showToys picks the nearest
 const STILL = 0.55;                    // share of the sea's own waves that a whirlpool swallows at its middle
 /** What the shaders are given: filled by setToys, uploaded as uniforms (world.js). `pools`: x, z, radius, depth. `turn`: spin times power.
  *  `lanes`: x, z, tx, tz. `size`: half length, half width, bend, wave number. `wave`: height now, phase, warning 0..1, height of a full wave. */
 export const toyState = { pools: new Float32Array(TOYS * 4), turn: new Float32Array(TOYS), lanes: new Float32Array(TOYS * 4), size: new Float32Array(TOYS * 4), wave: new Float32Array(TOYS * 4), count: [0, 0] };
 let pools = [], trains = [];
-export function setToys(p = [], m = []) {
-  const t = toyState; pools = p; trains = m; t.count[0] = p.length; t.count[1] = m.length;
+export function setToys(p = [], m = []) { pools = p; trains = m; upload(p, m); }
+/** Just before a view round (x, z) is drawn. The physics above always counts them all. */
+export function showToys(x, z) {
+  if (pools.length <= TOYS && trains.length <= TOYS) return;
+  const near = (list) => (list.length <= TOYS ? list : list.map((o) => [(o.x - x) ** 2 + (o.z - z) ** 2, o]).sort((a, b) => a[0] - b[0]).slice(0, TOYS).map((q) => q[1]));
+  upload(near(pools), near(trains));
+}
+function upload(p, m) {
+  const t = toyState; p = p.slice(0, TOYS); m = m.slice(0, TOYS); t.count[0] = p.length; t.count[1] = m.length;
   for (let i = 0; i < p.length; i++) { const o = p[i]; t.pools.set([o.x, o.z, o.r, o.depth], i * 4); t.turn[i] = o.spin * o.power; }
   for (let i = 0; i < m.length; i++) { const o = m[i]; t.lanes.set([o.x, o.z, o.tx, o.tz], i * 4); t.size.set([o.long, o.wide, o.bend, o.wave], i * 4); t.wave.set([o.amp * o.env, o.run % (Math.PI * 2), o.phase === 'tell' ? o.on : 0, o.amp], i * 4); }
 }
