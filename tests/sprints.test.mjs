@@ -7,13 +7,13 @@ import { validateSprint, validateWeatherProfile, validateHazardProfile } from '.
 import { RIVALS } from '../src/content/rivals.js'
 import { TIME_TARGETS } from '../src/content/rules.js'
 
-test('sprint IDs stay separate from circuits, home rivals and circuit medals', () => {
-  assert.deepEqual(SPRINTS.map(s => s.id).sort(), ['ember-falls', 'polar-relay'])
+test('sprint IDs stay separate from circuits and home rivals, and the first two keep their records without medals', () => {
+  assert.deepEqual(SPRINTS.slice(0, 2).map(s => s.id), ['ember-falls', 'polar-relay'])
   for (const { id } of SPRINTS) {
     assert.ok(!TRACKS.some(t => t.id === id))
     assert.ok(!RIVALS.some(r => r.trackId === id))
-    assert.ok(!Object.hasOwn(TIME_TARGETS, id))
   }
+  for (const { id } of SPRINTS.slice(0, 2)) assert.ok(!Object.hasOwn(TIME_TARGETS, id))
 })
 
 for (const course of SPRINTS) {
@@ -35,7 +35,8 @@ for (const course of SPRINTS) {
     assert.ok(props.some(p => p.type === 'boost' && p.t > 0 && p.t < checkpoints[0]))
   })
 
-  test(course.name + ' resolves weather and race-only hazards', () => {
+  // What the later ones have is checked in sprint-expansion-content.test.mjs.
+  if (SPRINTS.indexOf(course) < 2) test(course.name + ' resolves weather and race-only hazards', () => {
     const polar = course.id === 'polar-relay'
     const weather = weatherForTrack(course)
     assert.deepEqual(weather, SPRINT_WEATHER_PROFILES[course.id])

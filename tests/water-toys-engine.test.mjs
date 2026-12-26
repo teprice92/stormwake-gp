@@ -4,7 +4,7 @@ import { Boat, normalizeBoost } from '../src/engine/boat.js'
 import { Race } from '../src/engine/race.js'
 import { Track } from '../src/engine/track.js'
 import { WaterToys, toyNames } from '../src/engine/waterToys.js'
-import { configureWaves, setToys, toyState, waveHeight, waveSample } from '../src/engine/waves.js'
+import { configureWaves, setToys, showToys, toyState, waveHeight, waveSample } from '../src/engine/waves.js'
 import { resolveTheme } from '../src/engine/content.js'
 import { TRACKS, hazardsForTrack, weatherAt } from '../src/content/tracks.js'
 import { BOATS } from '../src/content/boats.js'
@@ -119,7 +119,9 @@ test('toys go with their race, and a broken profile makes none', () => {
   make([POOL], [MACHINE]); assert.deepEqual([...toyState.count], [1, 1]); configureWaves(1, 1); assert.deepEqual([...toyState.count], [0, 0])
   for (const bad of [null, undefined, {}, { whirlpools: 3, waveMachines: null }]) { const t = new WaterToys(track, bad); t.step(DT, 1); assert.equal(t.active, false); assert.equal(t.ahead(0), null) }
   const w = make([{ t: NaN, radius: 'big' }], [{}]); w.step(DT, 2.5); assert.ok(Number.isFinite(waveHeight(w.pools[0].x, w.pools[0].z, 1)))
-  assert.equal(make(Array(9).fill(POOL), []).pools.length, 4)
+  // A long course may have more than the shaders hold: the boats feel them all, and a view is drawn with the nearest.
+  const many = make(Array.from({ length: 9 }, (_, i) => ({ ...POOL, t: 0.1 + i * 0.09 })), []); many.step(DT, 1); assert.equal(many.pools.length, 9); assert.equal(toyState.count[0], 4)
+  for (const p of many.pools) { showToys(p.x + 2, p.z); assert.equal(toyState.count[0], 4); assert.ok(Math.hypot(toyState.pools[0] - p.x, toyState.pools[1] - p.z) < 0.01); assert.ok(waveHeight(p.x, p.z, 1) < waveHeight(p.x + p.r * 3, p.z, 1)) }
 })
 
 test('track select names the hazards, and none for a time trial', () => {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { TRACKS } from '../src/content/tracks.js'
+import { SPRINTS, TRACKS } from '../src/content/tracks.js'
 import { TIME_TRIAL, TIME_TARGETS, medalForTime } from '../src/content/rules.js'
 import { validateRules, validateGhost } from '../src/content/schema.js'
 
@@ -11,10 +11,11 @@ test('solo one-lap rules require an empty start and no opponents', () => {
     assert.equal(validateRules({ ...TIME_TRIAL, ...change }).ok, false)
 })
 
-test('all six courses award the highest qualifying medal including ties', () => {
+test('every course with targets awards the highest qualifying medal including ties', () => {
   assert.equal(TRACKS.length, 6)
-  assert.deepEqual(Object.keys(TIME_TARGETS).sort(), TRACKS.map(t => t.id).sort())
-  for (const { id } of TRACKS) {
+  for (const { id } of TRACKS) assert.ok(TIME_TARGETS[id], id)
+  for (const id of Object.keys(TIME_TARGETS)) {
+    assert.ok([...TRACKS, ...SPRINTS].some(t => t.id === id), id)
     const { gold, silver, bronze } = TIME_TARGETS[id]
     assert.ok(0 < gold && gold < silver && silver < bronze && Number.isFinite(bronze))
     for (const [time, medal] of [[gold, 'gold'], [gold + .001, 'silver'], [silver, 'silver'],
