@@ -1,9 +1,5 @@
 // Which music plays when, and the crossfades between.
 
-/** Loop points in seconds, for files that are not cut as clean loops: { 'race-mango-bay': [8.0, 104.0] }.
- *  Playback starts at 0, so anything before the first number is an intro heard once. */
-export const LOOPS = {};
-
 const FADE = { menu: 1.4, race: 0.9, final: 0.5, results: 0.35, off: 0.8 };
 const FINAL_RATE = 1.06;     // final lap without its own file: the same music, about a semitone up
 
@@ -71,10 +67,10 @@ export class Music {
   _play({ name, buffer }, fade, { loop = true, at = 0 } = {}) {
     this._fade(fade);
     const c = this.ctx, t = c.currentTime, src = c.createBufferSource(), gain = c.createGain();
-    const [a, b] = LOOPS[name] || edges(buffer);
+    const cut = this.assets.clips?.[name]?.loop, [a, b] = cut || edges(buffer);      // loop points from the index, for files not cut as clean loops
     src.buffer = buffer;
     if (loop) { src.loop = true; src.loopStart = a; src.loopEnd = b; }
-    const from = at || (LOOPS[name] ? 0 : a);
+    const from = at || (cut ? 0 : a);                    // anything before them is an intro heard once
     gain.gain.value = 0; gain.gain.setTargetAtTime(1, t, fade / 4);
     src.connect(gain); gain.connect(this.out); src.start(t, from);
     this.cur = { name, src, gain, loop, rate: 1, t, from, a, b };

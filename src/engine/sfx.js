@@ -1,4 +1,6 @@
-// One-shot effects, all synthesised. The complex ones are baked into short buffers once, so playing them is cheap.
+// One-shot effects: a recording where there is one (soundSlots.js), otherwise a stand-in made here. The complex stand-ins are baked into
+// short buffers once, so playing them is cheap.
+import { BY, MOTOR, SHOTS, SLOT_OF } from './soundSlots.js';
 
 /** Build a buffer by filling each channel with fn(samples, sampleRate), then scale the peak to 0.9. */
 export function bake(c, seconds, fn, channels = 1) {
@@ -66,8 +68,9 @@ const GAP = { plunge: 1, splashdown: 0.3, smash: 0.2, hit: 0.07, draft: 1.2, lan
 const LEVEL = { count: 3.8, go: 1.9, land: 0.72, plunge: 1.3, splashdown: 1.1, smash: 1.2, activate: 1.6, eye: 1.6, pickup: 1.3, pickupRed: 1.5, ring: 1.6, ringMiss: 1.1, jump: 1.25, draft: 1.6, 'hail-police': 1.5, 'hail-tour': 1.7, 'hail-creature': 1.5, foul: 1.4, fair: 1.5, gust: 1.2, thunder: 1.5, boostStart: 1.7, checkpoint: 1.8, launch: 1.8, lap: 1.8, finish: 1.4, rival: 1.5, rivalDown: 1.6 };
 
 export class Sfx {
-  constructor(ctx, out) {
-    this.c = ctx; this.out = out; this.last = {}; this.level = 1;
+  /** `take(slot)`: a recording as { buffer, gain }, or null. */
+  constructor(ctx, out, take = () => null) {
+    this.c = ctx; this.out = out; this.take = take; this.last = {}; this.level = 1;
     this.noise = whiteNoise(ctx); this.splash = splashBuffer(ctx); this.crash = crashBuffer(ctx);
   }
 
@@ -113,6 +116,17 @@ export class Sfx {
     s.connect(lp); lp.connect(g); g.connect(this.out); s.start();
   }
 
+  /** Play a recording. False if there is none. `length` cuts it short with a fade. */
+  _clip(slot, { rate = 1, gain = 1, cut = 0, delay = 0, length = 0 } = {}) {
+    const hit = this.take(slot); if (!hit) return false;
+    const c = this.c, s = c.createBufferSource(), g = c.createGain(), t = c.currentTime + delay;
+    s.buffer = hit.buffer; s.playbackRate.value = rate; g.gain.value = hit.gain * gain;
+    if (cut && cut < 16000) { const lp = c.createBiquadFilter(); lp.frequency.value = cut; s.connect(lp); lp.connect(g); } else s.connect(g);
+    g.connect(this.out); s.start(t);
+    if (length && length < hit.buffer.duration / rate) { g.gain.setTargetAtTime(0, t + length, 0.03); s.stop(t + length + 0.2); }
+    return true;
+  }
+
   /** A row of clicks: a pawl on a ratchet, a chain, slats. `bend` below 1 speeds up. */
   _ticks(n, dur, gain, f, { bend = 1, len = 0.022, q = 3, ringing = 0 } = {}) {
     for (let i = 0; i < n; i++) { const delay = dur * ((i + 0.3) / n) ** bend; this._air('bandpass', f, f * 0.8, len, gain, { q, delay, attack: 0.001 }); if (ringing) this._bell(ringing * (1 + 0.04 * (i % 3)), 0.07, gain * 0.4, { delay, ratio: 2.76, bright: 3 }); }
@@ -120,7 +134,17 @@ export class Sfx {
 
   /** Transformation machinery. Every part has its own motor and its own lock, heavy boats sound lower, and each stage locks higher
    *  than the one before, so the sequence can be followed by ear. */
-  machine({ do: what, part, stage, seconds: d }, weight, hull, share) {
+  machine(cue, weight, hull, share) { if (!this._machineClip(cue, weight, share)) this._machineSynth(cue, weight, hull, share); }
+  /** The recorded version: a few shared clips, tuned by part, stage and weight like the stand-ins. */
+  _machineClip({ do: what, part, stage, seconds }, weight, gain) {
+    const p = (1.32 - 0.62 * weight) ** 0.6;
+    if (what === 'move') { const [slot, tune] = MOTOR[part] || MOTOR.foils; return this._clip(slot, { rate: p * tune, gain, length: Math.max(0.12, seconds) }); }
+    if (what === 'lock') return this._clip('machine-lock', { rate: p * (1 + 0.1 * stage), gain });
+    if (what === 'ready') return this._clip(weight > 0.8 ? 'machine-diesel' : 'machine-turbine', { rate: p, gain });
+    if (what === 'back') return this._clip('machine-back', { rate: p, gain, length: Math.max(0.12, seconds) });
+    return what === 'shut' && this._clip('machine-shut', { rate: p, gain });
+  }
+  _machineSynth({ do: what, part, stage, seconds: d }, weight, hull, share) {
     const p = 1.32 - 0.62 * weight, motor = { attack: Math.min(0.05, d * 0.2), hold: 0.75 }; this.level = 1.9 * share; d = Math.max(0.12, d);
     if (what === 'move') switch (part) {
       case 'foils': this._tone(88 * p, 190 * p, d, 0.2, { ...motor, type: 'sawtooth', cut: 500, cutTo: 1300 }); return this._air('bandpass', 700, 1700, d, 0.3, { q: 2.5, ...motor });
@@ -159,7 +183,10 @@ export class Sfx {
   play(name, p = 1) {
     const now = this.c.currentTime;
     if (now - (this.last[name] ?? -9) < (GAP[name] || 0)) return;
-    this.last[name] = now; this.level = LEVEL[name] ?? 1;
+    this.last[name] = now;
+    const slot = SLOT_OF[name], def = SHOTS[slot];
+    if (def) { const how = BY[def.by]?.(p) || {}; if (this._clip(slot, { ...how, rate: (how.rate || 1) * (1 + (def.vary || 0) * (2 * Math.random() - 1)) })) return; }
+    this.level = LEVEL[name] ?? 1;
     const vary = 0.92 + 0.16 * Math.random();
     switch (name) {
       // Menus: drops of water.

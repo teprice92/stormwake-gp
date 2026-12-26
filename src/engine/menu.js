@@ -8,7 +8,7 @@ import { hasRings, ringMode } from './rings.js';
 import { painted, skinsOf } from './unlocks.js';
 import { liverySwatch } from './boatLivery.js';
 import { MEDALS, MEDAL_COLOR, fmtGap, fmtMs } from './trial.js';
-import { styleOf } from './boatShapes.js';
+import { styleOf } from './boatLook.js';
 import { phaseName } from './weather.js';
 import { countsFor } from './rivals.js';
 import { toyNames } from './waterToys.js';
@@ -19,15 +19,19 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 const btn = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; };
 
 /** A sprint for a track card: from left to right, whichever way it really runs, with a chequered end. */
+const runs = new WeakMap();             // sprints never change, and a long one takes a moment to lay out
+const runOf = (def) => { if (!runs.has(def)) runs.set(def, new Track(def)); return runs.get(def); };
+const kmOf = (def) => `${(runOf(def).length / 1000).toFixed(1)} KM`;
 function sprintSvg(def) {
-  const t = new Track(def), a = t.at(0), z = t.at(t.length), turn = -Math.atan2(z.z - a.z, z.x - a.x), cs = Math.cos(turn), sn = Math.sin(turn), at = (s) => { const p = t.at(s); return [(p.x - a.x) * cs - (p.z - a.z) * sn, (p.x - a.x) * sn + (p.z - a.z) * cs]; };
+  const t = runOf(def), a = t.at(0), z = t.at(t.length), turn = -Math.atan2(z.z - a.z, z.x - a.x), cs = Math.cos(turn), sn = Math.sin(turn), at = (s) => { const p = t.at(s); return [(p.x - a.x) * cs - (p.z - a.z) * sn, (p.x - a.x) * sn + (p.z - a.z) * cs]; };
   const pts = []; for (let s = 0; s <= t.length; s += 12) pts.push(at(s)); pts.push(at(t.length));
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, u = w / 100;       // everything drawn is a share of the length
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), add = (name, o) => { const n = document.createElementNS(s.namespaceURI, name); for (const k in o) n.setAttribute(k, o[k]); s.append(n); return n; };
   s.setAttribute('viewBox', `${x0 - 7 * u} ${y0 - 7 * u} ${w + 14 * u} ${h + 14 * u}`); s.setAttribute('aria-hidden', 'true');
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(0)} ${p[1].toFixed(0)}`).join('');
   for (const [wide, color] of [[7, 'rgba(3,10,28,.45)'], [2.8, '#fff']]) add('path', { d, fill: 'none', stroke: color, 'stroke-width': wide * u, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
-  for (const g of t.gates.slice(0, -1)) { const p = at(g); add('circle', { cx: p[0], cy: p[1], r: 1.9 * u, fill: '#28f0c0', stroke: '#03222b', 'stroke-width': 0.7 * u }); }
+  for (const f of t.falls) { const p = at(f.s0), q = at(f.s0 + 2), k = 6 * u / (Math.hypot(q[0] - p[0], q[1] - p[1]) || 1), x = (q[1] - p[1]) * k, y = (q[0] - p[0]) * k; add('path', { d: `M${p[0] - x} ${p[1] + y}L${p[0] + x} ${p[1] - y}`, stroke: '#36c8ff', 'stroke-width': 2.6 * u }); }
+  for (const g of t.gates.slice(0, -1)) { const p = at(g); add('circle', { cx: p[0], cy: p[1], r: (t.gates.length > 14 ? 1.5 : 1.9) * u, fill: '#28f0c0', stroke: '#03222b', 'stroke-width': 0.7 * u }); }
   const [sx, sy] = pts[0], [fx, fy] = pts[pts.length - 1]; add('circle', { cx: sx, cy: sy, r: 3.4 * u, fill: '#ff6a1a' });
   for (let i = 0; i < 9; i++) add('rect', { x: fx + ((i % 3) - 1.5) * 2.7 * u, y: fy + (Math.floor(i / 3) - 1.5) * 2.7 * u, width: 2.75 * u, height: 2.75 * u, fill: i % 2 ? '#fff' : '#0a0f18' });
   return s;
@@ -49,20 +53,17 @@ function trackSvg(def) {
   return s;
 }
 
-const lengths = new WeakMap();
-const lengthOf = (def) => { if (!lengths.has(def)) lengths.set(def, new Track(def).length); return lengths.get(def); };
-
 /** All menu screens. The game owns the state; this draws it and reports choices. */
 export class Menu {
   constructor(root, game) { this.root = root; this.game = game; this.rows = []; this.r = 0; this.c = 0; this.name = null; }
 
   _screen(name, ...nodes) {
-    this.name = name; this.sizer?.disconnect(); this.sizer = null; this.move = this.ask = null; this.rows = []; this.r = this.c = 0;
+    this.name = name; this.sizer?.disconnect(); this.sizer = null; this.move = this.ask = this.leave = null; this.rows = []; this.r = this.c = 0;
     const s = el('section', `screen ${name}`); s.append(...nodes);
     this.root.replaceChildren(s); this.root.hidden = false;
     return s;
   }
-  hide() { this.name = null; this.sizer?.disconnect(); this.sizer = null; this.root.replaceChildren(); this.root.hidden = true; }
+  hide() { this.name = this.leave = null; this.sizer?.disconnect(); this.sizer = null; this.root.replaceChildren(); this.root.hidden = true; }
 
   _grid(rows, r = 0, c = 0) {
     this.rows = rows;
@@ -118,7 +119,7 @@ export class Menu {
     bar.append(fill); b.append(el('span', '', label), bar, val);
     b.setAttribute('role', 'slider'); b.setAttribute('aria-label', `${label} volume`); b.setAttribute('aria-valuemin', 0); b.setAttribute('aria-valuemax', 10);
     const show = () => { const v = audio.volume[bus]; fill.style.width = `${v * 10}%`; val.textContent = v || 'OFF'; b.setAttribute('aria-valuenow', v); };
-    b.step = (v) => { const old = audio.volume[bus]; audio.setVolume(bus, v); show(); if (audio.volume[bus] !== old) audio.play('move'); };
+    b.step = (v) => { const old = audio.volume[bus]; audio.setVolume(bus, v); show(); if (audio.volume[bus] !== old) audio.sample(bus); };
     const drag = (e) => { const r = bar.getBoundingClientRect(); b.step(((e.clientX - r.left) / r.width) * 10); };
     b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); this._select(this.rows.findIndex((r) => r[0] === b), 0); drag(e); });
     b.addEventListener('pointermove', (e) => { if (b.hasPointerCapture(e.pointerId)) drag(e); });
@@ -168,7 +169,7 @@ export class Menu {
       const [p, m, b] = row;
       const k = el('div'); k.style.setProperty('--p', ['#ff7a2b', '#2fd4ff', '#c9d6ea', '#c9d6ea', '#d4ff4a'][i]); k.append(el('b', '', p), el('span', '', m), el('span', '', b)); keys.append(k);
     });
-    const extra = el('div', 'extras'), more = [g.unlocks.any && btn('chip', 'PAINT SHOP', () => g.toGarage()), btn('chip', 'TRACK EDITOR', () => g.toEditor()), this._gfx('chip'), this._full('chip'), this._install()].filter(Boolean);
+    const extra = el('div', 'extras'), more = [g.unlocks.any && btn('chip', 'PAINT SHOP', () => g.toGarage()), btn('chip', 'TRACK EDITOR', () => g.toEditor()), btn('chip', 'SOUND', () => this.sound(() => this.title())), this._gfx('chip'), this._full('chip'), this._install()].filter(Boolean);
     extra.append(...more);
     // Shipped courses only, so the goal doesn't move when somebody saves a track.
     const { total: all, collected: got, balance, any } = g.unlocks;
@@ -180,9 +181,11 @@ export class Menu {
     this.extras = more; this.installChanged();
   }
 
-  /** `cursor` is the footer button to stay on, for actions that redraw this screen. */
+  /** `cursor` is the footer button to stay on, for actions that redraw this screen, or 'tab' for the tabs.
+   *  Circuits and sprints each have a tab with cards of their own, so that neither list crowds out the other. */
   tracks(cursor = null) {
     const g = this.game, { trial } = g, grid = el('div', 'cards'), pick = el('p', 'pick-line'), list = g.trackList();
+    const sprints = !!list[g.trackIndex]?.sprint, ids = [...list.keys()].filter((i) => !!list[i].sprint === sprints), tabbed = list.some((t) => t.sprint), top = tabbed ? 1 : 0;
     grid.tabIndex = -1;
     const hazards = (def) => { return toyNames(!trial && g.content.toys?.(def, g.rules.mode)).map((t) => el('em', 'sky', t)); };
     // Who is waiting there, and what it takes. Under rules that don't count, it stays home.
@@ -193,14 +196,15 @@ export class Menu {
     };
     let edit = null;
     const show = (i) => {                                    // the one place that marks the chosen track
-      cards.forEach((c, j) => { c.classList.toggle('on', i === j); c.setAttribute('aria-pressed', String(i === j)); });
+      cards.forEach((c, j) => { c.classList.toggle('on', ids[j] === i); c.setAttribute('aria-pressed', String(ids[j] === i)); });
       const t = list[i];
       if (edit) { edit.textContent = t.sprint ? 'EDITOR: CIRCUITS ONLY' : 'EDIT THIS TRACK'; edit.classList.toggle('off', !!t.sprint); edit.setAttribute('aria-disabled', String(!!t.sprint)); }
       if (trial) goals(t.def);
       const eyes = eyeCount(t.def), sky = trial ? 'ALWAYS CALM' : g.content.forecast && phaseName(g.content.forecast(t.def).peak);
-      pick.replaceChildren(el('b', '', t.def.name), ...(eyes && !t.random ? [el('em', '', `STORM EYES ${g.finds.of(t.def).length}/${eyes}`)] : []), ...(sky && g.content.weather ? [el('em', 'sky', `FORECAST ${sky}`)] : []), ...boss(t.def), ...hazards(t.def), ...(t.sprint ? [el('em', 'run-tag', `SPRINT, ${(lengthOf(t.def) / 1000).toFixed(1)} KM, ${t.def.checkpoints?.length || 'NO'} CHECKPOINTS`)] : []), el('span', '', t.random ? `A new generated course. ${g.touch.likely ? 'Tap REROLL RANDOM for another.' : 'Press R to reroll.'}` : t.def.description || ''));
+      pick.replaceChildren(el('b', '', t.def.name), ...(eyes && !t.random ? [el('em', '', `STORM EYES ${g.finds.of(t.def).length}/${eyes}`)] : []), ...(sky && g.content.weather ? [el('em', 'sky', `FORECAST ${sky}`)] : []), ...boss(t.def), ...hazards(t.def), ...(t.sprint ? [el('em', 'run-tag', `${kmOf(t.def)}, ${runOf(t.def).gates.length - 1} CHECKPOINTS`)] : []), el('span', '', t.random ? `A new generated course. ${g.touch.likely ? 'Tap REROLL RANDOM for another.' : 'Press R to reroll.'}` : t.def.description || ''));
     };
-    const cards = list.map((t, i) => {
+    const cards = ids.map((i, j) => {
+      const t = list[i];
       const c = btn('card', '');
       const th = t.def.theme || {};
       const css = (v, d) => (typeof v === 'string' ? v : d);
@@ -208,7 +212,7 @@ export class Menu {
       try { art.append(trackSvg(t.def)); } catch (e) { console.warn(`[stormwake] no preview for ${t.def.id}`, e); }
       if (t.custom) art.append(el('span', 'badge custom', 'CUSTOM'));
       if (t.random) art.append(el('span', 'badge', 'RANDOM'));
-      if (t.sprint) art.append(el('span', 'badge run', 'SPRINT'));
+      if (t.sprint) art.append(el('span', 'badge run', kmOf(t.def)));
       const eyes = t.random ? 0 : eyeCount(t.def);
       if (eyes) { const got = g.finds.of(t.def).length, n = el('span', `eyes${got === eyes ? ' all' : ''}`, `${got}/${eyes}`); n.setAttribute('aria-label', `${got} of ${eyes} storm eyes`); art.append(n); }
       const medal = trial && g.trials.best(g.courseOf(t.def))?.medal;
@@ -219,7 +223,7 @@ export class Menu {
       c.onselectitem = () => { g.pickTrack(i); show(i); if (!trial) describe(); };
       // First click chooses, so the footer (and EDIT THIS TRACK) can act on it. A click on the chosen track goes on.
       // Enter and gamepad A arrive as clicks without a pointer, always on the chosen one.
-      c.addEventListener('click', () => { if (i === g.trackIndex) g.toBoats(); else { g.audio.play('move'); this._select(0, i); } });
+      c.addEventListener('click', () => { if (i === g.trackIndex) g.toBoats(); else { g.audio.play('move'); this._select(top, j); } });
       return c;
     });
     grid.append(...cards);
@@ -232,7 +236,7 @@ export class Menu {
       beat.replaceChildren(own, ...(want ? MEDALS.map((m) => { const x = el('span', 'goal'); x.append(this._medal(m), el('b', '', fmtMs(want[m]).slice(0, -4))); if (best && best.timeSec <= want[m]) x.classList.add('won'); return x; }) : [el('span', 'hint', 'No medal times for this track, but your best still counts')]));
     };
     const rules = el('div', 'chips'), info = el('p', 'hint');
-    const chips = g.content.rules.map((r, i) => btn('chip', r.name, () => this._select(1, i)));
+    const chips = g.content.rules.map((r, i) => btn('chip', r.name, () => this._select(top + 1, i)));
     // Ring Master depends on the track too: without rings it is a plain race.
     const describe = () => {
       const r = g.content.rules[g.rulesIndex], def = list[g.trackIndex]?.def, P = r.scoring;
@@ -250,7 +254,7 @@ export class Menu {
     rules.append(el('span', 'lbl', 'RULES'), ...chips, info);
     // How good the rivals are. It holds for every ruleset and is remembered.
     const rivals = el('div', 'chips'), say = el('p', 'hint');
-    const levels = LEVELS.map((l, i) => btn('chip', l.name, () => this._select(2, i)));
+    const levels = LEVELS.map((l, i) => btn('chip', l.name, () => this._select(top + 2, i)));
     const grade = (i, save = true) => {
       if (save) g.setDifficulty(LEVELS[i].id);
       levels.forEach((b, j) => { b.classList.toggle('on', i === j); b.setAttribute('aria-pressed', String(i === j)); });
@@ -266,20 +270,26 @@ export class Menu {
     if (g.content.randomTrack) bottom.push(btn('btn', 'REROLL RANDOM', () => g.reroll(true)));
     bottom.push(btn('btn', 'TRACK EDITOR', () => g.toEditor()), (edit = btn('btn', 'EDIT THIS TRACK', () => g.editSelected())), next);
     foot.append(...bottom);
-    this._screen('tracks', el('h1', '', trial ? 'TIME TRIAL' : 'CHOOSE YOUR WATER'), grid, pick, ...(trial ? [beat] : [rules, rivals]), foot);
+    const tabs = !tabbed ? [] : [['CIRCUITS', false], ['SPRINTS', true]].map(([name, is]) => {
+      const b = btn(`tab${is === sprints ? ' on' : ''}`, name); b.append(el('i', '', String(list.filter((t) => !!t.sprint === is).length))); b.setAttribute('aria-pressed', String(is === sprints));
+      b.onselectitem = () => { if (is !== sprints) g.showTracks(is); }; b.addEventListener('click', () => { if (is !== sprints) { g.audio.play('move'); g.showTracks(is); } }); return b;
+    });
+    const head = el('div', 'tracks-head'); head.append(el('h1', '', trial ? 'TIME TRIAL' : 'CHOOSE YOUR WATER')); if (tabbed) { const box = el('div', 'tabs'); box.append(...tabs); head.append(box); }
+    this._screen('tracks', head, grid, pick, ...(trial ? [beat] : [rules, rivals]), foot);
     show(g.trackIndex);
-    const rows = trial ? [cards, bottom] : [cards, chips, levels, bottom];
-    this._grid(rows, cursor ? rows.length - 1 : 0, cursor ? Math.max(0, bottom.findIndex((b) => b.textContent === cursor)) : g.trackIndex);
+    const rows = [...(tabbed ? [tabs] : []), ...(trial ? [cards, bottom] : [cards, chips, levels, bottom])];
+    if (cursor === 'tab') this._grid(rows, 0, sprints ? 1 : 0);
+    else this._grid(rows, cursor ? rows.length - 1 : top, cursor ? Math.max(0, bottom.findIndex((b) => b.textContent === cursor)) : Math.max(0, ids.indexOf(g.trackIndex)));
 
     // Cards fill the space between the title and the footer. Pick the column count that shows every track as large as
     // possible; past the point where they would be unreadable, this grid alone scrolls and keeps the cursor in view.
     const fit = () => {
-      const n = cards.length, W = grid.clientWidth, H = grid.clientHeight, short = innerHeight <= 480, gap = short ? 8 : 12, least = short ? 76 : 104;
+      const n = cards.length, W = grid.clientWidth, H = grid.clientHeight, short = innerHeight <= 480, gap = short ? 8 : 12, least = short ? 76 : 104, slim = short ? 116 : 128;
       if (!W || !H) return;
       let best = null;
       for (let cols = 1; cols <= n; cols++) {
         const w = (W - gap * (cols - 1)) / cols, rows = Math.ceil(n / cols), room = (H - gap * (rows - 1)) / rows;
-        if (w < 128 && cols > 1) break;
+        if (w < slim && cols > 1) break;
         const h = Math.min(Math.max(room, least), w * 0.95), over = rows * (h + gap) - gap > H + 1;
         const size = Math.min(w, h * 1.5) - (over ? 1e4 - cols : 0);
         if (!best || size > best.size) best = { cols, h, size };
@@ -291,11 +301,11 @@ export class Menu {
     this.sizer = new ResizeObserver(fit); this.sizer.observe(grid); fit();
     // The cards wrap, so up and down move by what is on screen.
     this.move = (a) => {
-      if (this.r !== 0 || (a !== 'up' && a !== 'down')) return false;
+      if (this.r !== top || (a !== 'up' && a !== 'down')) return false;
       const n = cards.length, row = Math.floor(this.c / this.cols), rows = Math.ceil(n / this.cols);
       if (a === 'down' && row === rows - 1) return false;     // on to the rules
-      if (a === 'up' && row === 0) return true;
-      this._select(0, Math.min(n - 1, this.c + (a === 'down' ? this.cols : -this.cols))); g.audio.play('move');
+      if (a === 'up' && row === 0) return !tabbed;             // on to the tabs
+      this._select(top, Math.min(n - 1, this.c + (a === 'down' ? this.cols : -this.cols))); g.audio.play('move');
       return true;
     };
   }
@@ -406,21 +416,31 @@ export class Menu {
     const g = this.game, box = el('div', 'dialog');
     const b = [btn('btn primary', 'RESUME', () => g.resume()), btn('btn', g.trial ? 'RESTART RUN' : 'RESTART RACE', () => g.startRace(true))];
     if (g.players === 2) b.push(btn('btn', `SPLIT: ${g.split === 'rows' ? 'TOP / BOTTOM' : 'SIDE BY SIDE'}`, (e) => { g.toggleSplit(); e.currentTarget.textContent = `SPLIT: ${g.split === 'rows' ? 'TOP / BOTTOM' : 'SIDE BY SIDE'}`; }));
-    this.snd = btn('btn', '', () => g.toggleMute());
-    b.push(this._slider('MUSIC', 'music'), this._slider('EFFECTS', 'sfx'), this.snd,
+    b.push(btn('btn', 'SOUND', () => this.sound(() => { this.pause(); this._select(this.rows.findIndex(([x]) => x.textContent === 'SOUND'), 0); })),
       btn('btn', 'CHANGE TRACK', () => g.toTracks()), btn('btn', 'QUIT TO TITLE', () => g.toTitle()));
     this.tch = btn('btn', '', () => { g.touch.cycle(); g.audio.play('move'); this.touchChanged(); });
     b.splice(-2, 0, ...[this._gfx('btn'), this._full('btn'), this.tch].filter(Boolean));
     if (g.draft) b.splice(1, 0, btn('btn', 'BACK TO EDITOR', () => g.toEditor()));
     const half = Math.ceil(b.length / 2); box.style.setProperty('--half', half);     // two columns on short screens
     box.append(el('h1', '', 'PAUSED'), ...b);
-    this._screen('pause', box); this._grid(b.map((x) => [x])); this.soundChanged(); this.touchChanged();
+    this._screen('pause', box); this._grid(b.map((x) => [x])); this.touchChanged();
+    this.move = (a) => this._sideways(a, box, half, b.length);
+  }
+
+  /** Volumes, from the title and from the pause menu. `back` draws the screen it was opened from. */
+  sound(back) {
+    const { audio } = this.game, box = el('div', 'dialog'); this.snd = btn('btn', '', () => this.game.toggleMute());
+    const b = [this._slider('MUSIC', 'music'), this._slider('EFFECTS', 'sfx'), this._slider('VOICES', 'voice'), audio.hasAmbience && this._slider('AMBIENCE', 'ambience'), this.snd, btn('btn primary', 'BACK', () => this.unsound())].filter(Boolean);
+    box.style.setProperty('--half', Math.ceil(b.length / 2)); box.append(el('h1', '', 'SOUND'), ...b);
+    this._screen('pause', box); this.leave = back; this._grid(b.map((x) => [x])); this.soundChanged();
     this.move = (a) => {
       const row = this.rows[this.r]?.[0];
       if (row?.nudge && (a === 'left' || a === 'right')) { row.nudge(a === 'left' ? -1 : 1); return true; }
-      return this._sideways(a, box, half, b.length);
+      return this._sideways(a, box, Math.ceil(b.length / 2), b.length);
     };
   }
+  /** Closes the sound screen. False if it wasn't open. */
+  unsound() { const back = this.leave; if (!back) return false; back(); return true; }
 
   /** Time trial: the time, what it was up against, and what comes next. */
   _trialResults(race) {

@@ -72,18 +72,20 @@ export class PickupView {
   update(time) { for (const s of this.sets) this._update(s, time); }
 
   _update({ list, core, ring, beam, all }, time) {
+    let n = 0;
     list.forEach((p, i) => {
+      if (!this.world.near(p.x, p.z)) return; const at = n++;          // the rest of a long sprint isn't drawn
       const gone = time - p.takenAt, back = time - p.backAt;
       // Collected: swell and vanish in a blink. Returning: spring up out of the water.
       const k = p.active ? (p.takenAt < 0 ? 1 : smooth(0, 0.45, back) * (1 + 0.25 * Math.sin(clamp(back / 0.45, 0, 1) * Math.PI))) : gone < 0.14 ? 1 + gone * 7 : 0;
       const w = waveHeight(p.x, p.z, time), ph = i * 0.9, size = k * p.scale, pulse = 1 + 0.07 * Math.sin(time * 5 + ph);
       const y = ((p.air && p.y + p.air) || (p.hover && w + p.hover) || w + FLOAT * Math.max(1, p.scale * 0.8)) + 0.22 * Math.sin(time * 2.4 + ph);
-      const set = (m, rx, ry, rz, s, yy) => m.setMatrixAt(i, M.compose(P.set(p.x, yy, p.z), Q.setFromEuler(E.set(rx, ry, rz)), S.setScalar(s)));
+      const set = (m, rx, ry, rz, s, yy) => m.setMatrixAt(at, M.compose(P.set(p.x, yy, p.z), Q.setFromEuler(E.set(rx, ry, rz)), S.setScalar(s)));
       set(core, 0, time * 2.6 + ph, 0, size * pulse, y);
       set(ring, 0.5 * Math.sin(time * 1.7 + ph), -time * 1.6 + ph, 0.35, size * 1.02, y);
       set(beam, 0, 0, 0, p.active ? size * (2 - pulse) : 0, w);
     });
-    for (const m of all) m.instanceMatrix.needsUpdate = true;
+    for (const m of all) { m.count = n; m.instanceMatrix.needsUpdate = true; }
   }
 
   dispose() { for (const { all } of this.sets) for (const m of all) { this.world.scene.remove(m); m.material.dispose(); m.dispose(); } }
