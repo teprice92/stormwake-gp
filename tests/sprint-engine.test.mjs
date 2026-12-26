@@ -140,7 +140,7 @@ test('sprints stay out of the editor, and out of the circuits', () => {
 
 test('one release number, and everything new works offline', () => {
   const read = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), sw = read('sw.js')
-  assert.match(read('src/engine/version.js'), /'0\.16\.\d+'/); assert.equal(/VERSION = '([^']+)'/.exec(sw)[1], /VERSION = '([^']+)'/.exec(read('src/engine/version.js'))[1])
+  assert.equal(/VERSION = '([^']+)'/.exec(sw)[1], /VERSION = '([^']+)'/.exec(read('src/engine/version.js'))[1])
   for (const f of ['sprint', 'sprintView', 'stages']) assert.ok(sw.includes(`src/engine/${f}.js`), f)
 })
 

@@ -26,7 +26,7 @@ const race = (rival, more = {}) => new Race({ track: new Track(tracks.find(t => 
 test('every rival on offer has a home track of its own, a valid boat and a look the engine can build', () => {
   assert.ok(rivals.length); assert.equal(new Set(rivals.map(r => r.trackId)).size, rivals.length)
   for (const r of rivals) {
-    assert.ok(tracks.some(t => t.id === r.trackId)); const { boss, ...def } = r.boat; assert.ok(boss); assert.ok(validateBoat(def).ok, r.id); assert.ok(!boats.some(b => b.id === r.boat.id)); assert.equal(r.boat.boss.rival, r.id)
+    assert.ok(tracks.some(t => t.id === r.trackId)); const { boss, visual, ...def } = r.boat; assert.ok(boss); assert.ok(visual); assert.ok(validateBoat(def).ok, r.id); assert.ok(!boats.some(b => b.id === r.boat.id)); assert.equal(r.boat.boss.rival, r.id)
   }
 })
 

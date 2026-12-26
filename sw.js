@@ -1,14 +1,16 @@
 // Stormwake GP service worker: offline play.
 // BUMP VERSION ON EVERY RELEASE. Installed copies keep the old files until this file changes.
-const VERSION = '0.16.0';
-// Music is megabytes, so it has its own cache that survives releases. Bump this only when a file in assets/audio/ is replaced.
+const VERSION = '0.19.0';
+// Music is megabytes, so it has its own cache that survives releases. Bump this only when a file in assets/audio/ is replaced by hand: tools/build-audio.mjs marks new takes itself.
 const AUDIO_VERSION = '1';
 
-// Files in assets/audio/ are not listed: each is cached the first time it plays.
+// Of assets/audio/ only the index is listed: each file is cached the first time it plays.
 // Everything a first visit needs to start offline. addAll is all or nothing: one wrong path and the worker won't install.
 const FILES = `
 ./
 manifest.webmanifest
+assets/audio/index.json
+assets/models/index.json
 assets/logo.b64.txt
 assets/apple-touch-icon.png.b64.txt
 assets/icon-192-maskable.png.b64.txt
@@ -29,7 +31,9 @@ src/engine/boatBoss.js
 src/engine/boatGeo.js
 src/engine/boatKit.js
 src/engine/boatLivery.js
+src/engine/boatLook.js
 src/engine/boatModel.js
+src/engine/boatParts.js
 src/engine/boatShapes.js
 src/engine/boatView.js
 src/engine/chaos.js
@@ -48,7 +52,11 @@ src/engine/ghostView.js
 src/engine/glsl.js
 src/engine/hud.js
 src/engine/input.js
+src/engine/land.js
+src/engine/landmarks.js
 src/engine/menu.js
+src/engine/models.js
+src/engine/modelSlots.js
 src/engine/music.js
 src/engine/particles.js
 src/engine/pickups.js
@@ -62,6 +70,7 @@ src/engine/rivals.js
 src/engine/rivalView.js
 src/engine/sfx.js
 src/engine/sky.js
+src/engine/soundSlots.js
 src/engine/sprint.js
 src/engine/sprintView.js
 src/engine/stages.js
@@ -83,6 +92,7 @@ src/engine/weather.js
 src/engine/weatherView.js
 src/engine/world.js
 src/main.js
+vendor/addons/loaders/GLTFLoader.js
 vendor/addons/postprocessing/EffectComposer.js
 vendor/addons/postprocessing/MaskPass.js
 vendor/addons/postprocessing/OutputPass.js
@@ -127,7 +137,8 @@ self.addEventListener('fetch', (e) => {
   const page = request.mode === 'navigate' && [SCOPE.pathname, `${SCOPE.pathname}index.html`].includes(url.pathname);
   // PWA icons ship as base64 text (the push tooling is text-only); decode on the fly.
   if (/\/assets\/(icon-[^/]+|apple-touch-icon)\.png$/.test(url.pathname)) { e.respondWith(icon(url)); return; }
-  if (url.pathname.startsWith(`${SCOPE.pathname}assets/audio/`)) { e.respondWith(answer(request, url.origin + url.pathname, AUDIO)); return; }
+  // Recordings carry ?v= in their address (tools/build-audio.mjs), so a new take is a new entry. The list of them belongs to the release.
+  if (url.pathname.startsWith(`${SCOPE.pathname}assets/audio/`) && !url.pathname.endsWith('/index.json')) { e.respondWith(answer(request, url.origin + url.pathname + url.search, AUDIO)); return; }
   if (page || GAME.some((p) => url.pathname.startsWith(p))) e.respondWith(answer(request, page ? SCOPE.href : url.origin + url.pathname));
 });
 
@@ -137,6 +148,7 @@ async function answer(request, key, name = CACHE) {
   try {
     // Music outlives releases, so check it with the server instead of trusting the browser's own cache.
     const res = await fetch(request, name === AUDIO ? { cache: 'no-cache' } : undefined);
+    if (res.status === 200 && !res.redirected && name === AUDIO) await cache.delete(key, { ignoreSearch: true });      // an older take
     if (res.status === 200 && !res.redirected) await cache.put(key, res.clone()).catch(() => {});
     return res;
   } catch (err) {
