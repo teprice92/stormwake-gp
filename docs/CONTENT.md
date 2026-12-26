@@ -290,16 +290,20 @@ Call `validateRival(rival)` from `src/content/schema.js` for each entry. It retu
 
 Tune driver behavior separately from boat stats. Rivals use the same physics as players. All boats start at zero boost. Only track pickups fill the meter. Driving never earns boost. Show rocket form whenever the meter is above zero.
 
-## v0.16 point-to-point sprints
+## v0.19 point-to-point sprints
 
-`SPRINTS` in `src/content/tracks.js` holds two open courses separate from the circuits in `TRACKS`. Run each once, taking the checkpoints in order and crossing the finish last. Sprints have no rivals, Ring Master or medal times (`TIME_TARGETS`).
+`SPRINTS` in `src/content/tracks.js` holds six open courses separate from `TRACKS`. Run each once through the ordered checkpoints to the finish. Race with 1–4 local players. Sprints have no rivals or Ring Master. The two original courses retain their geometry, IDs and unmedalled trial records.
 
-| Course | Intermediate checkpoints | Race weather (calm → peak) | Race water hazards |
-| --- | --- | --- | --- |
-| Ember Falls (`ember-falls`) | 8 | 24 s → 14 s of chop | None |
-| Polar Relay (`polar-relay`) | 9 | 14 s → 12 s of squall | Wave machine at `t = .46`, whirlpool at `t = .71` |
+| Course | Length (m) | Gates before finish | Gold / silver / bronze (s) | Calm → peak (s) | Race hazards at route fraction |
+| --- | ---: | ---: | --- | --- | --- |
+| Ember Falls (`ember-falls`) | 2,861 | 8 | — | 24 → 14 chop | None |
+| Polar Relay (`polar-relay`) | 3,268 | 9 | — | 14 → 12 squall | Wave .46, whirlpool .71 |
+| Pearl Lagoon (`pearl-lagoon`) | 5,163 | 13 | 120 / 148 / 185 | 30 → 12 chop | None |
+| Neon Strait (`neon-strait`) | 6,419 | 16 | 150 / 184 / 230 | 22 → 16 chop | Wave .345 |
+| Ember Traverse (`ember-traverse`) | 7,786 | 19 | 182 / 223 / 279 | 28 → 16 chop | None |
+| Polar Passage (`polar-passage`) | 10,000 | 24 | 233 / 286 / 358 | 26 → 14 squall | Wave .597, whirlpool .785 |
 
-`weatherForTrack(course)` looks up `SPRINT_WEATHER_PROFILES` by ID. Only Polar Relay has a sprint entry in `HAZARD_PROFILES`. In time trials both courses stay calm and `hazardsForTrack(course, 'time-trial')` returns empty `waveMachines` and `whirlpools` arrays.
+Lengths use the engine's open spline rounded to metres. Set `TIME_TARGETS` in `rules.js` using roughly 43, 35 and 28 m/s over the whole course. Use the same standing start, solo boat and pickup layout on every trial attempt. Pass `'time-trial'` to both `weatherAt` and `hazardsForTrack` for calm water and empty hazard arrays throughout. Races use `SPRINT_WEATHER_PROFILES` and `HAZARD_PROFILES` by ID.
 
 ### Authoring a sprint
 
@@ -312,4 +316,38 @@ Call `validateSprint(course)` from `src/content/schema.js` on the assembled cour
 - Give `checkpoints` a nonempty array of finite, strictly increasing course fractions between 0 and 1, excluding both endpoints. The engine counts the finish separately.
 - Include at least one `boost` prop with `0 < t < 1`. Place the first pickup before the first checkpoint and spread the rest along the route. `tests/sprints.test.mjs` checks the early pickup, both arches and buoys on opposite sides of each checkpoint.
 
+- Give new routes entries in `TRACK_SOUND` and `TRACK_SCENERY`. For changing scenery, supply `course.legs` with increasing end fractions `to` through 1. Each leg names a `set` (basalt, caldera, delta, beacons, station or needles), a boolean `plants` and four `land` colors (low, mid, high, rock). Use the local `leg` helper. The original two courses use engine-defined legs.
+- Run `node --test tests/sprint-expansion-content.test.mjs` to check lengths, scenery, pickup spacing, profiles and trial targets.
+
 All boats start at zero boost. Only track pickups fill the meter. Driving never earns boost. Show rocket form whenever the meter is above zero.
+
+## Sound direction and ElevenLabs copy
+
+Edit the named exports in `src/content/tracks.js`. The `SOUND` object groups the six data exports for validation. Pass trusted catalog arrays separately so missing and obsolete IDs both fail.
+
+```js
+import { TRACKS, SPRINTS, SOUND } from './src/content/tracks.js'
+import { RIVALS } from './src/content/rivals.js'
+import { validateSound } from './src/content/schema.js'
+
+const { errors } = validateSound(SOUND, [...TRACKS, ...SPRINTS], RIVALS)
+if (errors.length) throw new Error(errors.join('\n'))
+```
+
+Give each circuit and sprint ID a `TRACK_SOUND` entry with distinct `ambience` and instrumental `music` loop directions. Use `soundForTrack(track)` for playback selection. Unknown IDs use `DEFAULT_SOUND`. Treat returned profiles as read-only.
+
+Use `ANNOUNCER_VOICE` and `RIVAL_VOICES[rival.id]` as performance notes. Record each string in `ANNOUNCER_LINES` separately. For rivals use the existing `rival.lines.intro`, `win` and `lose` from the driver's perspective.
+
+| Key | When to play |
+| --- | --- |
+| countdown | Play all four in order, one per cue from three through go |
+| boost | On boost activation |
+| bigAir | Once per qualifying jump |
+| rivalBeaten | When a player finishes ahead of the rival, regardless of overall place |
+| finalLap | Entering the last circuit lap |
+| finalStretch | Approaching the sprint finish |
+| win | Finishing first |
+
+Outside the countdown, choose one variant per event. Avoid overlapping speech. Big air never awards boost. Start at zero, refill only from pickups and show rocket form whenever the meter is positive.
+
+Each `SOUND_MIX` category carries a suggested linear `gain` from 0 (silent) to 1 (unity) and nonblank `guidance`. Match source loudness before applying gains. Check speech and warning clarity in split-screen. Run `node --test tests/sound-content.test.mjs` after changes.

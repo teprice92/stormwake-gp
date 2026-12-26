@@ -1,0 +1,185 @@
+{
+ "clips": {
+  "ambience-mango-bay": {
+   "file": "ambience-mango-bay.mp3.b64.txt",
+   "seconds": 20,
+   "v": "21781827"
+  },
+  "boost-loop": {
+   "file": "boost-loop.mp3.b64.txt",
+   "seconds": 5,
+   "v": "cfb02adf"
+  },
+  "boost-start": {
+   "file": "boost-start.mp3.b64.txt",
+   "seconds": 1.48,
+   "v": "8ca0ee59"
+  },
+  "engine-low": {
+   "file": "engine-low.mp3.b64.txt",
+   "seconds": 8,
+   "v": "1f8d2c29"
+  },
+  "hull-water": {
+   "file": "hull-water.mp3.b64.txt",
+   "seconds": 8,
+   "v": "81e6d19a"
+  },
+  "land": {
+   "file": "land.mp3.b64.txt",
+   "seconds": 1.2,
+   "v": "48a0a346"
+  },
+  "menu": {
+   "file": "menu.mp3.b64.txt",
+   "seconds": 32.41
+  },
+  "race-blue-rift": {
+   "file": "race-blue-rift.mp3.b64.txt",
+   "seconds": 66.22
+  },
+  "race-blue-rift-final": {
+   "file": "race-blue-rift-final.mp3.b64.txt",
+   "seconds": 66.22
+  },
+  "race-copper-cut": {
+   "file": "race-copper-cut.mp3.b64.txt",
+   "seconds": 61.54
+  },
+  "race-copper-cut-final": {
+   "file": "race-copper-cut-final.mp3.b64.txt",
+   "seconds": 61.54
+  },
+  "race-ion-quay": {
+   "file": "race-ion-quay.mp3.b64.txt",
+   "seconds": 60
+  },
+  "race-ion-quay-final": {
+   "file": "race-ion-quay-final.mp3.b64.txt",
+   "seconds": 60
+  },
+  "race-mango-bay": {
+   "file": "race-mango-bay.mp3.b64.txt",
+   "seconds": 57.6
+  },
+  "race-mango-bay-final": {
+   "file": "race-mango-bay-final.mp3.b64.txt",
+   "seconds": 57.6
+  },
+  "race-squall-line": {
+   "file": "race-squall-line.mp3.b64.txt",
+   "seconds": 64
+  },
+  "race-squall-line-final": {
+   "file": "race-squall-line-final.mp3.b64.txt",
+   "seconds": 64
+  },
+  "race-tokyo-daybreak": {
+   "file": "race-tokyo-daybreak.mp3.b64.txt",
+   "seconds": 69.59
+  },
+  "race-tokyo-daybreak-final": {
+   "file": "race-tokyo-daybreak-final.mp3.b64.txt",
+   "seconds": 69.59
+  },
+  "results": {
+   "file": "results.mp3.b64.txt",
+   "seconds": 5.61
+  },
+  "splashdown": {
+   "file": "splashdown.mp3.b64.txt",
+   "seconds": 2.48,
+   "v": "574bb872"
+  },
+  "voice-big-air": {
+   "file": "voice-big-air.mp3.b64.txt",
+   "seconds": 1.54
+  },
+  "voice-boost": {
+   "file": "voice-boost.mp3.b64.txt",
+   "seconds": 1.12
+  },
+  "voice-boost_2": {
+   "file": "voice-boost_2.mp3.b64.txt",
+   "seconds": 1.12,
+   "v": "71f226e7"
+  },
+  "voice-final-lap": {
+   "file": "voice-final-lap.mp3.b64.txt",
+   "seconds": 1.09
+  },
+  "voice-finish": {
+   "file": "voice-finish.mp3.b64.txt",
+   "seconds": 1.62
+  },
+  "voice-finish-1": {
+   "file": "voice-finish-1.mp3.b64.txt",
+   "seconds": 1.09
+  },
+  "voice-finish-10": {
+   "file": "voice-finish-10.mp3.b64.txt",
+   "seconds": 1.17
+  },
+  "voice-finish-2": {
+   "file": "voice-finish-2.mp3.b64.txt",
+   "seconds": 1.33
+  },
+  "voice-finish-3": {
+   "file": "voice-finish-3.mp3.b64.txt",
+   "seconds": 1.07
+  },
+  "voice-finish-4": {
+   "file": "voice-finish-4.mp3.b64.txt",
+   "seconds": 1.12
+  },
+  "voice-finish-5": {
+   "file": "voice-finish-5.mp3.b64.txt",
+   "seconds": 1.09
+  },
+  "voice-finish-6": {
+   "file": "voice-finish-6.mp3.b64.txt",
+   "seconds": 1.35
+  },
+  "voice-finish-7": {
+   "file": "voice-finish-7.mp3.b64.txt",
+   "seconds": 1.33
+  },
+  "voice-finish-8": {
+   "file": "voice-finish-8.mp3.b64.txt",
+   "seconds": 1.09
+  },
+  "voice-finish-9": {
+   "file": "voice-finish-9.mp3.b64.txt",
+   "seconds": 1.28
+  },
+  "voice-go": {
+   "file": "voice-go.mp3.b64.txt",
+   "seconds": 0.83
+  },
+  "voice-one": {
+   "file": "voice-one.mp3.b64.txt",
+   "seconds": 0.81
+  },
+  "voice-rival-beaten": {
+   "file": "voice-rival-beaten.mp3.b64.txt",
+   "seconds": 1.44,
+   "v": "27f28606"
+  },
+  "voice-three": {
+   "file": "voice-three.mp3.b64.txt",
+   "seconds": 0.81
+  },
+  "voice-title": {
+   "file": "voice-title.mp3.b64.txt",
+   "seconds": 1.93
+  },
+  "voice-two": {
+   "file": "voice-two.mp3.b64.txt",
+   "seconds": 0.78
+  },
+  "voice-wrong-way": {
+   "file": "voice-wrong-way.mp3.b64.txt",
+   "seconds": 1.07
+  }
+ }
+}
