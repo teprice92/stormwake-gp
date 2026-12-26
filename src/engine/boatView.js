@@ -38,18 +38,16 @@ export class BoatView {
       body: `
         float e = abs(vUv.x);
         // Boiling centre, two crisp arms, and aerated water glowing through between them.
-        vec4 fine = texture2D(uNoise, vW.xz * 0.27);
-        float churn = smoothstep(0.62, 0.0, e), edge = smoothstep(0.62, 0.86, e) * smoothstep(1.0, 0.9, e);
+        float churn = smoothstep(0.66, 0.0, e), edge = smoothstep(0.58, 0.84, e) * smoothstep(1.0, 0.9, e);
         float fresh = clamp(vA, 0.0, 1.0);
-        float lace = smoothstep(0.62 - fresh * 0.25, 0.82 - fresh * 0.12, noise.b * 0.62 + fine.b * 0.42);
-        float foam = clamp((churn * 0.95 + edge * 1.1) * lace, 0.0, 1.0) * min(1.0, fresh * 1.6);
-        float milk = smoothstep(0.95, 0.2, e) * fresh * 0.42;
-        vec3 white = mix(vec3(0.92), uFogColor, 0.22) * mix(1.0, 0.45, uNight) * mix(0.6, 1.0, sun);
+        float foam = lather(vW.xz + noise2.xy * 1.5, clamp((churn * 0.62 + edge * 0.8) * fresh * (0.55 + 0.45 * fresh) * 1.3 + (noise.b - 0.55) * 0.9 * fresh, 0.0, 1.0));
+        float milk = smoothstep(0.98, 0.15, e) * fresh * 0.5 * (0.6 + 0.8 * noise.a);
+        vec3 white = mix(vec3(0.95), uFogColor, 0.2) * mix(1.0, 0.45, uNight) * mix(0.6, 1.0, sun) * (0.82 + 0.3 * noise.b);
         alpha = foam + milk * (1.0 - foam);
-        col = mix(uCrest * (0.5 + 0.7 * sun), white, foam / max(alpha, 0.001));
+        col = mix(uCrest * (0.55 + 0.75 * sun), white, foam / max(alpha, 0.001));
         // Somebody is riding this wake: light up the lane they should stay in.
         float lane = uPull * smoothstep(0.5, 0.15, e) * smoothstep(0.0, 0.25, fresh);
-        col = mix(col, vec3(0.35, 1.25, 1.5), lane * 0.75); alpha = max(alpha, lane * (0.3 + 0.35 * lace));`,
+        col = mix(col, vec3(0.35, 1.25, 1.5), lane * 0.75); alpha = max(alpha, lane * (0.3 + 0.35 * foam));`,
     }));
     this.wake.frustumCulled = false; this.wake.renderOrder = 3;
     this.world.scene.add(this.wake);
@@ -68,19 +66,32 @@ export class BoatView {
     this.skirt = patch([6.4, 10.4], [6, 10], { uFlow: 0 }, '', `
       vec2 q = (vUv - 0.5) * vec2(6.4, 10.4);            // metres; -y is the bow
       float d = length(vec2(q.x, max(abs(q.y - 0.1) - 1.9, 0.0) * 0.85)) - 1.15;
-      float n = texture2D(uNoise, vW.xz * 0.21 - uTime * 0.05).b * 0.6 + noise.b * 0.5;
       ${white}
-      alpha = uFlow * smoothstep(1.5, 0.05, d) * smoothstep(0.36, 0.66, n + 0.22 * smoothstep(0.9, 0.0, d));`, 4);
+      alpha = uFlow * lather(vW.xz + uTime * 0.4, clamp(smoothstep(1.5, 0.0, d) * 1.15 + (noise.b - 0.5) * 0.5, 0.0, 1.0));`, 4);
     this.ring = patch([2, 2], [18, 18], { uAge: 9, uPower: 0 }, '', `
-      vec2 q = (vUv - 0.5) * 2.0; float r = length(q), n = noise.b * 0.6 + noise2.b * 0.45;
+      vec2 q = (vUv - 0.5) * 2.0; float r = length(q);
       ${white}
       float band = smoothstep(0.62, 0.86, r) * smoothstep(1.0, 0.9, r) + 0.45 * smoothstep(0.85, 0.2, r) * smoothstep(0.7, 0.0, uAge);
-      alpha = uPower * band * smoothstep(0.3 + uAge * 0.25, 0.62 + uAge * 0.15, n + 0.15) * smoothstep(1.7, 0.2, uAge);`, 3);
+      alpha = uPower * lather(vW.xz, clamp(band * 1.1 - uAge * 0.3, 0.0, 1.0)) * smoothstep(1.7, 0.2, uAge);`, 3);
     this.ring.visible = false;
     // Accent light thrown on the water by a boosting hull.
     this.glow = patch([10, 15], [6, 10], { uOn: 0, uTint: this.model.light }, '', `
       float r = length((vUv - 0.5) * 2.0);
       col = uTint * (0.7 + 0.6 * noise.b); alpha = uOn * pow(max(1.0 - r, 0.0), 1.6) * 0.75;`, 5, THREE.AdditiveBlending);
+    // Water peeling off the bow: a sheet either side that stands up with speed and tears along its top edge.
+    const U = 18, V = 5, pos = [], uv = [], al = [], idx = [];
+    for (const side of [-1, 1]) { const base = pos.length / 3; for (let i = 0; i <= U; i++) for (let j = 0; j <= V; j++) { pos.push(side, i / U, j / V); uv.push(i / U, j / V); al.push(1); if (i < U && j < V) { const a = base + i * (V + 1) + j; idx.push(a, a + 1, a + V + 1, a + 1, a + V + 2, a + V + 1); } } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aAlpha', new THREE.Float32BufferAttribute(al, 1)); g.setIndex(idx);
+    this.sheet = new THREE.Mesh(g, hugMaterial(this.world.uniforms, { lift: 0, extra: { uUp: 0, uRun: 0, uBeam: this.model.beam || 1 }, head: 'uniform float uUp; uniform float uRun; uniform float uBeam;',
+      vertex: `float u = position.y, v = position.z, k = uUp * sin(3.14159 * pow(u, 0.62)) * (0.86 + 0.14 * sin(u * 17.0 - uRun * 1.7 + position.x));
+        w = modelMatrix * vec4(position.x * uBeam * (0.34 + 0.86 * smoothstep(0.0, 0.42, u) + v * (0.35 + 1.1 * u) * k), 0.0, 2.75 - 5.3 * u - v * 0.7 * k, 1.0);`,
+      raise: 'k * v * (1.5 - 0.62 * v) - 0.05',
+      body: `
+        float torn = lather(vec2(vUv.x * 9.0 + uRun, vUv.y * 2.2 - uTime * 1.5), clamp(1.25 - vUv.y * 0.95, 0.0, 1.0)), thin = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.55, vUv.x);
+        vec3 white = mix(vec3(0.96), uFogColor, 0.18) * mix(1.0, 0.5, uNight) * mix(0.62, 1.0, sun);
+        col = mix(uCrest * (0.6 + 0.8 * sun), white, clamp(torn * 0.85 + vUv.y * 0.3, 0.0, 1.0));
+        alpha = thin * min(1.0, uUp * 2.2) * max(torn * 0.92, 0.45 * (1.0 - vUv.y)) * smoothstep(1.0, 0.8, vUv.y);` }));
+    this.sheet.frustumCulled = false; this.sheet.renderOrder = 5; this.world.scene.add(this.sheet); this.run = 0;
     this.frames = 0;
   }
 
@@ -114,6 +125,9 @@ export class BoatView {
     this.shadow.material.uniforms.uDark.value = (this.world.sun.castShadow ? 0.32 : 0.55) * clamp(1 - alt / 14, 0.15, 1);
     this.skirt.position.set(b.x, 0, b.z); this.skirt.rotation.y = b.yaw; this.skirt.scale.setScalar(this.size);
     this.skirt.material.uniforms.uFlow.value = (b.onRamp ? 0 : clamp(b.contact * 1.3, 0, 1)) * clamp(0.18 + Math.abs(b.speed) / 26, 0, 1);
+    const S = this.sheet.material.uniforms, up = (b.onRamp ? 0 : clamp(b.contact * 1.3, 0, 1)) * clamp((Math.abs(b.speed) - 6) / 34, 0, 1) * (1 - 0.45 * this.model.deploy) * (1 + 0.5 * Math.abs(b.steer || 0));
+    this.sheet.position.set(b.x, 0, b.z); this.sheet.rotation.y = b.yaw; this.sheet.scale.setScalar(this.size);
+    S.uUp.value = damp(S.uUp.value, up, 7, dt); S.uRun.value = this.run += b.speed * dt * 0.8; this.sheet.visible = S.uUp.value > 0.02 || this.frames < 4;
     if (this.ring.visible) {
       const u = this.ring.material.uniforms, age = (u.uAge.value += dt);
       this.ring.scale.setScalar(2.5 + (1 - Math.exp(-age * 2.2)) * (5 + 6 * u.uPower.value));
@@ -243,8 +257,8 @@ export class BoatView {
   }
 
   dispose() {
-    this.world.scene.remove(this.model.group, this.wake, this.shadow, this.skirt, this.ring, this.glow);
+    this.world.scene.remove(this.model.group, this.wake, this.shadow, this.skirt, this.ring, this.glow, this.sheet);
     this.model.dispose();
-    for (const m of [this.wake, this.shadow, this.skirt, this.ring, this.glow]) { m.geometry.dispose(); m.material.dispose(); }
+    for (const m of [this.wake, this.shadow, this.skirt, this.ring, this.glow, this.sheet]) { m.geometry.dispose(); m.material.dispose(); }
   }
 }

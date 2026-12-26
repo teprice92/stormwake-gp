@@ -31,7 +31,7 @@ export class Hud {
       <div class="speedlines"></div><div class="vignette"></div>
       ${race.trial ? '<div class="h-gap" data-k="gapbox"><span>GHOST</span><b data-k="gap"></b></div>' : '<div class="h-pos"><b data-k="pos"></b><sup data-k="ord"></sup><i data-k="of"></i></div>'}
       ${solo ? '' : `<div class="h-tag">P${entry.player + 1}</div>`}
-      <div class="h-lap${race.trial ? ' h-clock' : ''}"><span>${race.trial ? 'TIME TRIAL' : race.sprint ? 'CHECKPOINT' : 'LAP'}</span><b data-k="lap"></b><em data-k="time"></em>${race.trial ? '<small data-k="goal"></small>' : ''}<small data-k="best"></small><small class="h-eyes" data-k="eyes"></small></div>
+      <div class="h-lap${race.trial ? ' h-clock' : ''}"><span>${race.trial ? 'TIME TRIAL' : race.sprint ? (race.sprint.count > 9 ? 'CP' : 'CHECKPOINT') : 'LAP'}</span><b data-k="lap"></b><em data-k="time"></em>${race.trial ? '<small data-k="goal"></small>' : ''}<small data-k="best"></small><small class="h-eyes" data-k="eyes"></small></div>
       ${race.rings ? '<div class="h-rings"><b data-k="pts"></b><span>PTS</span><em data-k="streak"></em></div>' : ''}
       ${race.sprint ? `<div class="h-route${race.rings || race.rival ? ' low' : ''}"><b data-k="dist"></b><span data-k="togo"></span><canvas width="520" height="64" data-k="rail"></canvas></div>` : ''}
       ${race.rival ? '<div class="h-rival" data-k="rival"><b data-k="rvName"></b><span data-k="rvGap"></span></div>' : ''}
@@ -62,9 +62,14 @@ export class Hud {
     // A sprint is far too long to show whole: the map moves along with the boat, and the bar under the position shows the rest.
     const b = t.bounds, s = t.open ? 172 / NEARBY : 172 / Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
     this.scale = s; this.mx = (x) => 100 + (x - b.cx) * s; this.mz = (z) => 100 + (z - b.cz) * s;
-    this.path = new Path2D();
-    for (let i = 0; i < t.n; i += 3) this.path[i ? 'lineTo' : 'moveTo'](this.mx(t.x[i]), this.mz(t.z[i]));
-    if (!t.open) this.path.closePath();
+    // A sprint's line comes in pieces, so that only those near the boat are drawn. They overlap by a point, or there would be gaps.
+    this.paths = []; const each = t.open ? 150 : Infinity;
+    for (let from = 0; from < t.n - 1; from += each) {
+      const path = new Path2D(), to = Math.min(t.n - 1, from + each); this.paths.push(path); path.s = t.sOf(from); path.e = t.sOf(to);
+      for (let i = from; i <= to; i += 3) path[i > from ? 'lineTo' : 'moveTo'](this.mx(t.x[i]), this.mz(t.z[i]));
+      if (t.open) path.lineTo(this.mx(t.x[to]), this.mz(t.z[to]));
+    }
+    if (!t.open) this.paths[0].closePath();
   }
 
   /** A hidden path goes on the map once somebody has been down it. */
@@ -78,14 +83,16 @@ export class Hud {
   _route() {
     const { e, race, k } = this, { sprint, track } = race; if (!sprint) return;
     const left = sprint.left(e), home = e.finishTime !== null, L = track.length;
-    setText(k.dist, home ? 'FINISHED' : left > 300 ? `${(Math.round(left / 10) * 10).toLocaleString('en')} M` : `${Math.round(left)} M`); setText(k.togo, home ? '' : 'TO FINISH');
+    setText(k.dist, home ? 'FINISHED' : left >= 1000 ? `${(Math.ceil(left / 10) / 100).toFixed(2)} KM` : left > 300 ? `${Math.round(left / 10) * 10} M` : `${Math.round(left)} M`); setText(k.togo, home ? '' : 'TO FINISH');
     const c = (this.rail ||= k.rail.getContext('2d')), x = (s) => 20 + 470 * clamp(s / L, 0, 1), y = 34, me = e.boat.loc.s;
     c.clearRect(0, 0, 520, 64); c.lineCap = 'round';
     const line = (a, b, color, w) => { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.moveTo(a, y); c.lineTo(b, y); c.stroke(); };
     line(x(0), x(L), 'rgba(3,10,28,.75)', 18); line(x(0), x(L), 'rgba(255,255,255,.4)', 7); line(x(0), x(home ? L : me), '#28f0c0', 7);
+    // Two dozen checkpoints have to fit as well as eight.
+    const room = 470 * Math.min(...sprint.gates.map((g, i) => g - (sprint.gates[i - 1] ?? 0))) / L, dot = clamp(room * 0.36, 3, 7);
     sprint.gates.forEach((g, i) => {
       if (i === sprint.count) { for (let q = 0; q < 12; q++) { c.fillStyle = (q + Math.floor(q / 3)) % 2 ? '#0a0f18' : '#fff'; c.fillRect(x(g) - 4 + (q % 3) * 7, y - 14 + Math.floor(q / 3) * 7, 7, 7); } return; }
-      const done = i < e.leg.next, now = i === e.leg.next; c.beginPath(); c.arc(x(g), y, now ? 10 : 7, 0, 7); c.fillStyle = done ? '#28f0c0' : now ? (e.leg.missed ? '#ff4b3a' : '#ffd257') : '#dbe6f5'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#03101f'; c.stroke();
+      const done = i < e.leg.next, now = i === e.leg.next; c.beginPath(); c.arc(x(g), y, now ? Math.max(7, dot * 1.45) : dot, 0, 7); c.fillStyle = done ? '#28f0c0' : now ? (e.leg.missed ? '#ff4b3a' : '#ffd257') : '#dbe6f5'; c.fill(); c.lineWidth = dot < 6 ? 2 : 3; c.strokeStyle = '#03101f'; c.stroke();
     });
     for (let i = race.order.length - 1; i >= 0; i--) { const o = race.order[i]; if (o !== e) { c.beginPath(); c.arc(x(o.boat.loc.s), y - 20, 5, 0, 7); c.fillStyle = o.player >= 0 ? playerColor(o.player) : '#c3d1e4'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#03101f'; c.stroke(); } }
     const q = x(me); c.beginPath(); c.moveTo(q, y - 8); c.lineTo(q - 11, y - 28); c.lineTo(q + 11, y - 28); c.closePath(); c.fillStyle = playerColor(e.player); c.fill(); c.lineWidth = 3; c.strokeStyle = '#fff'; c.stroke();
@@ -257,10 +264,14 @@ export class Hud {
     c.beginPath(); c.arc(100, 100, 98, 0, 7); c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.5)'; c.stroke();
   }
   _mapBody(c) {
-    c.strokeStyle = 'rgba(3,10,28,.65)'; c.lineWidth = 13; c.stroke(this.path);
-    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 5; c.stroke(this.path);
-    const t = this.race.track;
-    c.strokeStyle = '#4dffa0'; c.lineWidth = 3; for (const line of this.seen.values()) c.stroke(line);
+    const t = this.race.track, { x: hx, z: hz } = this.e.boat, near = (x, z) => !t.open || (Math.abs(x - hx) < NEARBY && Math.abs(z - hz) < NEARBY), at = this.e.boat.loc.s;
+    // By distance along the course: other stretches that happen to pass by here would only confuse.
+    const line = t.open ? this.paths.filter((p) => p.e > at - NEARBY && p.s < at + NEARBY) : this.paths;
+    c.lineCap = t.open ? 'round' : 'butt';
+    c.strokeStyle = 'rgba(3,10,28,.65)'; c.lineWidth = 13; for (const p of line) c.stroke(p);
+    c.strokeStyle = t.open ? '#d9dde3' : 'rgba(255,255,255,.85)'; c.lineWidth = 5; for (const p of line) c.stroke(p);
+    c.lineCap = 'butt';
+    c.strokeStyle = '#4dffa0'; c.lineWidth = 3; for (const side of this.seen.values()) c.stroke(side);
     // Waterfalls: a pale bar across the course at the lip.
     for (const f of t.falls) { const a = t.at(f.s0, 0), l = 9; c.strokeStyle = '#4fd2ff'; c.lineWidth = 4; c.beginPath(); c.moveTo(this.mx(a.x) - a.tz * l, this.mz(a.z) + a.tx * l); c.lineTo(this.mx(a.x) + a.tz * l, this.mz(a.z) - a.tx * l); c.stroke(); }
     for (const p of this.race.toys.pools) { c.strokeStyle = '#7af0ff'; c.lineWidth = 2.5; c.beginPath(); for (let i = 0; i <= 26; i++) { const a = i * 0.42 - p.spin * this.race.time * 2.5, r = 1 + i * 0.3; c[i ? 'lineTo' : 'moveTo'](this.mx(p.x) + Math.cos(p.spin * a) * r, this.mz(p.z) + Math.sin(p.spin * a) * r); } c.stroke(); }
@@ -269,12 +280,12 @@ export class Hud {
       for (const u of [-m.long * 0.6, 0, m.long * 0.6]) { const x = m.x + m.tx * u, z = m.z + m.tz * u; c.beginPath(); c.moveTo(this.mx(x) - m.tz * 7, this.mz(z) + m.tx * 7); c.lineTo(this.mx(x) + m.tz * 7, this.mz(z) - m.tx * 7); c.stroke(); } c.globalAlpha = 1;
     }
     for (const o of this.race.drama.keys) if (o.active) { c.fillStyle = '#2dff7a'; c.fillRect(this.mx(o.x) - 4, this.mz(o.z) - 4, 8, 8); }
-    if (t.open) for (const [i, g] of t.gates.entries()) {       // the next checkpoint stands out, the finish is white
+    if (t.open) for (const [i, g] of t.gates.entries()) if (Math.abs(g - at) < NEARBY) {       // the next checkpoint stands out, the finish is white
       const a = t.at(g, 0), w = t.half * this.scale + 3, { leg } = this.e; c.strokeStyle = i === leg.next ? (leg.missed ? '#ff4b3a' : '#ffd257') : i < leg.next ? '#1fae8f' : '#fff'; c.lineWidth = i === t.gates.length - 1 ? 7 : i === leg.next ? 5 : 3;
       c.beginPath(); c.moveTo(this.mx(a.x) - a.tz * w, this.mz(a.z) + a.tx * w); c.lineTo(this.mx(a.x) + a.tz * w, this.mz(a.z) - a.tx * w); c.stroke();
     }
     const o0 = t.at(0, 0); c.fillStyle = '#ff6a1a'; c.fillRect(this.mx(o0.x) - 4, this.mz(o0.z) - 4, 8, 8);
-    for (const p of this.race.pickups.list) if (p.active) { const r = p.tier === 'red' ? 3.5 : 2; c.fillStyle = PICKUP[p.tier]; c.fillRect(this.mx(p.x) - r, this.mz(p.z) - r, r * 2, r * 2); }
+    for (const p of this.race.pickups.list) if (p.active && near(p.x, p.z)) { const r = p.tier === 'red' ? 3.5 : 2; c.fillStyle = PICKUP[p.tier]; c.fillRect(this.mx(p.x) - r, this.mz(p.z) - r, r * 2, r * 2); }
     // Rings still to come this time round, the next one big.
     if (this.race.rings) for (const [i, o] of this.race.rings.ahead(this.e).entries()) { c.beginPath(); c.arc(this.mx(o.x), this.mz(o.z), i ? 2.6 : 7, 0, 7); c.lineWidth = i ? 1.5 : 3.5; c.strokeStyle = RING_COLOR[o.kind]; c.stroke(); }
     for (const v of this.race.chaos.live) if (Math.floor(this.race.time * 5) % 2 && (v.behavior !== 'breach' || v.warn > 0.1)) { const p = v.behavior === 'breach' ? t.at(v.s, 0) : v; c.fillStyle = TRAFFIC[v.type]; c.beginPath(); c.moveTo(this.mx(p.x), this.mz(p.z) - 8); c.lineTo(this.mx(p.x) + 8, this.mz(p.z)); c.lineTo(this.mx(p.x), this.mz(p.z) + 8); c.lineTo(this.mx(p.x) - 8, this.mz(p.z)); c.fill(); }

@@ -53,7 +53,41 @@ float stormShadow(vec3 p) {
 `;
 export const OUTPUT_GLSL = '#include <tonemapping_fragment>\n#include <colorspace_fragment>';
 
-/** Tileable texture: rg = surface normal xz, b = fine foam noise, a = soft noise. */
+/** Foam that dissolves the way foam does: solid where there is plenty, thinning to a web of bubbles, then gone. `cover` 0..1. */
+export const FOAM_GLSL = /* glsl */ `
+uniform sampler2D uFoam;
+float lather(vec2 p, float cover) {
+  float t = texture2D(uFoam, p * 0.085).r * 0.6 + texture2D(uFoam, p.yx * 0.27 + 0.37).g * 0.4;
+  return smoothstep(1.0 - cover, 1.32 - cover, t + 0.06) * smoothstep(0.0, 0.12, cover);
+}
+`;
+/** Tileable foam: r = a web of cell walls, g = the same at half the size with grain, b = billows. */
+export function makeFoamTexture(size = 256) {
+  const r = rng(41), data = new Uint8Array(size * size * 4);
+  const web = (cells) => {
+    const px = Float32Array.from({ length: cells * cells }, r), py = Float32Array.from({ length: cells * cells }, r), k = cells / size;
+    return (x, y) => {
+      const u = x * k, v = y * k, i = Math.floor(u), j = Math.floor(v); let a = 9, b = 9;
+      for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) {
+        const c = ((j + q + cells) % cells) * cells + ((i + p + cells) % cells), dx = i + p + px[c] - u, dy = j + q + py[c] - v, d = Math.sqrt(dx * dx + dy * dy);
+        if (d < a) { b = a; a = d; } else if (d < b) b = d;
+      }
+      return [b - a, a];
+    };
+  };
+  const big = web(9), small = web(21), tiny = web(44);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = (y * size + x) * 4, [w1, c1] = big(x, y), [w2, c2] = small(x, y), [w3] = tiny(x, y), wall = (w, s) => Math.max(0, 1 - w / s);
+    data[i] = 255 * Math.min(1, 0.55 * wall(w1, 0.5) + 0.35 * wall(w2, 0.55) + 0.18 * wall(w3, 0.6));
+    data[i + 1] = 255 * Math.min(1, 0.6 * wall(w2, 0.5) + 0.42 * wall(w3, 0.55));
+    data[i + 2] = 255 * Math.min(1, 0.6 * (1 - c1) + 0.4 * (1 - c2)); data[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  return t;
+}
+
+/** Tileable texture: rg = slope of wind ripples, b = fine foam noise, a = soft noise. */
 export function makeNoiseTexture(size = 256) {
   const r = rng(77);
   const octave = (cells) => {
@@ -66,16 +100,23 @@ export function makeNoiseTexture(size = 256) {
     };
   };
   const mk = (list) => { const o = list.map(([c, a]) => [octave(c), a]); return (u, v) => o.reduce((q, [f, a]) => q + f(u, v) * a, 0); };
-  const ripple = mk([[8, 0.5], [16, 0.28], [32, 0.15], [64, 0.07]]);
+  // Ripples: a few dozen sine waves, most of them running with the wind, as slopes. Whole waves per tile, so that it repeats.
+  const N = size, wave = Float32Array.from({ length: 1024 }, (_, i) => Math.cos((i / 1024) * Math.PI * 2)), sx = new Float32Array(N * N), sy = new Float32Array(N * N);
+  let power = 0;
+  for (let w = 0; w < 56; w++) {
+    const k = 2.2 * 19 ** (w / 55), a = (r() + r() + r() - 1.5) * 1.5, kx = Math.round(k * Math.cos(a)) || 1, ky = Math.round(k * Math.sin(a)), l = Math.hypot(kx, ky), amp = l ** -0.3, ph = Math.floor(r() * 1024), step = 1024 / N;
+    power += amp * amp;
+    for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) { const c = wave[((kx * x + ky * y) * step + ph) & 1023] * amp; sx[i] += (c * kx) / l; sy[i] += (c * ky) / l; }
+  }
+  const gain = 0.2 / Math.sqrt(power / 2);
   const foam = mk([[16, 0.4], [32, 0.3], [64, 0.2], [128, 0.1]]);
   const soft = mk([[4, 0.5], [8, 0.27], [16, 0.14], [32, 0.09]]);
   const data = new Uint8Array(size * size * 4);
   const e = 1 / size;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const u = x * e, v = y * e, i = (y * size + x) * 4;
-    const dx = (ripple(u + e, v) - ripple(u - e, v)) * size * 0.055, dz = (ripple(u, v + e) - ripple(u, v - e)) * size * 0.055;
-    data[i] = Math.max(0, Math.min(255, 127.5 - dx * 127));
-    data[i + 1] = Math.max(0, Math.min(255, 127.5 - dz * 127));
+    data[i] = Math.max(0, Math.min(255, 127.5 + sx[y * size + x] * gain * 255));
+    data[i + 1] = Math.max(0, Math.min(255, 127.5 + sy[y * size + x] * gain * 255));
     data[i + 2] = foam(u, v) * 255;
     data[i + 3] = soft(u, v) * 255;
   }

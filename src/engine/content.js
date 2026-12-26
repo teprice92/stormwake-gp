@@ -45,6 +45,11 @@ export async function loadContent() {
     trial: null,
     validateTrack: typeof schema?.validateTrack === 'function' ? schema.validateTrack : null,
   };
+  // What each boat looks like beyond its hull and colours (boatLook.js). Copies, so the content's own objects stay as they are.
+  const dressed = (b) => { const v = boats?.visualForBoat?.(b); return v ? { ...b, visual: v } : b; };
+  content.boats = content.boats.map(dressed);
+  /** Scenery direction for a track (world.js): (def) => { landmark, shore, shadow, highlight, waterGlint }. Null: the biome's own look. */
+  content.scenery = typeof tracks?.sceneryForTrack === 'function' ? tracks.sceneryForTrack : null;
   // Sprints: courses from A to B, apart from the circuits because rivals, themes and medal times go by those. None in the content: none on offer.
   const checkSprint = schema?.validateSprint;
   content.sprints = (Array.isArray(tracks?.SPRINTS) ? tracks.SPRINTS : []).filter((d) => {
@@ -55,6 +60,7 @@ export async function loadContent() {
   // Named bosses, one per home track. A roster whose tracks don't exist here comes out empty: then there are none.
   const roster = Array.isArray(rivals?.RIVALS) ? rivals : await import('./stubs.js');
   content.rivals = rivalsFrom(roster.RIVALS, { boats: content.boats, tracks: content.tracks, validateBoat: schema?.validateBoat });
+  content.rivals = content.rivals.map((r) => ({ ...r, boat: dressed(r.boat) }));
   // Time trials: the ruleset, target times, and the checks a time and a ghost go through. Null: the mode isn't offered.
   if (rules?.TIME_TRIAL && typeof rules.medalForTime === 'function' && typeof schema?.validateGhost === 'function') {
     const r = schema.validateRules(rules.TIME_TRIAL);
@@ -78,6 +84,10 @@ export async function loadContent() {
       return t;
     };
   }
+  // Sound direction: the engine uses the mix; the rest is for whoever records (docs/AUDIO-ASSETS.md).
+  const heard = tracks?.SOUND && (schema?.validateSound?.(tracks.SOUND, [...(tracks.TRACKS || []), ...(tracks.SPRINTS || [])], rivals?.RIVALS || []) ?? { ok: true });
+  if (heard && !heard.ok) console.warn('[stormwake] sound directions left out:', heard.errors);
+  content.sound = heard?.ok ? tracks.SOUND : null;
   content.usingStubs = !!stubs;
   return content;
 }

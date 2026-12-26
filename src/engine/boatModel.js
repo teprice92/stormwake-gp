@@ -1,14 +1,18 @@
+import { modelFor } from './models.js';
+import { boatSlot } from './modelSlots.js';
 import * as THREE from 'three';
 import { liveryTexture } from './boatLivery.js';
-import { boatShape } from './boatShapes.js';
+import { FAR, boatShape } from './boatShapes.js';
+import { atDetail } from './boatGeo.js';
+import { visualOf } from './boatLook.js';
 import { buildKit, pose } from './boatKit.js';
 import { OUTPUT_GLSL, plainDepth } from './glsl.js';
 import { clamp, smooth } from './util.js';
 
-/** The boat's accent as light. Dark or grey accents borrow the hull colour, then plain ice blue. */
+/** The boat's light: its rocket accent, or else its accent. Dark or grey accents borrow the hull colour, then plain ice blue. */
 export function glowColor(def) {
   const c = new THREE.Color(), h = {};
-  for (const src of [def.colors.accent, def.colors.hull, '#38c8ff']) {
+  for (const src of [visualOf(def)?.rocketAccent || def.colors.accent, def.colors.hull, '#38c8ff']) {
     c.set(src).getHSL(h);
     if (h.s > 0.45 && h.l > 0.3) break;
   }
@@ -19,16 +23,31 @@ export function glowColor(def) {
  *  light shows where the paint turns away from the eye. */
 export function bodyMaterial(map, light, board, pearl = 0) {
   const u = { uLamp: { value: new THREE.Color() }, uBoost: { value: light.clone() }, uGlow: { value: 0 }, uBoard: { value: board }, uNeon: { value: 1.6 }, uPearl: { value: pearl }, uShade: { value: 0 } };
-  const m = new THREE.MeshPhysicalMaterial({ map, vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.07, envMapIntensity: 1.25 });
+  const m = new THREE.MeshPhysicalMaterial({ map, vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.045, envMapIntensity: 1.35 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMat; varying vec4 vMat;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMat; uniform vec3 uLamp; uniform vec3 uBoost; uniform float uGlow; uniform float uBoard; uniform float uNeon; uniform float uPearl; uniform float uShade;')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vMat.y;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.x;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMat; attribute vec2 aFx; varying vec4 vMat; varying vec2 vFx; varying vec3 vObj;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat; vFx = aFx; vObj = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec4 vMat; varying vec2 vFx; varying vec3 vObj; uniform vec3 uLamp; uniform vec3 uBoost; uniform float uGlow; uniform float uBoard; uniform float uNeon; uniform float uPearl; uniform float uShade;
+      float grain(vec2 p) { return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453); }`)
+      // Weaves: carbon twill, brushed metal and grit, worked out from the place on the boat. They melt to their average with distance.
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = vMat.y, weave = 0.0;
+        if (vFx.y > 0.5) {
+          vec2 q = vec2(vObj.x + vObj.y * 0.83, vObj.z + vObj.y * 0.41) * (vFx.y < 1.5 ? 52.0 : vFx.y < 2.5 ? 9.0 : 70.0);
+          float near = 1.0 - smoothstep(0.25, 0.9, max(length(dFdx(q)), length(dFdy(q))));
+          if (vFx.y < 1.5) { weave = (step(2.0, mod(floor(q.x) - floor(q.y), 4.0)) - 0.5) * near; roughnessFactor += weave * 0.22; diffuseColor.rgb *= 1.0 + weave * 0.9; }
+          else if (vFx.y < 2.5) roughnessFactor += (grain(vec2(q.x * 14.0, q.y * 0.6)) - 0.5) * 0.3 * near;
+          else diffuseColor.rgb *= 1.0 + (grain(q) - 0.5) * 0.9 * near;
+        }
+        // Salt water drying on the topsides leaves the paint duller near the waterline.
+        roughnessFactor = clamp(roughnessFactor + 0.16 * vMat.z * smoothstep(0.32, 0.0, vObj.y), 0.03, 1.0);`).replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.x;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\ndiffuseColor.rgb = mix(diffuseColor.rgb, uBoost * 0.6, uPearl * vMat.z * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0));')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vMat.w > 2.5 ? uBoost * uNeon : vMat.w < -0.5 ? uLamp : vMat.w > 1.5 ? diffuseColor.rgb * uBoard : uBoost * uGlow * vMat.w;')
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.05, 0.06, 0.09) + totalEmissiveRadiance, uShade);\n#include <opaque_fragment>')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= vMat.z;');
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= vMat.z;')
+      // Baked contact shade (boatGeo.js) dims light from the sky, and what a corner could reflect.
+      .replace('#include <aomap_fragment>', `float shade = mix(vFx.x, 1.0, 0.08), sheen = saturate(shade * 1.5 - 0.35);
+        reflectedLight.indirectDiffuse *= shade; reflectedLight.indirectSpecular *= sheen; clearcoatSpecularIndirect *= sheen; reflectedLight.directDiffuse *= mix(1.0, shade, 0.35); reflectedLight.directSpecular *= sheen;`);
   };
   m.customProgramCacheKey = () => 'stormwake-body';
   m.uniforms = u; return m;
@@ -94,23 +113,29 @@ const STOW = 0.75;              // folding away takes this share of the time it 
 export function createBoatModel(def, { number = 1, label = def.name, night = false, kit = true } = {}) {
   const shape = boatShape(def), group = new THREE.Group(), light = glowColor(def), own = [];
   group.rotation.order = 'YXZ';
-  const map = liveryTexture(def, def.boss?.paint || shape.style.design, String(number), label), board = night ? 0.7 : 0.25, pearl = def.boss ? 0.42 : 0.14;
+  const map = liveryTexture(def, def.boss?.paint || shape.style.design, String(number), label), board = night ? 0.7 : 0.25, pearl = def.boss ? 0.42 : 0.18;
   const paint = bodyMaterial(map, light, board, pearl); own.push(paint);
-  const body = new THREE.Mesh(shape.body, paint); body.castShadow = body.receiveShadow = true; body.customDepthMaterial = BODY_DEPTH;
+  const body = new THREE.Mesh(shape.body, paint); let glass = null; body.castShadow = body.receiveShadow = true; body.customDepthMaterial = BODY_DEPTH;
   group.add(body);
-  if (shape.glass) { const glass = new THREE.MeshPhysicalMaterial({ color: '#071019', metalness: 0.3, roughness: 0.06, clearcoat: 1, envMapIntensity: 1.1, transparent: true, opacity: 0.8 }); own.push(glass); group.add(new THREE.Mesh(shape.glass, glass)); }
+  if (shape.glass) { const pane = new THREE.MeshPhysicalMaterial({ color: '#0a1a28', metalness: 0.6, roughness: 0.03, envMapIntensity: 1.7, transparent: true, opacity: 0.62 }); own.push(pane); group.add(glass = new THREE.Mesh(shape.glass, pane)); }
   const idle = new THREE.Color('#ff2010').multiplyScalar(night ? 2.4 : 1.1), dispose = () => { for (const m of own) m.dispose(); map.dispose(); };
   paint.uniforms.uLamp.value.copy(idle);
   /** A boat nobody has won yet: its shape in black, with only its lights on. */
-  const silhouette = () => { for (const m of own) if (m.uniforms?.uShade) { m.uniforms.uShade.value = 1; m.uniforms.uBoard.value = 0; } };
-  if (!kit) return { group, jets: [], light, lift: 0, trim: 0, deploy: 0, burn: 0, cues: [], stages: [], update() {}, silhouette, dispose };
+  const silhouette = () => { if (hero) { hero.visible = false; body.visible = true; } for (const m of own) if (m.uniforms?.uShade) { m.uniforms.uShade.value = 1; m.uniforms.uBoard.value = 0; } };
+  // A generated model, where there is one, stands in for the hull. The transformation, lights and flames stay ours.
+  shape.box ||= new THREE.Box3().setFromBufferAttribute(shape.body.attributes.position); const hero = modelFor(boatSlot(def), shape.box);
+  if (hero) { body.visible = false; if (glass) glass.visible = false; group.add(hero); }
+  let K = null, parts = null;
+  /** The lighter cut of every mesh for boats that are small on screen. Set before each view. */
+  const far = (on) => { body.geometry = on ? shape.far.body : shape.body; if (glass) glass.geometry = on ? shape.far.glass : shape.glass; if (parts) parts.geometry = on ? K.far : K.geo; };
+  if (!kit) return { group, far, beam: shape.style.B, jets: [], light, lift: 0, trim: 0, deploy: 0, burn: 0, cues: [], stages: [], update() {}, silhouette, dispose };
 
   if (!kits.has(shape)) kits.set(shape, new Map());
   const cache = kits.get(shape), key = JSON.stringify(def.transform || 0);
-  if (!cache.has(key)) { const k = buildKit(def, shape); cache.set(key, { ...k, flames: flameGeometry(k.jets) }); }
-  const K = cache.get(key), moving = bodyMaterial(map, light, board, pearl); own.push(moving);
+  if (!cache.has(key)) { const k = buildKit(def, shape); cache.set(key, { ...k, far: atDetail(FAR, () => buildKit(def, shape)).geo, flames: flameGeometry(k.jets) }); }
+  K = cache.get(key); const moving = bodyMaterial(map, light, board, pearl); own.push(moving);
   // Bones are posed in the boat's own space, by hand: plain matrices, no scene nodes.
-  const bones = K.bones.map(() => ({ matrixWorld: new THREE.Matrix4() })), parts = new THREE.SkinnedMesh(K.geo, moving);
+  const bones = K.bones.map(() => ({ matrixWorld: new THREE.Matrix4() })); parts = new THREE.SkinnedMesh(K.geo, moving);
   parts.bindMode = THREE.DetachedBindMode; parts.bind(new THREE.Skeleton(bones, K.bones.map(() => STILL)), STILL);
   parts.castShadow = parts.receiveShadow = true; parts.customDepthMaterial = KIT_DEPTH; parts.frustumCulled = false;
   const flame = new THREE.Mesh(K.flames, flameMaterial(light)); flame.frustumCulled = false; flame.renderOrder = 7; own.push(flame.material);
@@ -118,7 +143,7 @@ export function createBoatModel(def, { number = 1, label = def.name, night = fal
   const hot = new THREE.Color('#ff8a3c').multiplyScalar(5), N = K.stages.length, spun = { turn: 0, road: 0, fire: 0 }, part = (i, at) => clamp((at - K.stages[i].from) / (K.stages[i].to - K.stages[i].from), 0, 1);
   let burn = 0, t = 0, flash = 0, lit = false, frames = 0, ride = 0, jolt = 0, joltV = 0, dir = 0;
   return {
-    group, light, jets: K.jets, stages: K.stages, seconds: K.seconds, tips: K.tips, wet: K.wet, lift: 0, trim: 0, deploy: 0, burn: 0,
+    group, far, light, beam: shape.style.B, jets: K.jets, stages: K.stages, seconds: K.seconds, tips: K.tips, wet: K.wet, lift: 0, trim: 0, deploy: 0, burn: 0,
     /** What the machinery did this frame, for sound, camera and rumble: { do: 'move' | 'lock' | 'ready' | 'back' | 'shut', part, stage, of, seconds }. */
     cues: [],
     silhouette,
