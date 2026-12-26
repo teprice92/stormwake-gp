@@ -1,3 +1,17 @@
+# v0.19 sprint expansion
+
+Four new IDs keep the original ghosts separate. Pearl Lagoon (5,163 m, 13 gates) leads from sandbars into a palm delta. Neon Strait (6,419 m, 16) links two ports through a breakwater. Ember Traverse (7,786 m, 19) climbs to two drops. Polar Passage (10,000 m, 24) crosses two outposts and ice fields. Each adds ten Storm Eyes.
+
+Engine handoff — read `track.def.legs` before the legacy ID lookup in Stages. Each leg uses the existing set names and land palette shape. Register ambience and race music slots for `pearl-lagoon`, `neon-strait`, `ember-traverse` and `polar-passage` using TRACK_SOUND. See docs/CONTENT.md for race hazards and target seconds. TIME_TARGETS and medalForTime now cover the four new IDs. Medal pacing is provisional pending human playtesting.
+
+Keep 1–4P races and solo calm, hazard-free trials. Start empty, fill only from track pickups and show rocket form whenever boost > 0. Run `node --test tests/sprint-expansion-content.test.mjs` separately from the legacy index.
+
+# v0.17 ElevenLabs sound content
+
+Import from `src/content/tracks.js`. Use `soundForTrack(track)` for ambience and music directions across all circuits and sprints, with a generic fallback. Read `ANNOUNCER_LINES.countdown` in order (3, 2, 1, go). Choose one line for boost, bigAir, rivalBeaten, finalLap, finalStretch or win. Use finalStretch for sprints. Pair `ANNOUNCER_VOICE` and `RIVAL_VOICES[rival.id]` with the announcer copy and existing rival lines respectively.
+
+`SOUND_MIX` suggests linear gains and playback guidance for ambience, music, engine, sfx, announcer and rival. This catalog supplies direction and copy only. See docs/CONTENT.md for validation and cue timing. Start empty, refill only via pickups and show rocket form whenever boost > 0.
+
 # v0.16 point-to-point sprints
 
 Import `SPRINTS` from `src/content/tracks.js` and check each course with `validateSprint` from `src/content/schema.js`. Keep Ember Falls and Polar Relay separate from `TRACKS`. Both use `type: 'sprint'` and omit `lapsDefault`. Run once from the start arch through the ordered checkpoints to the finish arch. Skip rivals, Ring Master and medal times.

@@ -43,7 +43,7 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - No audio files are in the repository yet. Without them the game plays effects only, as before, with synth horns and fanfares where the announcer and the results sting would be.
 - New files: `audioAssets.js`, `music.js`, `sfx.js`, `engineSound.js`, all in the `sw.js` precache list.
 - Touch controls for player 1, a rotate hint for phones held upright, and menus sized for thumbs. See Touch below. New file: `touch.js`, in the precache list.
-- **Release step:** also bump `AUDIO_VERSION` in `sw.js` when a file in `assets/audio/` is replaced. Adding a file doesn't need it.
+- **Release step:** also bump `AUDIO_VERSION` in `sw.js` when a file in `assets/audio/` is replaced by hand. Adding a file, or replacing one with `tools/build-audio.mjs`, doesn't need it.
 
 ## New in v0.6
 
@@ -51,6 +51,53 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - AI boats leave pickups for humans, and what they do take comes back sooner. See Fairness.
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
+
+## New in v0.19
+
+- Six sprints instead of two, up to 10 km and 24 checkpoints. Ember Falls and Polar Relay are unchanged. The engine has no limit on the length of a sprint, its checkpoints or the number of sprints; tested at 25 km with 60 checkpoints.
+- Track select has two tabs, CIRCUITS and SPRINTS, with the length on every sprint's card.
+- Scenery legs come from the course (`legs`). Everything along a long course is drawn only near a player.
+- The simulation is the same on every older course: a scripted time trial takes exactly as long as in v0.16 on all six circuits and both sprints, so records and ghosts still compare.
+- No new shipped files. `VERSION` is 0.19.0 in `sw.js` and `version.js`. `tests/sprint-expansion-engine.test.mjs` covers the engine side, `tests/sprint-expansion-content.test.mjs` the courses.
+
+| Sprint | Length | Checkpoints | Waterfalls | Hazards | Scripted trial | Gold |
+|---|---|---|---|---|---|---|
+| Ember Falls | 2861 m | 8 | 1 | none | 50.6 s | none |
+| Polar Relay | 3268 m | 9 | 0 | wave machine, whirlpool | 56.9 s | none |
+| Pearl Lagoon | 5163 m | 13 | 0 | none | 79.7 s | 120 s |
+| Neon Strait | 6419 m | 16 | 0 | wave machine | 101.1 s | 150 s |
+| Ember Traverse | 7786 m | 19 | 2 | none | 122.6 s | 182 s |
+| Polar Passage | 10,000 m | 24 | 0 | wave machine, whirlpool | 154.2 s | 233 s |
+
+What long courses changed:
+
+- **Finding a boat** (`Track.locate`): a search of the whole course looks at every 8th sample, then closely around the best.
+- **Checkpoints left to the engine**: one every 300 m or so. This used to stop at 12.
+- **Height map** (`levelField`): cells stay under 2 m on long sprints, and the size stays within 4096 a side. Ember Falls keeps its 1.3 m cells.
+- **Waterfalls**: a sprint descent of 34% or more counts (`CASCADE`), 45% on circuits as before.
+- **Hazards**: up to 24 of each (`MOST` in `waterToys.js`). The boats feel all of them; the shaders hold four, so each view is drawn with the four nearest (`showToys`).
+- **Scenery** (`world.js`, `stages.js`): amounts grow with the length. Buoys, islands, rocks, ramps and arches go into the 420 m stretches that are hidden beyond 1.5 km (`SIGHT`). Pickups, checkpoint boards and mist are skipped away from every viewer.
+- **HUD**: kilometres from 1000 m up, smaller dots on a crowded progress bar, CP instead of CHECKPOINT from ten up. The map draws only the part of the course around the boat.
+
+## New in v0.18
+
+- New bodies for all sixteen boats, built from the content's `BOAT_VISUALS`: beam, freeboard, canopy, drive, pattern and rocket colour. Carbon, brushed metal and contact shade on every hull. See Boat models.
+- Water has three layers of ripples and foam that thins to a web of bubbles. Wakes, surf, whitecaps and spray share it.
+- Land has grain, rock strata, a wet foot at the waterline and soft edges. Each circuit has the landmark the content names (`TRACK_SCENERY`), and bushes and boulders along the shore.
+- The title camera runs alongside a boat, in the clear water left of the menu. Phones held upright keep the old orbit.
+- Slots for generated boat models and textures, all empty. See Generated models below, and `docs/GRAPHICS-ASSETS.md` for what to make.
+- Looks only: no file of the simulation changed since v0.17, so times and ghosts still compare.
+- New files, all in the `sw.js` precache list: `boatLook.js`, `boatParts.js`, `land.js`, `landmarks.js`, `modelSlots.js`, `models.js`, `assets/models/index.json` and three.js's `GLTFLoader.js`. Also `tools/build-models.mjs` and `tests/graphics-engine.test.mjs`. `VERSION` is 0.18.0 in `sw.js` and `version.js`.
+
+## New in v0.17
+
+- Every effect, engine, water, rocket, traffic, weather and transformation sound now has a slot for a recording. An empty slot plays the sound made in code, as before. See Audio below, and `docs/AUDIO-ASSETS.md` for what to record.
+- No new recordings yet, so the game sounds as in v0.16 apart from what is below.
+- Ambience per course, "Final stretch!", "Rival beaten!" and three lines per rival have slots too. They are silent until recorded.
+- SOUND screen, from the title and the pause menu: MUSIC, EFFECTS, VOICES, AMBIENCE (once there is any) and mute. The volumes used to be in the pause menu only, and the announcer went with EFFECTS. A saved effects volume carries over to VOICES.
+- Sprints look for their own music (`race-<course id>`), else what they had.
+- `assets/audio/index.json` lists the files, so missing ones are no longer asked for.
+- New files: `soundSlots.js` and `assets/audio/index.json`, both in the `sw.js` precache list; `tools/build-audio.mjs`, `tools/sound-levels.mjs`, `tests/sound-engine.test.mjs`. `VERSION` is 0.17.0 in `sw.js` and `version.js`.
 
 ## New in v0.16
 
@@ -70,10 +117,10 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - **Weather, traffic, whirlpools, wave machines, storm eyes**: as on circuits.
 - **Rivals**: none. Each lives on a home circuit, and track select says so. One with a sprint as `trackId` is dropped as an unknown track; to allow it, pass `content.sprints` to `rivalsFrom` and `Rivals.at` too. `Race` itself can already take a rival on a sprint.
 - **Ring Master**: needs a circuit. On a sprint it is a plain race, and track select says so.
-- **Time trials**: supported. One run is the time, in calm weather without hazards or traffic, as on circuits. Records and ghosts are kept under the course's id, so they never mix with another track's. The content has no medal times for sprints, and track select says so.
+- **Time trials**: supported. One run is the time, in calm weather without hazards or traffic, as on circuits. Records and ghosts are kept under the course's id, so they never mix with another track's. Medal times are per course (`TIME_TARGETS`): the four sprints of v0.19 have them, Ember Falls and Polar Relay do not, and track select says so.
 - **Track editor**: circuits only. The button reads EDITOR: CIRCUITS ONLY on a sprint.
 - **AI**: the racing line stops at the ends instead of wrapping, and an AI boat that is sliding wide before a checkpoint lifts off.
-- **Scenery** (`LEGS` in `stages.js`, by course id): Ember Falls goes from basalt columns through a caldera with lava to a river village; Polar Relay from lighthouses through a relay station to ice needles, under northern lights. Each leg has its own land colours and plants, and the arches on the way are built to match. A sprint without an entry gets its biome's look, with the grandstands, flags and distance boards every sprint has. Scenery is split into 420 m stretches, and those more than 1.5 km away are not drawn.
+- **Scenery** (the course's `legs`, see `docs/CONTENT.md`; `LEGS` in `stages.js` for the first two): Ember Falls goes from basalt columns through a caldera with lava to a river village; Polar Relay from lighthouses through a relay station to ice needles, under northern lights. Each leg has its own land colours and plants, and the arches on the way are built to match. A sprint without legs gets its biome's look, with the grandstands, flags and distance boards every sprint has. Scenery is split into 420 m stretches, and those more than 1.5 km away are not drawn.
 
 ## New in v0.15
 
@@ -106,7 +153,7 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 The content half owns where they are and how strong: `docs/CONTENT.md`, "v0.14 whirlpools and wave machines". `content.js` hands over `content.toys` (`hazardsForTrack`), checked once per track with `validateHazardProfile`. An invalid profile means none, with a console warning. Missing content means none anywhere.
 
 - **`Race.toys`** is a `WaterToys`, stepped once per physics step for everybody. The engine refuses toys in a time trial even if the content offers some.
-- **The water** is real: `setToys` in `waves.js` adds the funnels and wave trains to `waveHeight`, `waveSample` and `stormWave` (GLSL), so hulls, wakes, floats and shaders share one surface. At most four of each (`TOYS`). Inside a whirlpool the sea's own waves shrink by up to 55%, or a storm would hide it.
+- **The water** is real: `setToys` in `waves.js` adds the funnels and wave trains to `waveHeight`, `waveSample` and `stormWave` (GLSL), so hulls, wakes, floats and shaders share one surface. At most four of each at a time (`TOYS`), the nearest ones on a course with more. Inside a whirlpool the sea's own waves shrink by up to 55%, or a storm would hide it.
 - **Whirlpool**: pulls inwards (`PULL`), carries round (`SWIRL`), turns the bow (`TWIST`) and slows the middle (`DRAG`). It only acts inside its radius and on a hull in the water, for `escapeSec` at most, and then not again until the boat has left. It never stops, sinks or respawns anyone. Through the middle at race speed costs 3 to 6 m/s; crawling through costs far more.
 - **Ways out**: boost leaves 35% of the grip, steering outwards takes off up to 45%. It always turns so that its inner side, towards the middle of the course, flows forwards.
 - **Wave machine**: from GO, `telegraphSec` of warning, one pulse, `escapeSec` of still water. A pulse is a train of two to three crests, 84 m long, running down the course at 40 m/s. Boats that stay on it are carried along (`CARRY`, `FACE`): at race pace about 5 m gained on Ion Quay and Squall Line and next to nothing on Tokyo Daybreak, 8 to 15 m for a slow boat. It fills no boost. The lane leaves the middle of the course clear.
@@ -393,7 +440,7 @@ Each step the race tells every AI boat how close the nearest human behind is, an
 | How careful the AI is in bad weather | `FOUL` in `ai.js` |
 | Speed of hidden paths | `CURRENT` 1.45 (top speed), `CURRENT_PUSH` 2.2 (thrust) in `boat.js` |
 | Feel of a plunge | `PLUNGE`, `FALL_PULL`, `FALL_STEER`, `FALL_TURN`, `SURGE` in `boat.js`; `this.fall` in `view.js` |
-| What counts as a waterfall | `FALL_SLOPE` 0.45, `FALL_MIN` 5 in `track.js` |
+| What counts as a waterfall | `FALL_SLOPE` 0.45 (sprints: `CASCADE` 0.34), `FALL_MIN` 5 in `track.js` |
 | Barriers and activators | `SMASH` 13, `HOLD` 14, `MEND` 30, speed kept, in `drama.js` |
 | Reach of eyes and activators | `EYE_REACH` 4.4, `KEY_REACH` 5 in `drama.js` |
 | Everything about how well the AI drives | `LEVELS` in `difficulty.js` |
@@ -467,24 +514,30 @@ Fields read from a boat:
 
 - `audio.js` is the only part the game talks to. It owns the volumes, the announcer and the mixing. The bus layout is at the top of the class.
 - `music.js` decides what plays. Crossfades take 0.35 to 1.4 s, and the old music carries on until the new file is ready, so a slow download is never a gap.
-- `audioAssets.js` fetches and decodes. A missing file (404) is remembered until reload, a network failure is tried again next time. The four most recently used pieces of music stay decoded (about 20 MB per minute of stereo).
-- `sfx.js` holds the one-shot effects, `engineSound.js` the engine, water and rocket sound for each human player. Heavy boats rumble and light ones buzz. Revs run away when the propeller leaves the water.
-- Transformations (`Sfx.machine`): a motor and a lock per part, each stage's lock higher than the last, heavy boats lower, then an engine spool. The reverse is quieter. Music dips to 55% during each move, on its own gain (`musicDip`), so it can overlap the announcer. All of it follows EFFECTS.
+- `soundSlots.js` is the list of slots: name, level, and what strength, distance or a streak does to a clip. No browser code, because the build tool and the tests read it too.
+- Each part of a sound is recorded or not on its own. A recorded `engine-low` without `engine-high` does the whole range, so a synthetic scream never sits on a real engine. A loop that arrives mid-race restarts the running voices with it.
+- Levels: the build tool gives every clip of a kind the same loudness, and `gain` in `soundSlots.js` puts it where its stand-in was. `tools/sound-levels.mjs` measures the stand-ins and prints those gains.
+- `?sounds=synth` plays the stand-ins even where there are recordings. A file dropped on the window plays in the slot it is named after until the next reload.
+- `audioAssets.js` fetches and decodes what `index.json` lists. A network failure is tried again next time. The four most recently used pieces of music stay decoded (about 20 MB per minute of stereo).
+- `sfx.js` holds the one-shot effects, `engineSound.js` the engine, water and rocket sound for each human player, and traffic, weather and ambience. Heavy boats rumble and light ones buzz. Revs run away when the propeller leaves the water.
+- Transformations (`Sfx.machine`): a motor and a lock per part, each stage's lock higher than the last, heavy boats lower, then an engine spool. The reverse is quieter. Recorded, all parts share a few clips, tuned by part, stage and weight (`MOTOR`). Music dips to 55% during each move, on its own gain (`musicDip`), so it can overlap the announcer. All of it follows EFFECTS.
 - Traffic: `hail-*` effects for the warnings and a `TrafficVoice` per kind (`engineSound.js`) that follows distance to the nearest player.
 - Final lap: starts when the first human player begins it. If the final-lap file is exactly as long as the race file it takes over at the same moment in the music, otherwise it starts from its beginning. With no file, the race music speeds up by 6%.
 - Announcer: speaks for the first human player to reach the final lap or the flag, everyone after that gets the synth jingle. Music drops to 35% and effects to 60% under a line. The countdown is either all voice or all horn if the lines are still downloading at "3".
 - Title call: `voice-title` plays when a player count is chosen on the title screen, and carries on over the next menus. A race cuts it off. Once per page load, not on later returns to the title: it is an opening moment, and players come back through the title often. TRACK EDITOR doesn't count as a start press, because the editor is silent. If the file takes over 2.5 s to be ready the call is skipped, and the next start press from the title tries again.
 - Priority: the title, countdown, final lap and finish lines always speak, and cut off whatever is being said. The remarks (`voice-boost`, `voice-big-air`, `voice-wrong-way`) speak only when nobody else is, are dropped rather than queued, and stay out for 1.5 to 2 s after a main moment even when that was a synth sound. An interrupted line fades out in 40 ms before the next starts, so two never overlap.
 - Remark limits, shared by all players: boost and big air every 20 s at most, wrong way every 12 s, and 5 s between any two except the warning. They reset each race. Numbers are at the top of `audio.js`; what counts as big air (0.9 s) and wrong way (2 s) is at the top of `game.js`.
+- Queued lines (`_queue`): "Rival beaten!" waits for the finishing place, a rival's intro for the drums, a rival's last word for the results sting. One at a time, dropped by the countdown or a new scene.
+- The content's `SOUND_MIX` sets ambience against music and rivals against the announcer. Only those ratios are used: music, effects and announcer keep the balance they had.
 - Pausing muffles the music. The editor is silent, because M is not available there. A hidden tab suspends all sound.
-- Volume: MUSIC and EFFECTS in the pause menu, 0 to 10, left and right to change. The announcer follows EFFECTS. M still mutes everything. Stored in `stormwake.volume` and `stormwake.muted`.
+- Volume: the SOUND screen, 0 to 10, left and right to change. M still mutes everything. Stored in `stormwake.volume` and `stormwake.muted`.
 - Browsers block sound until the first key, click or tap. A gamepad button only counts in some browsers, so a pad-only player may need one key press.
 
 ## Audio assets
 
-Put files in `assets/audio/` (create it). Names must match exactly, in lower case. There is no list to update: the game looks for each name when it needs it. Every file is optional.
+Effects, loops, ambience and new speech: see `docs/AUDIO-ASSETS.md`. This section is about music and the announcer lines of v0.5.
 
-Each file ships as base64 text, `<name>.mp3.b64.txt`. For local tests a plain `<name>.mp3` works too. If both exist, the text one wins.
+Files ship as base64 text, `assets/audio/<name>.mp3.b64.txt`, listed in `assets/audio/index.json`. `tools/build-audio.mjs` writes both. After putting a file there by hand, run it with `--scan`; a file that isn't listed isn't played. Every file is optional.
 
 | Name | Plays | If missing |
 |---|---|---|
@@ -519,13 +572,13 @@ If you can't do them all, start with `menu`, `race-default` and the countdown, `
 | Size as base64 | about 1.3 MB per minute | under 0.25 MB | under 50 KB |
 
 - **Loops:** cut from the first beat of a bar to the first beat of a later bar, with no fade in or out. The length is bars x 4 x 60 / BPM seconds in 4/4. Suno songs usually have an intro and an ending, so cut a loop from the middle. Padding that MP3 encoders add at the ends is skipped automatically.
-- **Keeping an intro:** leave the file uncut and add its loop points to `LOOPS` at the top of `music.js`, for example `'race-mango-bay': [8.0, 104.0]`. The intro plays once, then that section repeats.
+- **Keeping an intro:** leave the file uncut and give its loop points in `clips.json` beside it when building, for example `{ "race-mango-bay": { "loop": [8.0, 104.0] } }`. The intro plays once, then that section repeats.
 - **Final-lap variants:** best is the same music with more on top, cut to the same start and length as the race file. Lengths must match within 0.1 s for the swap to stay on the beat.
 - **Style:** instrumental. Vocals fight with the announcer. Engines fill the range below about 250 Hz, so let drums and leads carry the track.
 - **Voice lines:** no silence before the word, or the count lags behind the numbers on screen.
 - **Download:** a player gets `menu`, the voice lines, and the race and final-lap music of tracks they actually play. Nothing is precached, so a track's music works offline only after it has been played online once.
 
-Preparing files (ffmpeg):
+`node tools/build-audio.mjs <folder>` does the level, the MP3 and the text. Cut loops and trim the ends of voice lines first. By hand (ffmpeg):
 
     # measure: prints integrated loudness (I) and true peak
     ffmpeg -hide_banner -i in.wav -af ebur128=peak=true -f null -
@@ -534,20 +587,31 @@ Preparing files (ffmpeg):
     # voice: trim silence at both ends
     ffmpeg -i in.wav -af "silenceremove=1:0:-45dB,areverse,silenceremove=1:0:-45dB,areverse" -ar 44100 -ac 1 -b:a 96k voice-go.mp3
     # to text
-    base64 -w 0 race-mango-bay.mp3 > assets/audio/race-mango-bay.mp3.b64.txt
+    base64 -w 0 race-mango-bay.mp3 > assets/audio/race-mango-bay.mp3.b64.txt && node tools/build-audio.mjs --scan
 
-A file that can't be decoded logs a warning and counts as missing. `STORMWAKE.audio.music.now` in the console names what is playing. Missing files show up in the console as 404s, which is expected.
+A file that can't be decoded logs a warning and counts as missing. `STORMWAKE.audio.music.now` in the console names what is playing.
 
 ## Boat models
 
 - `boatGeo.js`: the toolkit. `skin()` lofts a surface over cross-sections, smooth both ways, creased only where told (chines, sheer). `foil()` makes wings, fins and struts, `lathe()` nacelles and nozzles.
-- `boatShapes.js`: `mono`, `catamaran` and `hydro` hulls plus engines, canopies, wings and Tug Life's wheelhouse. `CAST` sets each shipped boat's proportions, engine count, cabin and livery. A boat not listed (generated content) gets a body from its stats.
-- `boatLivery.js`: paints a 1024 px texture per boat with one of five designs in hull and accent colours, name, number, panel lines and the wing's name board. Coordinates are centimetres on the hull.
-- Colour, metalness, roughness, clearcoat and glow are vertex attributes, so a whole boat is one mesh. A racing boat is 2 to 4 draws (body, glass, kit, flame) where v0.3 used up to 14. About 9,000 to 12,000 triangles each, plus 3,000 to 4,500 in rocket form.
+- `boatLook.js`: what a boat should look like. The content's `visual` comes first, then `CAST` (what shipped boats were always known for), then the stats, so generated boats get a body of their own too. Broken values are clamped or ignored.
+- `boatShapes.js`: the `mono`, `catamaran` and `hydro` hulls. `boatParts.js`: the engines, cockpits, wings and deck gear they are fitted with.
+- `boatLivery.js`: paints a 1024 px texture per boat in the visual's pattern, or one of five designs, in hull and accent colours, name, number, panel lines and the wing's name board. Coordinates are centimetres on the hull.
+- Colour, metalness, roughness, clearcoat, glow, weave and contact shade are vertex attributes, so a whole boat is one mesh. A racing boat is 2 to 4 draws (body, glass, kit, flame). The body has about 10,000 to 13,500 triangles.
+- `bakeShade` works out the contact shade once per shape. `far` swaps in a lighter cut of every mesh for boats that are small on screen, chosen per view in `game.js`.
 - Geometry is cached per boat and shared between races. Textures are repainted per race and disposed with the model.
+
+### Generated models
+
+- `modelSlots.js` has the slot names, limits, fitting and file checks. No Three.js, because `tools/build-models.mjs` and the tests use it too. `models.js` loads what `assets/models/index.json` lists. Nothing waits for it, and a broken or missing file leaves that slot to the code.
+- A boat model hides the hull, glass and livery, and with them the race number and the PLAYER board. The kit, flames, spray and hitbox stay ours. It is scaled evenly to the hull's box (`fitModel`), and has no lighter cut for the distance.
+- A boat in a skin from the paint shop keeps the hull drawn in code (`boatSlot`), because a model could not show the paint. So does the dark shape of a rival not yet beaten.
+- Tiles are read as brightness around mid grey, so an empty slot, a grey pixel, changes nothing. `tile-foam` replaces the foam texture made in code.
+- `?models=code` ignores every model and tile.
 
 ## Track select
 
+- Two tabs, CIRCUITS and SPRINTS. Click one, or move up to it and press left or right. Each remembers its last course. Random and custom tracks are with the circuits.
 - `fit()` in `menu.js` picks the column count that shows every track as large as possible in the space between title and footer. If cards would get too small to read, the card grid alone scrolls. Rules and footer stay put.
 - The orange name bar is the chosen track, the white border is the cursor. Up and down follow the rows on screen.
 - Mouse: click chooses, a second click goes to the boats. Keyboard and gamepad choose as they move.
@@ -578,10 +642,11 @@ Simulation, no Three.js, runs in plain Node:
 
 Presentation:
 - `world.js` builds everything for a track. `resolveTheme` in `content.js` picks tropical, arctic, neon or storm scenery from the track's text and colours.
+- `land.js`: the material and smoothing for everything made of ground or rock. `landmarks.js`: the sight each circuit is known by.
 - `terrain.js`: canyon banks, the rock beside hidden paths, and waterfalls. `dramaView.js`: barriers, activators, storm eyes, hazards.
 - `stages.js`: scenery by legs, grandstands and boards on sprints. `sprintView.js`: checkpoint towers and fireworks.
 - `finds.js`: which storm eyes have been collected. `unlocks.js`: what they were spent on, and which paint each boat wears.
-- `water.js`, `sky.js`, `particles.js`, `boatModel.js` (with `boatGeo.js`, `boatShapes.js`, `boatKit.js`, `boatLivery.js`), `chaosView.js`, `pickupView.js`, `boatView.js` (wake, hull foam, landing ring, contact shadow, spray), `glsl.js`.
+- `water.js`, `sky.js`, `particles.js`, `boatModel.js` (with `boatLook.js`, `boatGeo.js`, `boatParts.js`, `boatShapes.js`, `boatKit.js`, `boatLivery.js`, `models.js`), `chaosView.js`, `pickupView.js`, `boatView.js` (wake, hull foam, landing ring, contact shadow, spray), `glsl.js`.
 - `post.js`: graphics tiers and bloom.
 - `editor.js` (editor screen), `customTracks.js` (themes, checks beyond the schema, storage, JSON import and export).
 - `view.js` (split layouts, chase camera), `hud.js`, `menu.js`, `input.js`, `touch.js`, `audio.js` (with `audioAssets.js`, `music.js`, `sfx.js`, `engineSound.js`), `game.js` (screens, race lifecycle, render loop).
@@ -617,6 +682,30 @@ Lap count comes from the ruleset. `track.lapsDefault` is only used if a ruleset 
 Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery field, so `resolveTheme` reads the biome from the id.
 
 ## Checked
+
+v0.19, in headless Chromium with software GL, no page errors: every leg of the four new sprints, track select at 1280 x 720 and 844 x 390 with mouse and keyboard, Polar Passage from start to results in 4P, the same course as a time trial (record and medal saved, ghost there on the next run, gap shown). Screenshots: `docs/stormwake-v19-*.png`.
+
+`node tools/sprint-sim.mjs --seeds 1 --levels normal`: six AI boats finish every sprint with no checkpoint missed and nobody put back.
+
+Building a long course's world takes 1.3 to 2 s here, against 0.8 s for Ember Falls. Most drawn in one frame of a race at three places along the course, HIGH: Polar Relay 0.87 million triangles in 301 draw calls (4P: 3.63 million, 1320), Polar Passage 1.16 million in 337 (4P: 4.69 million, 1414), Ember Traverse 1.48 million in 211 (4P: 5.98 million, 933). Ember Falls reaches 1.30 million in 1P.
+
+v0.18, in headless Chromium with software GL, no page errors: the title screen at desktop and phone size, all ten boats, races on all six circuits and both sprints, 1P to 4P.
+
+Drawn in one frame, 10 s into the same kind of race, v0.17 against v0.18:
+
+| Race | Triangles | Draw calls |
+|---|---|---|
+| Mango Bay 1P HIGH | 827,000 → 783,000 | 105 → 126 |
+| Mango Bay 2P HIGH | 1,588,000 → 1,635,000 | 202 → 259 |
+| Mango Bay 3P HIGH | 2,503,000 → 2,410,000 | 332 → 395 |
+| Mango Bay 4P HIGH | 3,275,000 → 3,203,000 | 434 → 563 |
+| Polar Relay 4P HIGH | 3,341,000 → 4,050,000 | 1543 → 1614 |
+| Mango Bay 1P MEDIUM | 649,000 → 669,000 | 97 → 114 |
+| Mango Bay 1P LOW | 525,000 → 525,000 | 64 → 80 |
+
+- The simulation and game loop took 0.4 to 2.2 ms per frame in both versions, without drawing.
+- Model slot, with a made-up 28 MB GLB (30,000 triangles, three 2048 px maps): shrunk to 0.6 MB, built, loaded, turned, scaled and seated on the water, with the rocket engines unfolding over it.
+- Screenshots: `docs/stormwake-v18-*.png`. `docs/skipper-ref-*.png` are reference pictures for the generator, not screenshots.
 
 v0.16, in Node and headless Chromium with software GL, no page errors. The AI drove for the players:
 
@@ -879,8 +968,18 @@ v0.1:
 
 ## Not done, or not checked
 
+- v0.19 needs a person and a real GPU: whether 80 to 150 seconds of one course stays fun, and frame rate, 4P on the long sprints first. Not tried: a gamepad on the tabs, a real phone, the installed offline app.
+- Medals on the four new sprints look too easy. The scripted driver, without a rival or a mistake to its name but no expert, beats gold by a third; on circuits it beats gold by 6 to 16%. The same margin would put gold near 88, 111, 135 and 170 s. The numbers are the content half's (`TIME_TARGETS` in `rules.js`).
+- The four new sprints have ambience and music slots but no recordings. They play the default race track.
+- v0.18 needs a person and a real GPU: frame rate, 4P on Polar Relay first (a fifth more triangles than v0.17), and on a real phone, where the new water, land and paint shaders cost more per pixel than the table under Checked shows.
+- No model or texture has been generated. How a real one looks next to boats drawn in code is what batch 1 in `docs/GRAPHICS-ASSETS.md` is for. With a model, the PLAYER board on the wing is gone.
+- On a phone's title screen RIVALS BEATEN touches the BOOST hint (seen at 844 x 390). v0.17 has the same overlap, so it is not new. It comes from `.rivals-total` in `style.css`, under `max-height: 480px`, and is not fixed.
+- `BOAT_VISUALS` and `TRACK_SCENERY` have no section in `docs/CONTENT.md` and no validator in `schema.js`. The engine clamps or ignores bad boat values itself. Both are the content half's to add.
+
+- v0.17 has not been heard by anyone, and no clip has been generated. It was tried with noise in the slots: they load, take over, loop, stop and sit at the level of their stand-ins by measurement. Whether real recordings sound right pitched, layered and in 4P needs ears, batch 1 first.
+
 - v0.16 needs a person and a real GPU: whether sprints are fun and fairly timed, frame rate (above all 4P), how strict checkpoints feel, and the new missed-checkpoint sound, which nobody has heard. Not tried: a gamepad, a real phone, touch layout on a sprint, the installed offline app.
-- Sprints have no medal times (`TIME_TARGETS`), no music of their own (they play the default race track) and no rivals. All three are content decisions.
+- Ember Falls and Polar Relay have no medal times, and no sprint has rivals. Both are content decisions.
 - v0.15 needs a person and a real GPU: whether the rivals are fun and fairly hard (the numbers above come from a scripted driver and four races each), the two new sounds, which nobody has heard, and frame rate in 4P. Not tried: a physical gamepad, a real phone, the installed offline app, and upright phones.
 - The stand-in roster's names, lines and boat stats are the engine half's guesses, for the content half to replace.
 
