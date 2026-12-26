@@ -120,3 +120,35 @@ export const BOATS = [
     stats: { topSpeed: .53, accel: .98, handling: .59, boost: .73, weight: .88 }
   }
 ]
+
+// Render-only multipliers relative to the stock mesh for boat.hull.
+function visual(beam, freeboard, canopy, drive, pattern, rocketAccent, rivalId = null) {
+  return { beam, freeboard, canopy, drive, pattern, rocketAccent, rivalId }
+}
+
+export const DEFAULT_BOAT_VISUAL = visual(1, 1, 'bubble', 'single', 'stripes', '#80efff')
+export const BOAT_VISUALS = {
+  skipper:        visual(1, 1, 'bubble', 'twin', 'stripes', '#5bffff'),
+  needle:         visual(.82, .84, 'wedge', 'single', 'wave', '#eaff60'),
+  halide:         visual(1.12, .74, 'wedge', 'single', 'stripes', '#ff66ec'),
+  ballast:        visual(1.15, 1.24, 'cab', 'stacks', 'checker', '#ff7026'),
+  afterglow:      visual(.95, .88, 'bubble', 'twin', 'wave', '#58ffef'),
+  mayfly:         visual(.91, .78, 'bubble', 'twin', 'checker', '#fff783'),
+  'salt-shaker':  visual(1.09, 1.18, 'cab', 'twin', 'stripes', '#ffab35'),
+  sidewinder:     visual(.88, .94, 'bubble', 'single', 'flames', '#5acbff'),
+  'pocket-comet': visual(.85, .82, 'wedge', 'single', 'flames', '#ff589a'),
+  'tug-life':     visual(1.24, 1.38, 'cab', 'stacks', 'wave', '#fff094'),
+
+  'day-ticket':   visual(1.04, 1.14, 'cab', 'twin', 'wave', '#9affdf', 'nia-bell'),
+  'deep-sample':  visual(1.18, 1.32, 'cab', 'stacks', 'stripes', '#8ebaff', 'oren-pike'),
+  'rush-fee':     visual(.94, .76, 'wedge', 'twin', 'checker', '#ff5be0', 'kit-tran'),
+  lampwick:       visual(1.06, 1.16, 'cab', 'single', 'stripes', '#ffb143', 'alma-reyes'),
+  'hot-rivet':    visual(1.16, 1.22, 'cab', 'stacks', 'flames', '#ff6032', 'bram-holt'),
+  coda:           visual(1.08, .72, 'bubble', 'single', 'wave', '#bb99ff', 'emi-mori')
+}
+
+export function visualForBoat(boat) {
+  const id = typeof boat === 'string' ? boat : boat?.id
+  return typeof id === 'string' && Object.hasOwn(BOAT_VISUALS, id)
+    ? BOAT_VISUALS[id] : DEFAULT_BOAT_VISUAL
+}

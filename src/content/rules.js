@@ -57,6 +57,11 @@ export const TIME_TRIAL = {
 
 // Standing-start seconds, rounded from Track.length / pace + 3.
 export const TIME_TARGETS = {
+  // Standing-start sprints at roughly 43, 35 and 28 m/s.
+  'pearl-lagoon': { gold: 120, silver: 148, bronze: 185 },
+  'neon-strait': { gold: 150, silver: 184, bronze: 230 },
+  'ember-traverse': { gold: 182, silver: 223, bronze: 279 },
+  'polar-passage': { gold: 233, silver: 286, bronze: 358 },
   'mango-bay': { gold: 38, silver: 46, bronze: 58 },
   'blue-rift': { gold: 47, silver: 58, bronze: 73 },
   'ion-quay': { gold: 47, silver: 57, bronze: 72 },

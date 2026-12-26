@@ -4,17 +4,24 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // Surface toolkit for the boats. Every part carries its finish in vertex attributes, so a whole boat is one draw call:
 //   color        base colour (white where the livery texture supplies it)
 //   aMat         metalness, roughness, clearcoat, glow
+//   aFx          baked shade 0..1 (see bakeShade), and the weave: CARBON, BRUSHED or GRIP
 //   uv           into the livery atlas; unpainted parts sit on its plain white swatch
 // Glow: 0..1 takes that much of the boost light, SELF shows the texture's own colour as light, LAMP is a lamp, NEON is a tube that is
 // always lit in the boat's own light.
 export const LAMP = -1, SELF = 2, NEON = 3;
+export const CARBON = 1, BRUSHED = 2, GRIP = 3;
+
+/** How finely curved surfaces are cut, 1 for the full model. Set only while a shape is being built. */
+let fineness = 1;
+export function atDetail(k, fn) { const was = fineness; fineness = k; try { return fn(); } finally { fineness = was; } }
+const cut = (n, least = 1) => Math.max(least, Math.round(n * fineness));
 
 /** Atlas bands, as fractions of the canvas from the top. Each covers a fixed box in boat space, in metres. */
 export const ATLAS = { z0: -3.9, z1: 4.1, y0: -0.7, y1: 1.9, x: 1.9,
   starboard: [0, 0.25], port: [0.25, 0.5], deck: [0.5, 0.88], board: [0.89, 0.99, 0, 0.7], swatch: [0.94, 0.9] };
 
 const lin = (c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; };
-export const finish = (color, metal, rough, coat = 0, glow = 0) => ({ c: lin(color), m: [metal, rough, coat, glow] });
+export const finish = (color, metal, rough, coat = 0, glow = 0, weave = 0) => ({ c: lin(color), m: [metal, rough, coat, glow], weave });
 const SWATCH = [ATLAS.swatch[1], 1 - ATLAS.swatch[0]];
 
 function atlasUv(region, x, y, z) {
@@ -25,12 +32,12 @@ function atlasUv(region, x, y, z) {
 }
 
 function build(pos, nor, idx, mat, uv) {
-  const n = pos.length / 3, g = new THREE.BufferGeometry(), c = new Float32Array(n * 3), m = new Float32Array(n * 4);
+  const n = pos.length / 3, g = new THREE.BufferGeometry(), c = new Float32Array(n * 3), m = new Float32Array(n * 4), fx = new Float32Array(n * 2);
   if (!uv) { uv = []; for (let i = 0; i < n; i++) uv.push(...SWATCH); }
-  for (let i = 0; i < n; i++) { c.set(mat.c, i * 3); m.set(mat.m, i * 4); }
+  for (let i = 0; i < n; i++) { c.set(mat.c, i * 3); m.set(mat.m, i * 4); fx[i * 2] = 1; fx[i * 2 + 1] = mat.weave || 0; }
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  g.setAttribute('aMat', new THREE.BufferAttribute(m, 4)); g.setIndex(idx);
+  g.setAttribute('aMat', new THREE.BufferAttribute(m, 4)); g.setAttribute('aFx', new THREE.BufferAttribute(fx, 2)); g.setIndex(idx);
   return g;
 }
 
@@ -51,6 +58,7 @@ const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
  * With `under`, painted hulls take the livery on sides and deck, and that finish below.
  */
 export function skin(secs, mat, { creases = [], along = 4, around = 3, under = null, caps = 3 } = {}) {
+  along = cut(along); around = cut(around);
   const last = secs.length - 1, n = secs[0].p.length, rows = [];
   const slope = (f, k) => { const a = secs[Math.max(0, k - 1)], b = secs[Math.min(last, k + 1)]; return (f(b) - f(a)) / (b.z - a.z); };
   for (let k = 0; k <= last; k++) for (let q = 0; q < (k < last ? along : 1); q++) {
@@ -80,7 +88,9 @@ export function skin(secs, mat, { creases = [], along = 4, around = 3, under = n
       N.push(u); u.forEach((x, k) => { mean[k] += x * l; }); pos.push(...grid[r][i]); nor.push(...u);
     }
     if (under) {
-      const l = Math.hypot(...mean) || 1, region = mean[1] / l < -0.55 ? null : mean[1] / l > 0.6 ? 'deck' : mean[0] > 0 ? 'port' : 'starboard';
+      // A step along the side is not a deck: painting it as one would cut the name on the hull in two.
+      const narrow = (g) => g.every((row) => Math.abs(row[0][0] - row[W][0]) < 0.11);
+      const l = Math.hypot(...mean) || 1, region = mean[1] / l < -0.55 ? null : mean[1] / l > (narrow(grid) ? 2 : 0.6) ? 'deck' : mean[0] > 0 ? 'port' : 'starboard';
       for (const row of grid) for (const v of row) { uv.push(...(region ? atlasUv(region, ...v) : SWATCH)); tint.push(!region); }
     }
     for (let r = 0; r < rows.length - 1; r++) for (let i = 0; i < W; i++) {
@@ -94,7 +104,7 @@ export function skin(secs, mat, { creases = [], along = 4, around = 3, under = n
     for (let i = 0; i < n; i++) { const a = base + 1 + i, b = base + 1 + ((i + 1) % n); idx.push(base, ...(dir > 0 ? [a, b] : [b, a])); }
   }
   const g = build(pos, nor, idx, mat, uv);
-  if (under) tint.forEach((t, i) => { if (t) { g.attributes.color.array.set(under.c, i * 3); g.attributes.aMat.array.set(under.m, i * 4); } });
+  if (under) tint.forEach((t, i) => { if (t) { g.attributes.color.array.set(under.c, i * 3); g.attributes.aMat.array.set(under.m, i * 4); g.attributes.aFx.array[i * 2 + 1] = under.weave || 0; } });
   return g;
 }
 
@@ -115,10 +125,10 @@ export const flipCreases = (list, n) => list.map((i) => n - 1 - i);
 
 /** Solid of revolution about z, from [radius, z] pairs running stern to bow. Repeat a point to crease it. */
 export function lathe(pts, mat, x = 0, y = 0, z = 0, seg = 16) {
-  return prim(new THREE.LatheGeometry(pts.map(([r, q]) => new THREE.Vector2(Math.max(r, 1e-4), q)), seg), mat, x, y, z, Math.PI / 2);
+  return prim(new THREE.LatheGeometry(pts.map(([r, q]) => new THREE.Vector2(Math.max(r, 1e-4), q)), cut(seg, 7)), mat, x, y, z, Math.PI / 2);
 }
 export function tube(points, r, mat, seg = 24, sides = 6) {
-  return prim(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), seg, r, sides), mat);
+  return prim(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), cut(seg, points.length - 1), r, cut(sides, 4)), mat);
 }
 
 /** Aerofoil from root to tip: [{ x, y, z, chord }], z at the leading edge. Rounded nose, sharp tail. */
@@ -158,3 +168,35 @@ export function nameBoard(w, h, x, y, z, tilt, mat) {
 }
 
 export const merge = (list) => { const g = mergeGeometries(list); list.forEach((x) => x.dispose()); return g; };
+
+/** Contact shade: how much of the open sky each corner of a boat can see, 0 to 1, kept in aFx.x. Done once per shape, on a grid of
+ *  small boxes marked full or empty, by looking out from every vertex in a few directions. `blockers` cast it, `targets` get it. */
+const CELL = 0.085, REACH = 11;
+const DIRS = Array.from({ length: 26 }, (_, i) => { const y = 1 - (2 * i + 1) / 26, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
+export function bakeShade(targets, blockers) {
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  for (const g of blockers) { const p = g.attributes.position.array; for (let i = 0; i < p.length; i++) { const k = i % 3; if (p[i] < lo[k]) lo[k] = p[i]; if (p[i] > hi[k]) hi[k] = p[i]; } }
+  const n = [0, 1, 2].map((k) => Math.ceil((hi[k] - lo[k]) / CELL) + 3), grid = new Uint8Array(n[0] * n[1] * n[2]), o = lo.map((v) => v - CELL);
+  const cell = (x, y, z) => { const i = Math.floor((x - o[0]) / CELL), j = Math.floor((y - o[1]) / CELL), k = Math.floor((z - o[2]) / CELL); return i < 0 || j < 0 || k < 0 || i >= n[0] || j >= n[1] || k >= n[2] ? -1 : (k * n[1] + j) * n[0] + i; };
+  for (const g of blockers) {
+    const p = g.attributes.position.array, ix = g.index.array;
+    for (let t = 0; t < ix.length; t += 3) {
+      const [a, b, c] = [ix[t] * 3, ix[t + 1] * 3, ix[t + 2] * 3], e = [0, 1, 2].map((k) => p[b + k] - p[a + k]), f = [0, 1, 2].map((k) => p[c + k] - p[a + k]);
+      const m = Math.min(60, Math.ceil(Math.max(Math.hypot(...e), Math.hypot(...f), Math.hypot(e[0] - f[0], e[1] - f[1], e[2] - f[2])) / (CELL * 0.8)) + 1);
+      for (let i = 0; i <= m; i++) for (let j = 0; i + j <= m; j++) { const u = i / m, v = j / m, q = cell(p[a] + e[0] * u + f[0] * v, p[a + 1] + e[1] * u + f[1] * v, p[a + 2] + e[2] * u + f[2] * v); if (q >= 0) grid[q] = 1; }
+    }
+  }
+  for (const g of targets) {
+    const p = g.attributes.position.array, N = g.attributes.normal.array, fx = g.attributes.aFx.array;
+    for (let i = 0, k = 0; i < p.length; i += 3, k += 2) {
+      let open = 0, all = 0;
+      for (const [dx, dy, dz] of DIRS) {
+        const w = dx * N[i] + dy * N[i + 1] + dz * N[i + 2]; if (w < 0.15) continue; all += w;
+        let x = p[i] + N[i] * CELL * 1.5 + dx * CELL * 0.6, y = p[i + 1] + N[i + 1] * CELL * 1.5 + dy * CELL * 0.6, z = p[i + 2] + N[i + 2] * CELL * 1.5 + dz * CELL * 0.6, free = 1;
+        for (let s = 0; s < REACH; s++) { const q = cell(x, y, z); if (q >= 0 && grid[q]) { free = s / REACH; break; } x += dx * CELL; y += dy * CELL; z += dz * CELL; }
+        open += w * free;
+      }
+      fx[k] = all ? open / all : 1;
+    }
+  }
+}

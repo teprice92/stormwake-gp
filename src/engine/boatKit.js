@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { upright, sides, box } from './boatShapes.js';
 import { bossJets } from './boatBoss.js';
-import { foil, lathe, skin, oval, tube, prim, merge, finish, LAMP } from './boatGeo.js';
+import { bakeShade, foil, lathe, skin, oval, tube, prim, merge, finish, LAMP } from './boatGeo.js';
 import { clamp, hashString, num } from './util.js';
 
 // Transformations. A boat's sequence is a list of stages, and each stage deploys one named part. Every moving piece is
@@ -25,6 +25,9 @@ const CUT = {
   mayfly: { foils: 'legs', jets: 'tails' }, afterglow: { jets: 'rings' }, 'salt-shaker': { intakes: 'blower', stacks: 'fan' },
   sidewinder: { nozzle: 'strike' }, needle: { nozzle: 'spike' }, 'pocket-comet': { nozzle: 'comet' }, 'tug-life': { stacks: 'funnels', vents: 'cowls' }, ballast: { stacks: 'row' },
 };
+
+/** Parts made of barrels and pipes. They follow the hull's proportions as a whole, so that they stay round. */
+const ROUND = new Set(['jets', 'nozzle', 'stacks']);
 
 const X = 0, Y = 1, Z = 2;
 /** A solid of revolution along any direction: `pts` are [radius, distance]. */
@@ -86,7 +89,7 @@ const PARTS = {
       add({ at, slide: back, to: rings ? 0.55 : 1 }, can([[r * 0.9, 0], [r * 1.04, 0.1], [r * 1.04, long * 0.55], [r * 0.94, long * 0.62]], m.hull, at, d), can([[r * 1.06, long * 0.3], [r * 1.12, long * 0.32], [r * 1.12, long * 0.48], [r * 1.06, long * 0.5]], m.accent, at, d),
         ...(slim ? [] : [box(0.12, 0.1, long * 1.1, m.steel, s * x, y - r * 1.05, z - long * 0.3), box(0.05, 0.05, long * 1.1, m.glow, s * x, y - r * 1.18, z - long * 0.3)]));
       if (rings) for (let i = 0; i < 3; i++) add({ at, slide: [0, 0, 0.5 + 0.34 * i], squash: [0.7, 0.7, 1], from: 0.3 + 0.16 * i, to: 0.68 + 0.16 * i }, can([[r * (1.5 - i * 0.2), long * 0.66 + i * 0.3], [r * (1.62 - i * 0.2), long * 0.68 + i * 0.3], [r * (1.62 - i * 0.2), long * 0.68 + i * 0.3 + 0.12], [r * (1.5 - i * 0.2), long * 0.7 + i * 0.3 + 0.12]], i === 1 ? m.chrome : m.glow, at, d, 22));
-      else add({ at: end, slide: back, squash: [0.6, 0.6, 0.6], from: 0.15 }, can([[r * 0.96, -long * 0.4], [r * 0.8, -0.12], [r * 1.12, 0.22], [r * 1.18, 0.24]], m.chrome, end, d, 20), can([[r * 1.12, 0.2], [r * 0.74, -0.1], [0, -0.12]], m.glow, end, d, 14), can([[r * 1.14, 0.2], [r * 1.24, 0.22], [r * 1.24, 0.28], [r * 1.14, 0.28]], m.glow, end, d));
+      else add({ at: end, slide: back, squash: [0.6, 0.6, 0.6], from: 0.15 }, can([[r * 0.96, -long * 0.4], [r * 0.8, -0.12], [r * 1.12, 0.22], [r * 1.18, 0.24]], m.chrome, end, d, 20), can([[r * 1.12, 0.22], [r * 0.8, -0.1], [r * 0.58, -0.22]], m.burnt, end, d, 18), can([[r * 0.6, -0.2], [0, -0.24]], m.glow, end, d, 14), can([[r * 0.34, -0.24], [r * 0.24, 0.0], [0, 0.12]], m.steel, end, d, 12), can([[r * 1.14, 0.2], [r * 1.24, 0.22], [r * 1.24, 0.28], [r * 1.14, 0.28]], m.glow, end, d));
       jets.push({ p: along(end, d, rings ? 0.05 : 0.12), d, k: slim ? 0.72 : 1 });
     });
   },
@@ -119,7 +122,7 @@ const PARTS = {
       add({ at: hinge, turn: [-uy * 1.5, 0, 0].map((v, k) => (k === 1 ? ux * 1.5 : v)), slide: strike ? [0.6, 0, 0.8] : [0, 0, long * 0.5], squash: [0.4, 0.4, 0.4], from: lag + (i / n) * 0.2, to: lag + 0.2 + (i / n) * 0.2 }, p.applyMatrix4(seat), edge.applyMatrix4(seat));
     }
     if (cut === 'spike') add({ at, slide: [0, 0, 1.8], from: 0.4 }, can([[r * 0.45, long * 0.2], [r * 0.5, long * 0.5], [r * 0.2, long * 0.95], [0, long * 1.35]], m.chrome, at, d, 14), can([[r * 0.52, long * 0.44], [r * 0.52, long * 0.52]], m.glow, at, d, 14));
-    else add({ at, slide: [0, 0, 1.2], from: 0.4 }, can([[r * 0.88, long * 0.42], [0, long * 0.38]], m.glow, at, d, 16));
+    else add({ at, slide: [0, 0, 1.2], from: 0.4 }, can([[r * 0.9, long * 0.5], [r * 0.6, long * 0.22]], m.burnt, at, d, 20), can([[r * 0.64, long * 0.25], [0, long * 0.2]], m.glow, at, d, 16), can([[r * 0.4, long * 0.2], [r * 0.3, long * 0.42], [0, long * 0.56]], m.steel, at, d, 14), can([[r * 0.8, long * 0.4], [r * 0.84, long * 0.42], [r * 0.8, long * 0.44]], m.glow, at, d, 22));
     jets.push({ p: [0, y, mouth - 0.1], d, k: cut === 'comet' ? 1.9 : cut === 'spike' ? 1.25 : 1.5 });
   },
 
@@ -215,27 +218,28 @@ export function sequence(def, cabin) {
 }
 
 /** Everything a boat unfolds: skinned geometry, bones, exhausts and timing. */
-export function buildKit(def, { mount: c, m: base, fit, style }) {
+export function buildKit(def, { mount: c, m: base, fit, style, body }) {
   const m = { ...base, glow: finish('#000000', 0, 1, 0, LAMP) }, { seconds, stages } = sequence(def, style.cabin);
-  const bones = [], geos = [], jets = [], cuts = CUT[def.id] || {}, v3 = (a) => new THREE.Vector3(...a), scale = new THREE.Vector3().setFromMatrixScale(fit);
+  const bones = [], geos = [], jets = [], cuts = CUT[def.id] || {}, v3 = (a) => new THREE.Vector3(...a), { scale } = fit, put = (a) => v3(fit.at(a));
   let fire = -1;
   stages.forEach(({ part }, stage) => {
     const had = jets.length;
     PARTS[part]((pose, ...pieces) => {
-      const g = merge(pieces).applyMatrix4(fit), n = g.attributes.position.count, id = new Uint8Array(n * 4), w = new Float32Array(n * 4);
+      const g = ROUND.has(part) ? fit.rigid(merge(pieces), pose.at) : fit.geo(merge(pieces)), n = g.attributes.position.count, id = new Uint8Array(n * 4), w = new Float32Array(n * 4);
       for (let i = 0; i < n; i++) { id[i * 4] = bones.length; w[i * 4] = 1; }
       g.setAttribute('skinIndex', new THREE.BufferAttribute(id, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4)); geos.push(g);
-      bones.push({ stage, at: v3(pose.at).applyMatrix4(fit), turn: pose.turn || [0, 0, 0], slide: v3(pose.slide || [0, 0, 0]).multiply(scale), squash: pose.squash || [1, 1, 1], spin: pose.spin || null, pin: pose.pin ? v3(pose.pin).applyMatrix4(fit) : null, roll: pose.roll || 0, rattle: pose.rattle || 0, from: pose.from || 0, to: pose.to ?? 1 });
+      bones.push({ stage, at: put(pose.at), turn: pose.turn || [0, 0, 0], slide: v3(pose.slide || [0, 0, 0]).multiply(scale), squash: pose.squash || [1, 1, 1], spin: pose.spin || null, pin: pose.pin ? put(pose.pin) : null, roll: pose.roll || 0, rattle: pose.rattle || 0, from: pose.from || 0, to: pose.to ?? 1 });
     }, c, m, cuts[part], jets);
     if (jets.length > had) fire = stage;
   });
   // The stock engines burn too: alone if the kit brings no exhaust of its own, softly if all of that points up.
   const up = jets.length && jets.every((j) => j.d[1] > 0.3);
-  if (!jets.length || up) for (const p of c.exhaust(style.engines)) jets.push({ p, d: [0, 0, -1], k: up ? 0.8 : 1.5 });
+  if (!jets.length || up) for (const j of c.exhaust) jets.push({ ...j, k: j.k * (up ? 0.8 : 1.5), set: true });
   if (def.boss) jets.push(...bossJets(def));
   const has = (p) => stages.some((s) => s.part === p), seed = hashString(def.id);
-  return { geo: merge(geos), bones, seconds, stages, fire, seed,
-    jets: jets.map((j) => ({ ...j, p: v3(j.p).applyMatrix4(fit).toArray() })),
+  const geo = merge(geos); bakeShade([geo], [geo, body]);
+  return { geo, bones, seconds, stages, fire, seed,
+    jets: jets.map((j) => ({ ...j, p: j.set ? j.p : fit.at(j.p) })),
     // How it rides once deployed: metres up at rest and at speed, and how far the bow comes up.
     ride: has('foils') ? [0.2, 0.52] : has('tabs') ? [0.06, 0.3] : [0.04, 0.16], trim: has('foils') ? 0 : has('paddles') ? 0.05 : 0.03,
     tips: has('foils') ? (c.foil + 1.2) * style.B : has('paddles') ? (c.x + 0.62) * style.B : 0, wet: has('paddles') ? -0.6 : 0.6 };

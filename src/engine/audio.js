@@ -3,7 +3,8 @@ import { readStore, writeStore } from './customTracks.js';
 import { AudioAssets } from './audioAssets.js';
 import { Music } from './music.js';
 import { Sfx } from './sfx.js';
-import { EngineVoice, TrafficVoice, WeatherVoice, engineLoops } from './engineSound.js';
+import { AmbienceVoice, EngineVoice, TrafficVoice, WeatherVoice, engineLoops } from './engineSound.js';
+import { LOOPS, MACHINE, SHOTS, kindOf } from './soundSlots.js';
 
 // Announcer lines. MAIN ones always get through. CHATTER only speaks into silence, and is cut off by a main line.
 const MAIN = ['3', '2', '1', 'go', 'final-lap', 'finish'];
@@ -16,26 +17,33 @@ const CUT = 0.04;                                                   // seconds t
 const WORDS = { 3: 'three', 2: 'two', 1: 'one' };
 /** File names for a line, best first: the count can be spelled either way. */
 const files = (line) => (WORDS[line] ? [`voice-${WORDS[line]}`, `voice-${line}`] : [`voice-${line}`]);
-const DEFAULTS = { music: 7, sfx: 8 };          // out of 10
+const DEFAULTS = { music: 7, sfx: 8, voice: 8, ambience: 8 };          // out of 10
 const level = (v, at) => (v / at) ** 2;         // 1 at the default setting
-const MUSIC = 0.6, SFX = 0.5, VOICE = 0.9;
+const MUSIC = 0.6, SFX = 0.5, VOICE = SFX * 0.9;
+// How the newer buses sit beside the older ones, unless the content says otherwise (SOUND_MIX). Only the ratios are used, so its scale is its own.
+const MIX = { music: 0.32, ambience: 0.18, announcer: 0.9, rival: 0.85 };
+const MENU = ['menu-move', 'menu-ok', 'menu-back'], EFFECTS = [...Object.keys(SHOTS), ...Object.keys(MACHINE), ...Object.keys(LOOPS)];
+const LINES = ['final-stretch', 'rival-beaten'];                    // spoken only when recorded
 
 /**
- * Everything audible. Effects are synthesised; music and announcer lines are files that may or may not exist
- * (see audioAssets.js), and every one of them has something to fall back on.
+ * Everything audible. Any sound may be a recording (soundSlots.js, audioAssets.js) or not: effects then have a stand-in made in code,
+ * and music, speech and ambience something else to fall back on, or silence.
  *
- *   effects, engines -> duck -\
- *   announcer ----------------> sfx volume -> compressor -> master -> limiter -> out
+ *   effects, engines -> duck -> sfx volume ------\
+ *   announcer, rivals ---------> voice volume ----> compressor -> master -> limiter -> out
+ *   ambience ---------> duck -> ambience volume -/                /
  *   music -> muffle -> dip -> duck -> music volume --------------/
  */
 export class Audio {
   constructor() {
     this.muted = false; this.voices = []; this.passing = new Map(); this.line = null; this.paused = false; this.engineAt = 0;
+    this.mix = MIX; this.queued = null; this.place = null; this.ambience = null;
     this.titleCalled = false; this.titleWait = null; this.said = {}; this.busyUntil = 0;
     try { this.muted = localStorage.getItem('stormwake.muted') === '1'; } catch { /* storage blocked */ }
     const v = readStore('stormwake.volume');
     this.volume = Object.fromEntries(Object.entries(DEFAULTS).map(([k, d]) => [k, Number.isFinite(v?.[k]) ? clamp(Math.round(v[k]), 0, 10) : d]));
-    this.assets = new AudioAssets(new Promise((r) => { this._ready = r; }));
+    if (v && v.voice === undefined) this.volume.voice = this.volume.sfx;      // until v0.17 the announcer went with the effects
+    this.assets = new AudioAssets(new Promise((r) => { this._ready = r; }), { recorded: new URLSearchParams(location.search).get('sounds') !== 'synth' });
     this.music = new Music(this.assets);
     const start = () => this.unlock();
     // For a finger, browsers count the lift as the gesture and not the press, so listen to both.
@@ -46,6 +54,11 @@ export class Audio {
       if (document.hidden) this.ctx.suspend().catch(() => {}); else this._resume();
     });
   }
+
+  /** `sound`: the content's SOUND, or null. */
+  setContent(sound) { this.mix = { ...MIX, ...Object.fromEntries(Object.entries(sound?.SOUND_MIX || {}).filter(([k, m]) => k in MIX && m.gain > 0).map(([k, m]) => [k, m.gain])) }; }
+  /** Volume at the default setting, per bus. */
+  _base(bus) { return { music: MUSIC, sfx: SFX, voice: VOICE, ambience: (MUSIC * this.mix.ambience) / this.mix.music }[bus]; }
 
   /** Browsers only allow sound after a key, click or (in some) gamepad button. */
   unlock() {
@@ -63,12 +76,11 @@ export class Audio {
     this.master = gain(this.muted ? 0 : 1, limit);
     // Effects have their own compressor, so a crash doesn't make the music pump.
     const comp = c.createDynamicsCompressor(); comp.connect(this.master);
-    this.sfxVol = gain(SFX * level(this.volume.sfx, DEFAULTS.sfx), comp);
-    this.fxDuck = gain(1, this.sfxVol); this.voiceBus = gain(VOICE, this.sfxVol);
-    this.musicVol = gain(MUSIC * level(this.volume.music, DEFAULTS.music), this.master);
+    this.buses = Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, gain(this._base(k) * level(this.volume[k], DEFAULTS[k]), k === 'music' ? this.master : comp)]));
+    this.fxDuck = gain(1, this.buses.sfx); this.voiceBus = this.buses.voice; this.ambDuck = gain(1, this.buses.ambience); this.musicVol = this.buses.music;
     this.musicDuck = gain(1, this.musicVol);
     this.muffle = c.createBiquadFilter(); this.muffle.type = 'lowpass'; this.muffle.frequency.value = 20000; this.musicDip = gain(1, this.musicDuck); this.muffle.connect(this.musicDip);
-    this.sfx = new Sfx(c, this.fxDuck);
+    this.take = (slot) => this.assets.take(slot); this.sfx = new Sfx(c, this.fxDuck, this.take);
     this.music.connect(c, this.muffle);
     this._muffle();
     this._ready(c);
@@ -84,45 +96,59 @@ export class Audio {
     try { localStorage.setItem('stormwake.muted', this.muted ? '1' : '0'); } catch { /* storage blocked */ }
     return this.muted;
   }
-  /** `bus` is 'music' or 'sfx', `v` is 0 to 10. */
+  /** `bus` is 'music', 'sfx', 'voice' or 'ambience', `v` is 0 to 10. */
   setVolume(bus, v) {
     this.volume[bus] = clamp(Math.round(v), 0, 10); writeStore('stormwake.volume', this.volume);
     if (!this.ctx) return;
-    const [node, base] = bus === 'music' ? [this.musicVol, MUSIC] : [this.sfxVol, SFX];
-    node.gain.setTargetAtTime(base * level(this.volume[bus], DEFAULTS[bus]), this.ctx.currentTime, 0.02);
+    this.buses[bus].gain.setTargetAtTime(this._base(bus) * level(this.volume[bus], DEFAULTS[bus]), this.ctx.currentTime, 0.02);
   }
+
+  /** Something to judge a volume by. Music and ambience are playing anyway. */
+  sample(bus) { if (bus === 'voice') this.say('go'); else this.play('move'); }
+  get hasAmbience() { return Object.keys(this.assets.clips || {}).some((n) => kindOf(n) === 'ambience'); }
 
   // ---- what is going on in the game ----
   menuScene() {
-    this._scene(true);
+    this._scene(true); this.assets.want(MENU);
     if (!this.titleCalled) this._load(['title']);
     this.music.menu();
   }
   editorScene() { this._scene(); this.music.stop(); this._load(MAIN); }
   /** Start downloading once a track is chosen, so its music is there for the countdown. */
-  prepareRace(id) { this._load(MAIN); this.music.prepare(id); this._load(PLACES); this._load(Object.keys(CHATTER)); }
-  raceScene(id) {
+  prepareRace(id, place, rival) { this._load(MAIN); this.assets.want(EFFECTS); this.music.prepare(id); this._loadRest(rival); this.assets.want([`ambience-${place}`]); }
+  _loadRest(rival) { this._load(PLACES); this._load([...Object.keys(CHATTER), ...LINES]); if (rival) this._load(['intro', 'win', 'lose'].map((l) => `rival-${rival.id}-${l}`)); }
+  /** `id` names the music, `place` the ambience, `rival` who is waiting there, if anybody. */
+  raceScene(id, place, rival) {
     this._scene(); this.said = {}; this.busyUntil = 0;
-    this._load(MAIN); this.music.race(id); this._load(PLACES); this._load(Object.keys(CHATTER));    // most urgent first
-    this._bakeEngines();
+    this._load(MAIN); this.assets.want(EFFECTS); this.music.race(id); this._loadRest(rival);    // most urgent first
+    this._bakeEngines(); this._ambience(place);
   }
-  async resultsScene() { this._scene(); if (!(await this.music.results())) this.play('podium'); }
-  pause(on) { this.paused = on; this._muffle(); this._hush(); this.engines([]); this.traffic([]); this.weather(null); }
+  /** `rival` and `beaten`: who was raced, and whether a player got home first. They have the last word. */
+  async resultsScene(rival, beaten) { this._scene(); if (rival) this._queue(`rival-${rival.id}-${beaten ? 'lose' : 'win'}`, 1.4); if (!(await this.music.results())) this.play('podium'); }
+  pause(on) { this.paused = on; this._muffle(); this._hush(); this.engines([]); this.traffic([]); this.weather(null); this.ambience?.set(on ? 0.35 : 1); }
 
   // Left until the first race, whose loading hides the few milliseconds it takes.
   _bakeEngines() { if (this.ctx) this.loops ??= engineLoops(this.ctx); }
 
   /** `menu`: the title call may run on from one menu screen to the next. */
   _scene(menu = false) {
-    this.paused = false; this._muffle(); this.engines([]); this.traffic([]); this.weather(null);
+    this.paused = false; this._muffle(); this.engines([]); this.traffic([]); this.weather(null); this.queued = null; this.place = null; this.ambience?.stop(); this.ambience = null;
     if (!menu) this.titleWait = null;
     if (!menu || this.line?.name !== 'title') this._hush();
+  }
+  /** The sound of the place, once it is there. */
+  async _ambience(place) {
+    const mine = (this.place = {}), slot = this.assets.index.then(() => (this.assets.clips?.[`ambience-${place}`] ? `ambience-${place}` : 'ambience-default'));
+    const name = await slot; await this.assets.get(name);
+    const hit = this.assets.take(name); if (this.place !== mine || !hit || !this.ctx) return;
+    this.ambience = new AmbienceVoice(this.ctx, this.ambDuck, hit); if (this.paused) this.ambience.set(0.35);
   }
   _muffle() { if (this.ctx) this.muffle.frequency.setTargetAtTime(this.paused ? 700 : 20000, this.ctx.currentTime, 0.08); }
 
   // ---- announcer ----
-  _load(lines) { for (const f of lines.flatMap(files)) this.assets.get(f); }
-  _buffer(line) { for (const f of files(line)) { const b = this.assets.peek(f); if (b) return b; } return null; }
+  _load(lines) { for (const f of lines.flatMap(files)) { this.assets.get(f); this.assets.want([f]); } }
+  /** One of its takes, if any can play now. Without a list of files there is only the first. */
+  _buffer(line) { for (const f of files(line)) { const b = this.assets.take(f)?.buffer || this.assets.peek(f); if (b) return b; } return null; }
 
   /** Speak a line if its file is loaded, cutting off any other. False means the caller should make a sound instead. */
   say(line) {
@@ -130,10 +156,10 @@ export class Audio {
     if (!buffer || !this.ctx) return false;
     if (!this._live) return true;
     const c = this.ctx, t = c.currentTime + (this._hush() ? CUT : 0), src = c.createBufferSource(), g = c.createGain();
-    src.buffer = buffer; src.connect(g); g.connect(this.voiceBus); src.start(t);
+    src.buffer = buffer; g.gain.value = /^rival-.+-(intro|win|lose)$/.test(line) ? this.mix.rival / this.mix.announcer : 1; src.connect(g); g.connect(this.voiceBus); src.start(t);
     this.line = { name: line, src, g };
     src.onended = () => { g.disconnect(); if (this.line?.src === src) this.line = null; };
-    for (const [duck, low] of [[this.musicDuck, 0.35], [this.fxDuck, 0.6]]) {
+    for (const [duck, low] of [[this.musicDuck, 0.35], [this.fxDuck, 0.6], [this.ambDuck, 0.5]]) {
       duck.gain.cancelScheduledValues(t); duck.gain.setTargetAtTime(low, t, 0.03); duck.gain.setTargetAtTime(1, t + buffer.duration, 0.2);
     }
     return true;
@@ -143,8 +169,16 @@ export class Audio {
     if (!this.line) return false;
     const t = this.ctx.currentTime, { src, g } = this.line; this.line = null;
     g.gain.setTargetAtTime(0, t, CUT / 5); src.stop(t + CUT);
-    for (const duck of [this.musicDuck, this.fxDuck]) { duck.gain.cancelScheduledValues(t); duck.gain.setTargetAtTime(1, t, 0.15); }
+    for (const duck of [this.musicDuck, this.fxDuck, this.ambDuck]) { duck.gain.cancelScheduledValues(t); duck.gain.setTargetAtTime(1, t, 0.15); }
     return true;
+  }
+
+  /** Say something in `wait` seconds, or as soon as whoever is speaking has finished. One at a time; a new scene or the countdown drops it. */
+  _queue(line, wait = 0) { if (this.ctx) this.queued = { line, at: this.ctx.currentTime + wait }; }
+  /** Every frame. */
+  tick() {
+    const q = this.queued; if (!q || this.line || this.paused || this.ctx.currentTime < q.at) return;
+    this.queued = null; if (this.say(q.line)) this._main(1.5);
   }
 
   /** The game's name, on the first start press from the title. Once per page load; without a file, just the menu blip. */
@@ -172,16 +206,32 @@ export class Audio {
 
   /** `n` is '3', '2', '1' or 'GO'. */
   countdown(n) {
+    this.queued = null;
     this._main(1.5);
     // Files still arriving at "3" would switch from horn to voice halfway. Decide once per race.
     if (n === '3') this.spoken = COUNT.every((l) => this._buffer(l) || files(l).every((f) => this.assets.settled(f)));
     if (!(this.spoken && this.say(n.toLowerCase()))) this.play(n === 'GO' ? 'go' : 'count');
   }
   finalLap() { this._main(2); this.music.finalLap(); if (!this.say('final-lap')) this.play('lap'); }
-  /** Last checkpoint of a sprint. The music picks up like on a last lap, but the announcer only knows laps, so a fanfare does the talking. */
-  finalLeg() { this._main(1.2); this.music.finalLap(); this.play('lap'); }
+  /** Last checkpoint of a sprint: like a last lap, with a line of its own. */
+  finalLeg() { this._main(1.5); this.music.finalLap(); if (!this.say('final-stretch')) this.play('lap'); }
+  /** The card before a race with a rival: a drum roll, then a word from them. */
+  rivalCard(rival) { this.play('rival'); this._queue(`rival-${rival.id}-intro`, 1.3); }
+  /** A player got home before the rival. It happens on the line, so the place is called first. */
+  rivalDown() { this.play('rivalDown'); this._queue('rival-beaten', 0.8); }
   /** `place` is where the player came in, counting everyone. */
   finish(place) { this._main(2); if (!this.say(`finish-${place}`) && !this.say('finish')) this.play('finish'); }
+
+  /** Try a recording: a file named after its slot. Resolves to the slot, or null if it isn't one. */
+  async dropped(file) {
+    const slot = file.name.replace(/(\.mp3\.b64)?\.[^.]+$/, '').toLowerCase(); if (!kindOf(slot)) return null;
+    this.unlock(); await this.assets.fill(slot, await file.arrayBuffer());
+    if (kindOf(slot) === 'voice') this.say(slot.replace(/^voice-/, '').replace(/_\d$/, '')); else if (SHOTS[slot]) this.play(SHOTS[slot].play);
+    if (kindOf(slot) === 'ambience' && this.ambience) { this.ambience.stop(); this.ambience = null; this._ambience(slot.slice(9)); }
+    return slot;
+  }
+  /** A loop has come in since these voices were built: they start again with it. */
+  _fresh() { if (this.loopsAt === this.assets.loops) return; this.loopsAt = this.assets.loops; for (const v of this.voices) v.stop(); this.voices = []; for (const v of this.passing.values()) v.stop(); this.passing.clear(); this.storm?.stop(); this.storm = null; }
 
   // ---- effects ----
   play(name, p = 1) { if (this._live) this.sfx.play(name, p); }
@@ -189,10 +239,11 @@ export class Audio {
   /** Continuous sound for the human boats, called every frame; pass [] to go quiet. */
   engines(boats) {
     if (!this.ctx) return;
+    this._fresh();
     while (this.voices.length > boats.length) this.voices.pop().stop();
     if (!boats.length || this.ctx.currentTime - this.engineAt < 0.025) return;
     this.engineAt = this.ctx.currentTime; this._bakeEngines();
-    while (this.voices.length < boats.length) this.voices.push(new EngineVoice(this.ctx, this.fxDuck, this.loops, this.sfx.noise));
+    while (this.voices.length < boats.length) this.voices.push(new EngineVoice(this.ctx, this.fxDuck, this.loops, this.sfx.noise, this.take));
     const share = 1 / Math.sqrt(boats.length);
     boats.forEach((b, i) => this.voices[i].update(b, share, 1 + 0.05 * i));
   }
@@ -213,7 +264,7 @@ export class Audio {
   weather(w) {
     if (!this.ctx) return;
     if (!w || !(w.rain > 0.01 || w.wind > 0.01)) { this.storm?.stop(); this.storm = null; return; }
-    (this.storm ||= new WeatherVoice(this.ctx, this.fxDuck, this.sfx.noise)).update(w);
+    (this.storm ||= new WeatherVoice(this.ctx, this.fxDuck, this.sfx.noise, this.take)).update(w);
   }
   /** Passing traffic, every frame: [{ type, near, on }], with `near` in metres. */
   traffic(list) {
@@ -221,6 +272,6 @@ export class Audio {
     for (const [type, voice] of this.passing) if (!list.some((v) => v.type === type)) { voice.stop(); this.passing.delete(type); }
     if (!list.length || this.ctx.currentTime - (this.trafficAt || 0) < 0.025) return;
     this.trafficAt = this.ctx.currentTime; this._bakeEngines();
-    for (const v of list) { if (!this.passing.has(v.type)) this.passing.set(v.type, new TrafficVoice(this.ctx, this.fxDuck, this.loops, this.sfx.noise, v.type)); this.passing.get(v.type).update(v.near, v.on); }
+    for (const v of list) { if (!this.passing.has(v.type)) this.passing.set(v.type, new TrafficVoice(this.ctx, this.fxDuck, this.loops, this.sfx.noise, v.type, this.take)); this.passing.get(v.type).update(v.near, v.on); }
   }
 }

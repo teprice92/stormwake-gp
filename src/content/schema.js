@@ -293,13 +293,30 @@ export function validateRival(rival) {
 
 // Reuse the shared track fields without adding lap settings to the course.
 export function validateSprint(course) {
-  const { type, checkpoints, ...fields } = course ?? {}
+  const { type, checkpoints, legs, ...fields } = course ?? {}
   const errors = []
   check(type, choice('sprint'), 'sprint.type', errors)
   if (Object.hasOwn(fields, 'lapsDefault')) errors.push('sprint.lapsDefault: sprints have no laps')
   for (const error of validateTrack({ ...fields, lapsDefault: 1 }).errors)
     errors.push(error.replace(/^track\./, 'sprint.').replace(' (loop closes automatically)', ''))
 
+  if (legs !== undefined) {
+    if (!Array.isArray(legs) || legs.at(-1)?.to !== 1)
+      errors.push('sprint.legs: expected scenery through the finish')
+    if (Array.isArray(legs)) {
+      let previous = 0
+      for (const [i, leg] of legs.entries()) {
+        const path = 'sprint.legs[' + i + ']'
+        check(leg, {
+          to: unit, plants: choice(true, false),
+          set: choice('basalt', 'caldera', 'delta', 'beacons', 'station', 'needles'),
+          land: { low: color, mid: color, high: color, rock: color }
+        }, path, errors)
+        if (!Number.isFinite(leg?.to) || leg.to <= previous) errors.push(path + '.to: expected increasing progress')
+        else previous = leg.to
+      }
+    }
+  }
   if (!Array.isArray(checkpoints) || !checkpoints.length) {
     errors.push('sprint.checkpoints: expected a nonempty array')
   } else {
@@ -312,5 +329,30 @@ export function validateSprint(course) {
   }
   if (Array.isArray(fields.props) && !fields.props.some(p => p?.type === 'boost' && p.t > 0 && p.t < 1))
     errors.push('sprint.props: expected a boost pickup along the course')
+  return result(errors)
+}
+
+const soundProfile = { ambience: string, music: string }
+const soundBus = { gain: unit, guidance: string }
+const keyed = (ids, shape) => Object.fromEntries(ids.map(id => [id, shape]))
+const variants = lines => {
+  if (!Array.isArray(lines) || !lines.length || Array.from(lines).some(string))
+    return 'expected one or more nonblank lines'
+}
+
+export function validateSound(sound, courses, rivals) {
+  const errors = []
+  check(sound, {
+    TRACK_SOUND: keyed(courses.map(course => course.id), soundProfile),
+    DEFAULT_SOUND: soundProfile,
+    ANNOUNCER_VOICE: string,
+    ANNOUNCER_LINES: {
+      countdown: lines => variants(lines) || (lines.length !== 4 ? 'expected four cues' : null),
+      boost: variants, bigAir: variants, rivalBeaten: variants,
+      finalLap: variants, finalStretch: variants, win: variants
+    },
+    RIVAL_VOICES: keyed(rivals.map(rival => rival.id), string),
+    SOUND_MIX: keyed(['ambience', 'music', 'engine', 'sfx', 'announcer', 'rival'], soundBus)
+  }, 'sound', errors)
   return result(errors)
 }

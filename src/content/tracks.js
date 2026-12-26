@@ -169,6 +169,10 @@ function sprint(course) {
   }
 }
 
+function leg(to, set, plants, low, mid, high, rock) {
+  return { to, set, plants, land: { low, mid, high, rock } }
+}
+
 export const SPRINTS = [
   sprint({
     id: 'ember-falls', name: 'Ember Falls',
@@ -209,10 +213,128 @@ export const SPRINTS = [
     ],
     collectables: [edge(.06,.66), air(.147,-.24), edge(.24,-.6), edge(.33,.7),
       air(.454,.18), edge(.51,-.58), edge(.61,-.64), edge(.71,-.48), edge(.84,.7), air(.917,-.18)]
+  }),
+  sprint({
+    id: 'pearl-lagoon', name: 'Pearl Lagoon',
+    description: 'Follow the channel lights through shallow sandbars, weave between black cliffs and jump into the palm delta.',
+    theme: { sky: '#56cfe5', water: '#058b91', fog: '#ffe5b8', sun: '#fffcd9', waveAmp: .32, waveSpeed: .92 },
+    width: 54,
+    spline: [[0,0],[260,0],[510,80],[690,260],[910,355],[1150,280],[1360,90],
+      [1610,30],[1850,125],[1990,350],[2010,640],[2150,860],[2400,930],
+      [2680,870],[2900,700],[3160,650],[3430,760],[3650,940],[3930,990],[4220,990]],
+    checkpoints: [.06,.14,.21,.29,.37,.45,.52,.6,.68,.75,.83,.91,.97],
+    legs: [
+      leg(.24,'beacons',true,'#ffe4ac','#81b354','#428e54','#a37d60'),
+      leg(.48,'basalt',false,'#987363','#695559','#4e4047','#373346'),
+      leg(.72,'station',true,'#f7c780','#85ac66','#47826a','#906452'),
+      leg(1,'delta',true,'#fff1b2','#69c455','#227152','#917a62')
+    ],
+    chaos: [tour('Pearl Diver', 28, 80, .52)],
+    props: [
+      boost(.025,0), ...gate(.095), ramp(.117,.24), boost(.18,-.24),
+      rock(.255,-.95,1.8), rock(.272,.95,1.6), red(.32,.46), rock(.39,-.96,2),
+      boost(.425,-.2), arch(.47), arch(.49), boost(.575,0), ...gate(.64), ramp(.705,-.2),
+      boost(.77,-.2), rock(.81,.96,1.3), boost(.89,.22), ramp(.94,.22)
+    ],
+    collectables: [edge(.045,.6), air(.124,.24), edge(.2,-.52), edge(.32,.46), edge(.43,.6),
+      edge(.54,-.6), edge(.65,.44), air(.712,-.2), edge(.85,-.65), air(.947,.22)]
+  }),
+  sprint({
+    id: 'neon-strait', name: 'Neon Strait',
+    description: 'Run the midnight shipping lane past the radio towers, clear the wave generator and chase the lights to the outer port.',
+    theme: { sky: '#181039', water: '#183366', fog: '#493875', sun: '#ff96ca', waveAmp: .54, waveSpeed: 1.2 },
+    width: 48,
+    spline: [[0,0],[0,300],[90,560],[320,730],[600,810],[810,990],[860,1280],
+      [740,1550],[500,1710],[240,1800],[60,2000],[30,2300],[110,2580],
+      [310,2760],[610,2820],[920,2790],[1190,2860],[1380,3100],[1440,3390],
+      [1360,3670],[1170,3870],[1100,4150],[1100,4450]],
+    checkpoints: [.05,.11,.17,.24,.3,.36,.43,.49,.56,.62,.68,.74,.8,.86,.92,.97],
+    legs: [
+      leg(.2,'station',false,'#624878','#473963','#282540','#201937'),
+      leg(.42,'beacons',false,'#207882','#284566','#38325d','#172243'),
+      leg(.64,'basalt',false,'#58445d','#372951','#291c44','#191732'),
+      leg(.84,'station',false,'#934571','#642b67','#412454','#291536'),
+      leg(1,'beacons',false,'#4283ac','#355699','#292c63','#20234b')
+    ],
+    chaos: [police('Port Patrol', 46, 100, .9)],
+    props: [
+      boost(.02,0), arch(.075), arch(.09), boost(.14,.2), ...gate(.21), red(.265,-.44),
+      ramp(.335,0), boost(.395,0), rock(.45,.97,2), rock(.47,-.97,2),
+      boost(.515,.28), ramp(.59,.28,1.2), arch(.65), boost(.705,-.24),
+      arch(.77), arch(.78), arch(.79), red(.835,.42), ...gate(.89), boost(.945,0)
+    ],
+    collectables: [edge(.065,-.6), edge(.16,.52), edge(.265,-.44), air(.341,0), edge(.415,.63),
+      edge(.53,-.62), air(.596,.28), edge(.72,-.55), edge(.835,.42), edge(.96,.55)]
+  }),
+  sprint({
+    id: 'ember-traverse', name: 'Ember Traverse',
+    description: 'Climb out of the river flats, drop through the volcanic rim and ride a second cascade down to the sea.',
+    theme: { sky: '#f17b51', water: '#12605e', fog: '#ffa46a', sun: '#fff0ae', waveAmp: .48, waveSpeed: 1.14 },
+    width: 52,
+    spline: [[0,0],[310,0],[590,-100],[820,-310],[1100,-400],[1390,-320],
+      [1620,-110],[1730,180],[1950,400],[2260,460],[2550,340],[2720,80],
+      [2750,-230],[2860,-520],[3120,-690],[3430,-690],[3700,-540],[3910,-310],
+      [4190,-220],[4500,-270],[4750,-460],[5050,-510],[5330,-380],[5520,-130],
+      [5790,10],[6110,10]],
+    checkpoints: [.045,.1,.15,.2,.25,.31,.36,.41,.47,.52,.57,.62,.67,.72,.77,.83,.88,.93,.97],
+    elevation: profile([[0,0],[.14,0],[.38,82],[.42,82],[.44,26],[.58,26],[.73,68],[.78,68],[.8,0],[1,0]]),
+    legs: [
+      leg(.16,'delta',true,'#cca561','#849648','#466139','#785446'),
+      leg(.31,'basalt',false,'#664038','#583936','#975843','#392835'),
+      leg(.43,'caldera',false,'#863724','#ac4629','#ef852d','#462020'),
+      leg(.61,'beacons',true,'#967956','#76964a','#47653c','#51433a'),
+      leg(.79,'basalt',false,'#775048','#63413d','#ab6144','#352933'),
+      leg(1,'delta',true,'#fbd786','#79b93e','#368250','#735844')
+    ],
+    chaos: [creature('Ashwing', 37, 79, .86)],
+    props: [
+      boost(.018,0), ramp(.065,.2), boost(.12,.2), rock(.18,-.96,2), rock(.21,.96,2),
+      red(.235,-.46), arch(.29), boost(.34,.16), arch(.39), arch(.415),
+      boost(.49,0), ...gate(.545), ramp(.59,-.3), boost(.64,-.3),
+      rock(.69,.96,1.8), rock(.71,-.96,1.8), red(.75,.4), arch(.775),
+      boost(.855,-.23), ramp(.9,0), boost(.95,0)
+    ],
+    collectables: [air(.07,.2), edge(.14,-.55), edge(.235,-.46), edge(.32,.62), edge(.4,-.58),
+      edge(.51,.6), air(.595,-.3), edge(.75,.4), edge(.82,-.65), air(.905,0)]
+  }),
+  sprint({
+    id: 'polar-passage', name: 'Polar Passage',
+    description: 'Cross two research outposts under the aurora, dodge the glacial eddy and escape the ice field along the rescue lights.',
+    theme: { sky: '#202652', water: '#133b61', fog: '#667ba3', sun: '#a2ffea', waveAmp: .72, waveSpeed: 1.18 },
+    width: 50,
+    spline: [[0,0],[0,-340],[130,-650],[410,-850],[740,-920],[1030,-1100],
+      [1150,-1420],[1080,-1750],[860,-2010],[540,-2130],[210,-2080],[-100,-2180],
+      [-320,-2450],[-360,-2790],[-190,-3080],[120,-3220],[470,-3220],[780,-3350],
+      [990,-3620],[1040,-3960],[940,-4290],[720,-4560],[640,-4890],[760,-5210],
+      [1020,-5440],[1360,-5520],[1700,-5480],[2010,-5620],[2160,-5930],[2160,-6284]],
+    checkpoints: [.04,.08,.12,.16,.2,.24,.28,.32,.36,.4,.44,.48,.52,.56,.6,.64,.68,.72,.76,.8,.84,.88,.92,.96],
+    legs: [
+      leg(.15,'station',false,'#536b86','#738bb5','#c6defb','#384164'),
+      leg(.32,'needles',false,'#467fa8','#78c4de','#d3ffff','#27557f'),
+      leg(.49,'beacons',false,'#646685','#927fac','#f7d3f4','#423658'),
+      leg(.65,'station',false,'#434c70','#586e98','#b1c9f3','#303956'),
+      leg(.86,'needles',false,'#48889c','#74b9bb','#daffec','#2b596c'),
+      leg(1,'beacons',false,'#778bbf','#a2bbe2','#fffaff','#4d5482')
+    ],
+    chaos: [tour('Icebreaker', 36, 95, .54)],
+    props: [
+      boost(.016,0), arch(.06), ramp(.093,-.22), boost(.14,-.22),
+      rock(.175,.96,1.6), rock(.19,-.96,2), red(.22,.42), rock(.27,.95,1.8),
+      boost(.305,0), ...gate(.345), ...gate(.38), boost(.415,-.22), ramp(.46,-.22),
+      arch(.505), boost(.54,.2), ramp(.59,0,1.2), arch(.63), arch(.645),
+      boost(.675,0), rock(.705,-.95,2), red(.74,-.42), rock(.79,.95,2),
+      rock(.815,-.95,1.8), boost(.85,.25), ...gate(.9), ramp(.93,.25), boost(.955,0)
+    ],
+    collectables: [air(.097,-.22), edge(.155,.56), edge(.22,.42), edge(.33,-.6), air(.464,-.22),
+      edge(.51,.59), air(.594,0), edge(.74,-.42), edge(.865,-.52), air(.934,.25)]
   })
 ]
 
 export const SPRINT_WEATHER_PROFILES = {
+  'pearl-lagoon': { peak: 'chop', calmSec: 30, peakSec: 12 },
+  'neon-strait': { peak: 'chop', calmSec: 22, peakSec: 16 },
+  'ember-traverse': { peak: 'chop', calmSec: 28, peakSec: 16 },
+  'polar-passage': { peak: 'squall', calmSec: 26, peakSec: 14 },
   'ember-falls': { peak: 'chop', calmSec: 24, peakSec: 14 },
   'polar-relay': { peak: 'squall', calmSec: 14, peakSec: 12 }
 }
@@ -276,6 +398,16 @@ export function weatherAt(track, elapsedSec, mode) {
 const clearWater = { whirlpools: [], waveMachines: [] }
 
 export const HAZARD_PROFILES = {
+  'pearl-lagoon': clearWater,
+  'ember-traverse': clearWater,
+  'neon-strait': {
+    waveMachines: [{ t: .345, offset: 0, periodSec: 8, amplitude: 2, telegraphSec: 2, escapeSec: 4 }],
+    whirlpools: []
+  },
+  'polar-passage': {
+    waveMachines: [{ t: .597, offset: 0, periodSec: 8, amplitude: 2, telegraphSec: 2, escapeSec: 4 }],
+    whirlpools: [{ t: .785, offset: .5, radius: 10, strength: .5, telegraphM: 160, escapeSec: 1 }]
+  },
   'polar-relay': {
     waveMachines: [{ t: .46, offset: 0, periodSec: 8, amplitude: 2, telegraphSec: 2, escapeSec: 5 }],
     whirlpools: [{ t: .71, offset: .48, radius: 10, strength: .5, telegraphM: 160, escapeSec: 1 }]
@@ -313,4 +445,134 @@ export const HAZARD_PROFILES = {
 export function hazardsForTrack(track, mode) {
   if (mode === 'time-trial' || !Object.hasOwn(HAZARD_PROFILES, track?.id)) return clearWater
   return HAZARD_PROFILES[track.id]
+}
+
+// Loop directions and spoken copy for the ElevenLabs session.
+export const TRACK_SOUND = {
+  'pearl-lagoon': {
+    ambience: 'Reef surf rolls under the dry rustle of palm fans and distant tern calls.',
+    music: 'Syncopated steel pans trade short phrases with muted guitar over a light kick.'
+  },
+  'neon-strait': {
+    ambience: 'Container chains clink against a low wash of midnight ferry engines.',
+    music: 'Clipped electro drums and bright arpeggios ride a rolling square bass.'
+  },
+  'ember-traverse': {
+    ambience: 'Steam hisses in pulses over the deep roar of two distant falls.',
+    music: 'Layered floor toms drive a rising brass ostinato with sharp marimba accents.'
+  },
+  'polar-passage': {
+    ambience: 'Long ice cracks echo across the channel above the churn of an icebreaker.',
+    music: 'Glassy bell patterns drift across rapid broken beats and sustained bowed bass.'
+  },
+  'mango-bay': {
+    ambience: 'Reef fizz close by, palm leaves rustling and gulls far across the lagoon.',
+    music: 'Sunny disco bass, offbeat guitar chops and a steel pan answering each phrase.'
+  },
+  'blue-rift': {
+    ambience: 'Low ice groans roll down the fjord over a steady wash of cold surf.',
+    music: 'Half-time electronic drums under fast glass arpeggios with long frozen tails.'
+  },
+  'ion-quay': {
+    ambience: 'Electric crane motors, chain chatter and water slapping hollow ferry ramps.',
+    music: 'Tight electro breakbeat with rubbery synth bass and clipped neon stabs.'
+  },
+  'squall-line': {
+    ambience: 'Wide ocean roar with gusts of fine spray and distant rolling thunder.',
+    music: 'Driving floor toms, distorted bass pulses and rising brass against the beat.'
+  },
+  'copper-cut': {
+    ambience: 'Dry wind whistles over sandstone as spillway hiss echoes off the walls.',
+    music: 'Galloping muted guitar, boot stomps and bright slide runs over a shuffle.'
+  },
+  'tokyo-daybreak': {
+    ambience: 'Early trains clack across the arches above gentle harbor ripples.',
+    music: 'Bright city pop with electric piano, bouncing octave bass and string runs.'
+  },
+  'ember-falls': {
+    ambience: 'Twin cascades rumble through basalt with a fine crackle of drifting mist.',
+    music: 'Quick hand drums and interlocking wooden mallets over a climbing synth pulse.'
+  },
+  'polar-relay': {
+    ambience: 'Thin wind sings between ice spires above a faint relay transformer hum.',
+    music: 'Fast drum and bass with a deep steady sub and sparse radio-like plucks.'
+  }
+}
+
+export const DEFAULT_SOUND = {
+  ambience: 'Open water lapping in a soft breeze.',
+  music: 'Steady four-on-the-floor kick with warm synth chords and a rolling bass line.'
+}
+
+export function soundForTrack(track) {
+  return Object.hasOwn(TRACK_SOUND, track.id) ? TRACK_SOUND[track.id] : DEFAULT_SOUND
+}
+
+export const ANNOUNCER_VOICE = 'Upbeat dockside commentator. Crisp starts, short breaths. Save the biggest lift for the finish.'
+export const ANNOUNCER_LINES = {
+  countdown: ['Three!', 'Two!', 'One!', 'Go!'],
+  boost: ['Boost on!', 'Light it up!'],
+  bigAir: ['Big air!', 'Look at that hang time!'],
+  rivalBeaten: ['Rival beaten!', 'You beat the local!'],
+  finalLap: ['Final lap!', 'One lap to go!'],
+  finalStretch: ['Final stretch!', 'Take it home!'],
+  win: ['You win!', 'First across the line!']
+}
+
+export const RIVAL_VOICES = {
+  'nia-bell': 'Warm, carrying ferry call. Smile through the punch line like a regular is boarding.',
+  'oren-pike': 'Low gravelly rumble. Take a long beat before the last word, quietly amused.',
+  'kit-tran': 'Bright and breathless. Clip the ends of phrases like the clock is still running.',
+  'alma-reyes': 'Level, clear radio voice. Count each light carefully and soften into praise.',
+  'bram-holt': 'Booming chest voice with a chuckle just under the words. Punch the verbs.',
+  'emi-mori': 'Light, precise alto. Keep a strict pulse and let the final syllable ring.'
+}
+
+export const SOUND_MIX = {
+  ambience: { gain: 0.18, guidance: 'Keep loops wide and even. Leave space for hazard warnings.' },
+  music: { gain: 0.32, guidance: 'Use instrumental loops. Halve gain under speech and ease back up.' },
+  engine: { gain: 0.38, guidance: 'Keep throttle changes audible. Share the level across local boats.' },
+  sfx: { gain: 0.62, guidance: 'Keep warnings and pickups above spray. Limit stacked impacts.' },
+  announcer: { gain: 0.9, guidance: 'Center dry speech. Give countdown and finish priority over tricks.' },
+  rival: { gain: 0.85, guidance: 'Match dialogue loudness across drivers. Wait for the announcer to finish.' }
+}
+export const SOUND = { TRACK_SOUND, DEFAULT_SOUND, ANNOUNCER_VOICE, ANNOUNCER_LINES, RIVAL_VOICES, SOUND_MIX }
+
+function scenery(landmark, shore, shadow, highlight, waterGlint, direction) {
+  return { landmark, shore, shadow, highlight, waterGlint, direction }
+}
+
+export const DEFAULT_SCENERY = scenery('rocks', '#787e81', '#384959', '#dfd6c2', '#dcfaff',
+  'Break the horizon with low outcrops and catch sunlight on their upper edges.')
+export const TRACK_SCENERY = {
+  'pearl-lagoon': scenery('palms', '#ffe4ac', '#227152', '#ffac68', '#d9ffff',
+    'Lead from sandbars through dark columns to a sunlit palm delta.'),
+  'neon-strait': scenery('cranes', '#624878', '#201937', '#ff72bf', '#68ffff',
+    'Alternate violet port towers and blue beacon lanes around a dark central breakwater.'),
+  'ember-traverse': scenery('basalt', '#775048', '#352933', '#ef852d', '#fff5ba',
+    'Lift the river above the flats twice, cooling the banks to green below each drop.'),
+  'polar-passage': scenery('glacier', '#78c4de', '#27557f', '#f7d3f4', '#daffec',
+    'Separate the outposts with cyan ice, rose beacon lights and a mint glacier wall.'),
+  'mango-bay': scenery('palms', '#e7ad70', '#254757', '#ff9163', '#fff1bd',
+    'Group leaning palms over scalloped sandbars and rim the fronds in sunset orange.'),
+  'blue-rift': scenery('glacier', '#92cfe4', '#264470', '#d5fffa', '#bbffff',
+    'Stack sheer ice shelves above dark blue fissures with narrow sunlit lips.'),
+  'ion-quay': scenery('cranes', '#424066', '#181831', '#ff55ba', '#4feaff',
+    'Step gantry cranes behind container stacks and break neon reflections into short dashes.'),
+  'squall-line': scenery('lighthouse', '#576575', '#202f45', '#ffcd78', '#cedeea',
+    'Isolate a warm steady beacon on a distant reef against layered rain curtains.'),
+  'copper-cut': scenery('mesas', '#bd633c', '#673849', '#ffcd85', '#ffe7ab',
+    'Alternate striated sandstone buttresses with recessed gullies and cap them in gold.'),
+  'tokyo-daybreak': scenery('viaduct', '#897e95', '#494465', '#ffad90', '#ffe1cf',
+    'Repeat slender rail piers across the far bay and fade apartment blocks into peach haze.'),
+  'ember-falls': scenery('basalt', '#525054', '#243337', '#adc858', '#efffcd',
+    'Step moss-capped basalt columns down into ribbons of spray below the spillway.'),
+  'polar-relay': scenery('antennae', '#6989af', '#302b59', '#fa93cd', '#9ff9ff',
+    'Frame the relay masts with tapered ice needles and tint their upper facets rose.')
+}
+
+export function sceneryForTrack(track) {
+  const id = typeof track === 'string' ? track : track?.id
+  return typeof id === 'string' && Object.hasOwn(TRACK_SCENERY, id)
+    ? TRACK_SCENERY[id] : DEFAULT_SCENERY
 }

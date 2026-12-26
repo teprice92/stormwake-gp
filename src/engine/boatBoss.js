@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { box, sides, turbine, upright } from './boatShapes.js';
+import { box, sides, turbine, upright } from './boatParts.js';
 import { foil, lathe, oval, prim, skin, tube } from './boatGeo.js';
 
 // What sets a rival's boat apart from the fleet: bodywork bolted onto one of the three hulls, and tubes of light along its lines.

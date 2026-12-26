@@ -49,6 +49,8 @@ const PATTERNS = new Map([
     side(c, A, T) { const l = [[112, 128, 30, 600], [72, 84, 26, 750], [38, 40, 22, 620], [4, 2, 26, 780], [-34, -34, 26, 540]]; tongues(c, T, l, 5); tongues(c, A, l); c.fillRect(330, -70, 80, 270); },
     deck(c, A, T) { const l = [[0, 0, 24, 780], [36, 42, 20, 600], [70, 84, 22, 760], [108, 126, 22, 580]]; tongues(c, T, l, 5); tongues(c, A, l); c.fillRect(330, 0, 80, 200); } }],
 ]);
+/** Patterns that leave room for the name. */
+const QUIET = new Set([DESIGNS[1], DESIGNS[4]]);
 // ---- rivals: painted at twice the size, over a fade to near black towards the stern ----
 const bolt = (c, color, pts, w) => { c.strokeStyle = color; c.lineWidth = w; c.lineJoin = 'miter'; c.lineCap = 'butt'; c.beginPath(); pts.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x, y)); c.stroke(); };
 /** A forked bolt from stern to bow, `y0` to `y1`, with a hot core. The same every time. */
@@ -68,7 +70,7 @@ const BOSS = {
   hazard: { side: (c, A, T) => { c.save(); c.beginPath(); c.rect(-400, 4, 800, 34); c.clip(); for (let x = -480; x < 460; x += 52) poly(c, A, [[x, 0], [x + 27, 0], [x + 67, 40], [x + 40, 40]]); c.restore(); poly(c, T, [[-400, 41], [400, 41], [400, 44], [-400, 44]]); poly(c, A, [[-400, 62], [-120, 62], [-70, 120], [-400, 120]]); }, deck: (c, A, T) => { c.save(); c.beginPath(); c.rect(-400, 40, 800, 26); c.clip(); for (let x = -480; x < 460; x += 52) poly(c, A, [[x, 34], [x + 27, 34], [x + 67, 74], [x + 40, 74]]); c.restore(); poly(c, T, [[-400, 36], [400, 36], [400, 38], [-400, 38]]); poly(c, A, [[410, 0], [250, 0], [280, 24], [410, 24]]); } },
 };
 export const BOSS_PAINTS = Object.keys(BOSS);
-const designOf = (def, design) => PATTERNS.get(def.pattern) || (def.boss && Object.hasOwn(BOSS, design) && BOSS[design]) || DESIGNS[Number.isInteger(design) ? design % DESIGNS.length : 0];
+const designOf = (def, design) => PATTERNS.get(def.pattern) || (def.boss && Object.hasOwn(BOSS, design) && BOSS[design]) || PATTERNS.get(def.visual?.pattern) || DESIGNS[Number.isInteger(design) ? design % DESIGNS.length : 0];
 /** What the hull is painted with before its design. */
 const ground = (c, def, k = 1) => { if (!def.boss) return def.colors.hull; const g = c.createLinearGradient(-400, 0, 400, 0), h = def.colors.hull; g.addColorStop(0, shade(h, 0.22 * k)); g.addColorStop(0.42, shade(h, 0.75 * k)); g.addColorStop(0.75, h); g.addColorStop(1, `#${new THREE.Color(h).lerp(new THREE.Color('#ffffff'), 0.12).getHexString()}`); return g; };
 const rivets = (c, color) => { c.fillStyle = color; for (const u of [-209, -96, 54, 168]) for (let y = -60; y < 150; y += 11) { c.beginPath(); c.arc(u, y, 1.3, 0, 7); c.fill(); } };
@@ -106,6 +108,8 @@ export function liveryTexture(def, design, number, label) {
       c.fillRect(-400, 57, 800, 1.2); c.restore();
       c.scale(sx, sy);
       const edge = hb > 0.55 ? '#ffffff' : '#0b111c', ink = hb > 0.55 ? '#0b111c' : '#ffffff';
+      // On a busy pattern the name gets a plate of its own, so it stays readable.
+      if (!def.boss && !QUIET.has(D)) { c.font = `italic 800 ${def.hull === 'hydro' ? 26 : 30}px ${FACE}`; const w = c.measureText(def.name.toUpperCase()).width / 2 + 14, y = def.hull === 'hydro' ? -20 : -42, h = def.hull === 'hydro' ? 13.5 : 15.5, u = 70 * dir; for (const [g, col] of [[2.6, A], [0, edge]]) poly(c, col, [[u - w - g - 5, y + h + g], [u - w - g + 5, y - h - g], [u + w + g + 5, y - h - g], [u + w + g - 5, y + h + g]]); }
       text(def.name.toUpperCase(), 70 * dir, def.hull === 'hydro' ? -20 : -42, def.hull === 'hydro' ? 26 : 30, ink, edge); text(number, -238 * dir, -40, 44, ink, edge); text('STORMWAKE', -110 * dir, -13, 12, ink);
     });
     band(ATLAS.deck, (h) => {
