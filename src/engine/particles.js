@@ -44,7 +44,7 @@ export class Particles {
           vBack = pow(max(dot(normalize(p - cameraPosition), uSunDir), 0.0), 4.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec3 uFogColor; uniform vec3 uSunColor; uniform vec3 uFlame; uniform float uNight; uniform sampler2D uFoam; varying float vBack; varying vec2 vRise;
+        uniform vec3 uFogColor; uniform vec3 uSunColor; uniform vec3 uFlame; uniform float uNight; uniform sampler2D uPuff; varying float vBack; varying vec2 vRise;
         ${FOG_GLSL}
         varying float vLife; varying float vKind; varying float vDist; varying float vSeed;
         void main() {
@@ -58,7 +58,7 @@ export class Particles {
           } else if (vKind > 1.5) { col = mix(vec3(2.0), uFlame * 1.7, smoothstep(0.0, 0.5, vLife + r * 0.4)); a = (1.0 - r) * (1.0 - vLife) * 0.5; }
           else {
             // Eaten away from thin spots as it ages, so a cloud breaks into rags instead of just fading.
-            float n = texture2D(uFoam, gl_PointCoord * 0.34 + vSeed).b, ball = 1.0 - r, lump = ball * 1.15 + (n - 0.55) * 1.1, gone = vLife * 0.75;
+            float n = texture2D(uPuff, gl_PointCoord * 0.34 + vSeed).b, ball = 1.0 - r, lump = ball * 1.15 + (n - 0.55) * 1.1, gone = vLife * 0.75;
             col = mix(vec3(0.97), uFogColor, 0.3) + uSunColor * (0.08 + vBack * 0.55); col *= mix(1.0, 0.62, uNight);
             col *= 0.8 + 0.28 * smoothstep(-0.3, 0.5, 0.5 - gl_PointCoord.y + (n - 0.5));
             a = smoothstep(gone, gone + 0.42, lump) * smoothstep(0.0, 0.2, ball) * (1.0 - vLife * vLife) * (vKind < 0.5 ? 0.62 : 0.15);

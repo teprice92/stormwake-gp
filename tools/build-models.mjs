@@ -2,7 +2,7 @@
 // Turns finished models and textures into what the game ships: base64 text listed in assets/models/index.json. Checks the limits in src/engine/modelSlots.js.
 //   node tools/build-models.mjs <folder> [--dry]    name each file after its slot (docs/GRAPHICS-ASSETS.md): boat-rooster.glb, tile-rock.jpg
 //   node tools/build-models.mjs --remove <slot>     take one out again, back to what the code draws
-// Optional <folder>/models.json: { "boat-rooster": { "turn": 90, "size": 1.05, "lift": 0.1 } }. --out <folder> writes somewhere else, for tests.
+// Optional <folder>/models.json: { "boat-rooster": { "turn": 90, "size": 1.05, "lift": 0.1, "narrow": 0.85 } }. --out <folder> writes somewhere else, for tests.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';

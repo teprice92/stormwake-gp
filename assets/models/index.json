@@ -1,9 +1,65 @@
 {
  "files": {
+  "boat-afterglow": {
+   "file": "boat-afterglow.glb.b64.txt",
+   "v": "80933ede",
+   "turn": 90
+  },
+  "boat-ballast": {
+   "file": "boat-ballast.glb.b64.txt",
+   "v": "2f54e1a8",
+   "turn": 90,
+   "narrow": 0.831
+  },
+  "boat-halide": {
+   "file": "boat-halide.glb.b64.txt",
+   "v": "9e8aba87",
+   "turn": 90,
+   "narrow": 0.844
+  },
+  "boat-mayfly": {
+   "file": "boat-mayfly.glb.b64.txt",
+   "v": "0400df28",
+   "turn": 90
+  },
+  "boat-needle": {
+   "file": "boat-needle.glb.b64.txt",
+   "v": "1f633918",
+   "turn": 90
+  },
+  "boat-pocket-comet": {
+   "file": "boat-pocket-comet.glb.b64.txt",
+   "v": "a8b5ff8a",
+   "turn": 90
+  },
+  "boat-salt-shaker": {
+   "file": "boat-salt-shaker.glb.b64.txt",
+   "v": "ddfc36dd",
+   "turn": 90
+  },
+  "boat-sidewinder": {
+   "file": "boat-sidewinder.glb.b64.txt",
+   "v": "3f3b7b7c",
+   "turn": 90,
+   "narrow": 0.848
+  },
   "boat-skipper": {
    "file": "boat-skipper.glb.b64.txt",
    "v": "6ae0e3a6",
    "turn": 90
+  },
+  "boat-tug-life": {
+   "file": "boat-tug-life.glb.b64.txt",
+   "v": "aefb57c1",
+   "turn": 90
+  },
+  "tile-foam": {
+   "file": "tile-foam.jpg.b64.txt",
+   "v": "b8b1f05a"
+  },
+  "tile-ground": {
+   "file": "tile-ground.jpg.b64.txt",
+   "v": "0d4bec39"
   },
   "tile-rock": {
    "file": "tile-rock.jpg.b64.txt",

@@ -52,6 +52,18 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
 
+## New in v0.22
+
+- Generated assets, batch 2 of `docs/GRAPHICS-ASSETS.md`: models for the other nine fleet boats, and grain for land (`tile-ground`) and foam (`tile-foam`). The six rivals are still drawn in code.
+- All nine follow Skipper: base64 files in `assets/models/`, `turn` 90, no `size` or `lift`. In stock paint they show no race number, name or PLAYER board, in a bought paint they keep the hull drawn in code, and `?models=code` turns everything off.
+- New optional field in `index.json`: `narrow` (0.5 to 1) multiplies a model's width before it is measured (`readIndex`, `models.js`). Halide 0.844, ballast 0.831, sidewinder 0.848. Without it they came out 18 to 20% too wide and `fitModel` would have drawn them 5 to 7% short.
+- Needle has its width in the file (length/width 4.44), narrowed on the outside only. Method, sizes and known flags of every boat: "Batch 2 as built" in `docs/GRAPHICS-ASSETS.md`.
+- `World.update` now picks up `tile-foam` when it arrives. Before, a course built before the file was in, always the one behind the title, would have kept the foam made in code for the whole session.
+- Spray in the air no longer uses the foam slot (`uPuff` in `particles.js`). A grey picture has no billows in its blue channel, so the puffs turned into a lattice of bubbles.
+- Looks only: no file of the simulation changed, so times and ghosts still compare.
+- The eleven new files are 10.1 MB, 13.6 MB as base64 text, about 9.8 MB over the wire where the server compresses text. With Skipper and the rock: 15.5 MB of text. All of it is fetched when the game starts, whichever boats race, but nothing waits for it. They are not in the `sw.js` precache list.
+- To take one out: `node tools/build-models.mjs --remove boat-needle`, then bump `VERSION`. The fleet test in `tests/graphics-engine.test.mjs` wants all ten and will say so. `VERSION` is 0.22.0 in `sw.js` and `version.js`.
+
 ## New in v0.21
 
 - First generated assets, batch 1 of `docs/GRAPHICS-ASSETS.md`: a model for Skipper (`boat-skipper`) and grain for cliffs and boulders (`tile-rock`). Every other boat and tile is still drawn in code.
@@ -618,9 +630,9 @@ A file that can't be decoded logs a warning and counts as missing. `STORMWAKE.au
 ### Generated models
 
 - `modelSlots.js` has the slot names, limits, fitting and file checks. No Three.js, because `tools/build-models.mjs` and the tests use it too. `models.js` loads what `assets/models/index.json` lists. Nothing waits for it, and a broken or missing file leaves that slot to the code.
-- A boat model hides the hull, glass and livery, and with them the race number and the PLAYER board. The kit, flames, spray and hitbox stay ours. It is scaled evenly to the hull's box (`fitModel`), and has no lighter cut for the distance.
+- A boat model hides the hull, glass and livery, and with them the race number and the PLAYER board. The kit, flames, spray and hitbox stay ours. It is made slimmer if its entry says so (`narrow`), then scaled evenly to the hull's box (`fitModel`), and has no lighter cut for the distance.
 - A boat in a skin from the paint shop keeps the hull drawn in code (`boatSlot`), because a model could not show the paint. So does the dark shape of a rival not yet beaten.
-- Tiles are read as brightness around mid grey, so an empty slot, a grey pixel, changes nothing. `tile-foam` replaces the foam texture made in code.
+- Tiles are read as brightness around mid grey, so an empty slot, a grey pixel, changes nothing. `tile-foam` replaces the foam texture made in code on the water, not in the spray.
 - `?models=code` ignores every model and tile.
 
 ## Track select
@@ -696,6 +708,14 @@ Lap count comes from the ruleset. `track.lapsDefault` is only used if a ruleset 
 Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery field, so `resolveTheme` reads the biome from the id.
 
 ## Checked
+
+v0.22, in headless Chromium with software GL, no page errors. Frames were stepped by hand and the AI steered for the players:
+
+- All nine boats in boat select, in rocket form and in a race on Mango Bay: bow forwards, on the waterline, rocket parts unfolding from the boat. Sizes measured in the game are in `docs/GRAPHICS-ASSETS.md`.
+- Every fleet boat wears its model in stock paint and the hull drawn in code in another paint. With `?models=code` all boats and tiles are drawn in code.
+- Ground and foam tile, same frame with and without: no change in brightness to the eye, no seams seen on Mango Bay. The other courses were not looked at.
+- 2P and 4P on Mango Bay draw. A race with the models drew 0.78 to 0.81 million triangles in 151 to 155 draw calls (1P MEDIUM).
+- All 178 tests pass. Screenshots: `docs/fleet-*.jpg`.
 
 v0.21, in headless Chromium with software GL, no page errors, Skipper as a model against `?models=code`. The frames were stepped by hand and the boat was placed on the course, then drove itself:
 
@@ -992,6 +1012,8 @@ v0.1:
 
 ## Not done, or not checked
 
+- v0.22 needs Taylor, on real devices: loading and memory on a phone (15.5 MB of model text to fetch and ten boats' textures, against 1.9 MB in v0.21), frame rate in 4P, and whether players find their boat now that no stock boat has a PLAYER board. If loading is too slow, fetching only the boats in the race is the next step.
+- v0.22 was not tried with the service worker on.
 - v0.21 needs Taylor, on real devices: frame rate on a real GPU, loading time and smoothness on a phone (1.9 MB more to fetch), and whether you still find your boat in split-screen without the PLAYER board. 3P and 4P were not tried with the model. If the board is missed, a name plate over the model is a small job.
 - Also for Taylor's eye: whether one detailed boat makes the other nine look plain. The model's paint is smudged on the engine cowls, transom and rear spine, which the chase camera looks at.
 - v0.21 was not tried as an installed offline app, nor with the service worker on: the headless runs block it.
@@ -1000,7 +1022,7 @@ v0.1:
 - Medals on the four new sprints look too easy. The scripted driver, without a rival or a mistake to its name but no expert, beats gold by a third; on circuits it beats gold by 6 to 16%. The same margin would put gold near 88, 111, 135 and 170 s. The numbers are the content half's (`TIME_TARGETS` in `rules.js`).
 - The four new sprints have ambience and music slots but no recordings. They play the default race track.
 - v0.18 needs a person and a real GPU: frame rate, 4P on Polar Relay first (a fifth more triangles than v0.17), and on a real phone, where the new water, land and paint shaders cost more per pixel than the table under Checked shows.
-- Batch 2 of `docs/GRAPHICS-ASSETS.md` (nine boats, six rivals, `tile-ground`, `tile-foam`) has not been generated. It waits for Taylor's verdict on batch 1.
+- The six rival boats of `docs/GRAPHICS-ASSETS.md` have not been generated.
 - On a phone's title screen RIVALS BEATEN touches the BOOST hint (seen at 844 x 390). v0.17 has the same overlap, so it is not new. It comes from `.rivals-total` in `style.css`, under `max-height: 480px`, and is not fixed.
 - `BOAT_VISUALS` and `TRACK_SCENERY` have no section in `docs/CONTENT.md` and no validator in `schema.js`. The engine clamps or ignores bad boat values itself. Both are the content half's to add.
 

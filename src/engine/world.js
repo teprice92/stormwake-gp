@@ -91,7 +91,7 @@ export class World {
     this.uniforms = {
       uTime: { value: 0 }, uAmp: { value: waveState.amp }, uWaveSpeed: { value: waveState.speed }, uCenter: { value: new THREE.Vector2() },
       uLevel: { value: this._levelTexture() }, uLevelBox: { value: this.levels ? new THREE.Vector4(this.levels.x0, this.levels.z0, this.levels.k, this.levels.n) : new THREE.Vector4() },
-      uNoise: { value: noiseTex }, uFoam: { value: tileFor('foam') || foamTex }, uFresnelMax: { value: th.sunset ? 0.42 : 0.55 }, uDeep: { value: deep }, uCrest: { value: crest },
+      uNoise: { value: noiseTex }, uFoam: { value: tileFor('foam') || foamTex }, uPuff: { value: foamTex }, uFresnelMax: { value: th.sunset ? 0.42 : 0.55 }, uDeep: { value: deep }, uCrest: { value: crest },
       uSkyTop: { value: top }, uSkyMid: { value: sky }, uFogColor: { value: fog }, uSunDir: { value: this.sunDir }, uSunColor: { value: sun },
       uNight: { value: th.night ? 1 : 0 }, uClouds: { value: clamp(waveState.amp * 0.6, 0.35, 1) }, uFogDensity: { value: this.fogDensity },
       uShadowMap: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }, uShadowTexel: { value: 1 / 2048 },
@@ -517,6 +517,7 @@ export class World {
 
   /** `weather`: the race's, or null for fair weather. `boats`: the players'. */
   update(time, dt, weather = null, boats = []) {
+    this.uniforms.uFoam.value = tileFor('foam') || foamTex;      // the picture may arrive after the world was built
     [this.eyes, this.seen] = [this.seen, this.eyes]; this.seen.clear();
     this.weather.update(weather, dt, time, boats);          // first: it may set the sea
     this.uniforms.uTime.value = time; this.uniforms.uAmp.value = waveState.amp;

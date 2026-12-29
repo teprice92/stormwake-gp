@@ -32,7 +32,8 @@ async function get(e) {
 }
 async function boat(name, entry, bytes) {
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'), { scene } = await new GLTFLoader().parseAsync(bytes.buffer, ''), inner = new THREE.Group(), root = new THREE.Group();
-  for (const o of [...scene.children]) inner.add(o); inner.rotation.y = THREE.MathUtils.degToRad(entry.turn); root.add(inner); root.updateMatrixWorld(true);
+  for (const o of [...scene.children]) inner.add(o); inner.rotation.y = THREE.MathUtils.degToRad(entry.turn); root.add(inner); root.scale.x = entry.narrow;  // width only, once the bow points along +Z
+  root.updateMatrixWorld(true);
   root.traverse((o) => { if (o.isMesh) { o.material.envMapIntensity = 1.2; if (o.material.map) o.material.map.anisotropy = 4; } });
   const box = new THREE.Box3().setFromObject(root, true); if (box.isEmpty()) throw new Error('nothing in it to draw');
   boats.set(name, { root, entry, box: { min: box.min.toArray(), max: box.max.toArray() } });

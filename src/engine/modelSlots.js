@@ -10,12 +10,12 @@ export function slotKind(name) {
   const m = /^(boat|tile)-([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(String(name)); if (!m) return null;
   return m[1] === 'boat' || Object.hasOwn(TILES, m[2]) ? m[1] : null;
 }
-/** The usable entries of assets/models/index.json: { name: { file, v, turn, size, lift } }. Anything odd is dropped, never thrown. */
+/** The usable entries of assets/models/index.json: { name: { file, v, turn, size, lift, narrow } }. Anything odd is dropped, never thrown. */
 export function readIndex(json) {
   const out = {}, n = (v, d, a, b) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
   for (const [name, e] of Object.entries(json?.files && typeof json.files === 'object' ? json.files : {})) {
     if (!slotKind(name) || typeof e?.file !== 'string' || !/^[\w-][\w.-]*$/.test(e.file)) continue;
-    out[name] = { file: e.file, v: /^\w+$/.test(e.v) ? e.v : '', turn: n(e.turn, 0, -360, 360), size: n(e.size, 1, 0.5, 1.5), lift: n(e.lift, 0, -1, 1) };
+    out[name] = { file: e.file, v: /^\w+$/.test(e.v) ? e.v : '', turn: n(e.turn, 0, -360, 360), size: n(e.size, 1, 0.5, 1.5), lift: n(e.lift, 0, -1, 1), narrow: n(e.narrow, 1, 0.5, 1) };
   }
   return out;
 }
@@ -23,7 +23,8 @@ export function readIndex(json) {
 export const boatSlot = (def) => (def?.id && !def.skin ? `boat-${def.id}` : null);
 
 /** How to lay a model over the hull the code would have drawn, so that the rocket form, the spray and the hitbox still fit.
- *  `box` and `hull` are { min: [x, y, z], max }, the model already turned to face +Z. One scale for all axes: nothing is squashed. */
+ *  `box` and `hull` are { min: [x, y, z], max }, the model already turned to face +Z. One scale for all axes: nothing is squashed here.
+ *  A model that came out too wide for its length is made slimmer before it is measured, by the entry's `narrow` (models.js). */
 export function fitModel(box, hull, { size = 1, lift = 0 } = {}) {
   const span = (b, i) => b.max[i] - b.min[i], mid = (b, i) => (b.max[i] + b.min[i]) / 2;
   if (![0, 1, 2].every((i) => span(box, i) > 1e-6)) return null;

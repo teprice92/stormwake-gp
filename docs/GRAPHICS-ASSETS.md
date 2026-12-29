@@ -2,7 +2,7 @@
 
 For Lando. The v0.18 engine draws every boat, rock and patch of foam in code, and has a slot where a generated model or texture can take over. An empty slot is not an error: the code draws its own.
 
-**Batch 1 is generated and wired in on the `skipper-model` branch (v0.21.0), waiting for Taylor to look.** Batch 2 has not been started. Order of work: get the credit price of batch 1, get Taylor's OK, generate batch 1 only, put it in the game, let Taylor look, and only then do batch 2.
+**Batch 1 (Skipper, rock) shipped its files in v0.21.0. Batch 2, the other nine fleet boats plus ground and foam, is wired in on the `batch2-fleet` branch as v0.22.0 and waits for Taylor's word to ship.** The six rival boats have not been generated. What batch 2 needed is under "Batch 2 as built" at the end.
 
 ## The slots
 
@@ -11,7 +11,7 @@ For Lando. The v0.18 engine draws every boat, rock and patch of foam in code, an
 | `boat-<id>` | The hull, cockpit, wing and stock engines of one boat | `.glb` |
 | `tile-rock` | Grain on cliffs, boulders and mesas | `.jpg`, `.png` or `.webp` |
 | `tile-ground` | Grain on sand, soil and grass | same |
-| `tile-foam` | Wakes, surf, whitecaps and the rags in spray clouds | same |
+| `tile-foam` | Wakes, surf and whitecaps. Spray in the air keeps the soft billows made in code | same |
 
 What a boat model takes over, and what stays ours:
 
@@ -71,7 +71,7 @@ Save as `tile-rock.png`.
 | Colour | as painted | only brightness is used, and it must average mid grey |
 | One repeat covers | | rock 14 m, ground 11 m, foam 12 m and again at 4 m |
 
-Skipper measures 7.94 m long, 3.04 m wide and 2.87 m high with wing and propellers. Units do not matter: the game scales a model to the length of the hull it replaces, never stretches it, and shrinks one that is more than 12% too wide. So the **proportions** matter: about 2.6 times as long as wide. The rocket engines unfold 0.98 m left and right of the middle at the stern, 0.76 m above the water, so the stock outboards should sit there too.
+Skipper measures 7.94 m long, 3.04 m wide and 2.87 m high with wing and propellers. Units do not matter: the game scales a model to the length of the hull it replaces, never stretches it unless told to (`narrow`), and shrinks one that is more than 12% too wide. So the **proportions** matter: about 2.6 times as long as wide. The rocket engines unfold 0.98 m left and right of the middle at the stern, 0.76 m above the water, so the stock outboards should sit there too.
 
 ### What to check
 
@@ -100,8 +100,8 @@ In the game (`?race=1&track=mango-bay&boat=skipper`, then the same with `&models
 
        ffmpeg -i raw/tile-rock.png -vf "scale=1024:1024,format=gray,eq=brightness=0,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-" -frames:v 1 -update 1 -q:v 3 out/tile-rock.jpg
 
-   Too dark or bright: set `brightness` to (128 - YAVG) / 255 and run it again. `tile-foam` needs no levelling to 128, but should average 130 to 150.
-4. Tell the game which way the boat points, in `out/models.json`: `{ "boat-skipper": { "turn": -90 } }`. The bow must end up along +Z. Bow along +X: -90, along -X: 90, along -Z: 180, already along +Z: leave it out. Optional: `size` (0.5 to 1.5) and `lift` in metres (-1 to 1), for a boat that is too small or sits too deep.
+   Too dark or bright: set `brightness` to (128 - YAVG) / 255 and run it again. `tile-foam` should average 130 to 150: use a gamma curve instead of `brightness`, so that the holes stay dark (batch 2 took `out = 255 * (in / 255) ^ 0.617`).
+4. Tell the game which way the boat points, in `out/models.json`: `{ "boat-skipper": { "turn": -90 } }`. The bow must end up along +Z. Bow along +X: -90, along -X: 90, along -Z: 180, already along +Z: leave it out. Optional: `size` (0.5 to 1.5) and `lift` in metres (-1 to 1), for a boat that is too small or sits too deep, and `narrow` (0.5 to 1) for one that came out too wide: it multiplies the width only, before the boat is measured.
 5. `node tools/build-models.mjs out --dry` checks everything against the limits. Without `--dry` it writes base64 text and `index.json` into `assets/models/`. If any file is refused, nothing is written.
 6. Reload the game. To go back: `node tools/build-models.mjs --remove boat-skipper`.
 7. On release, bump `VERSION` as always.
@@ -160,3 +160,36 @@ Same settings as the rock.
 | Batch 2, rivals | 24 | 6 | 6 |
 
 One take each, retries not included. Prices are not listed because they depend on the plan: ask Higgsfield for a quote on batch 1 and show Taylor that number.
+
+## Batch 2 as built (v0.22.0)
+
+Raw files, repair scripts and job logs are outside the repo, in `stormwake-higgsfield/batch2/`. Every boat had its bow along -X, so `turn` is 90 for all, and none needed `size` or `lift`. All were shrunk with the command above: 1024 px WebP maps, no simplifying.
+
+| Slot | GLB | Triangles | `narrow` | In the game, L x W x H, m | Hull drawn in code |
+|---|---|---|---|---|---|
+| `boat-needle` | 853 KB | 18,000 | none, in the file | 9.02 x 2.03 x 3.17 | 9.02 x 2.03 x 3.10 |
+| `boat-halide` | 1087 KB | 19,000 | 0.844 | 8.37 x 3.98 x 3.15 | 8.37 x 3.98 x 2.64 |
+| `boat-ballast` | 1020 KB | 18,000 | 0.831 | 7.99 x 2.82 x 3.18 | 7.99 x 2.82 x 3.19 |
+| `boat-afterglow` | 911 KB | 18,000 | | 7.98 x 3.20 x 2.69 | 7.98 x 2.89 x 2.87 |
+| `boat-mayfly` | 1058 KB | 18,000 | | 7.36 x 3.22 x 2.77 | 7.36 x 3.23 x 2.66 |
+| `boat-salt-shaker` | 967 KB | 18,000 | | 8.28 x 3.48 x 3.08 | 8.28 x 3.32 x 2.89 |
+| `boat-sidewinder` | 920 KB | 18,624 | 0.848 | 8.07 x 2.18 x 3.18 | 8.07 x 2.18 x 3.10 |
+| `boat-pocket-comet` | 1141 KB | 18,000 | | 7.20 x 3.14 x 2.75 | 7.20 x 3.16 x 2.68 |
+| `boat-tug-life` | 971 KB | 18,000 | | 7.44 x 3.51 x 3.45 | 7.44 x 3.36 x 3.38 |
+| `tile-ground` | 455 KB | | | brightness 119.0, levelled to 127.0 | |
+| `tile-foam` | 508 KB | | | brightness 108.7, levelled to 140.0 | |
+
+**Needle.** The generator made it 47% too wide three times running, so take 2 was narrowed by script, without credits:
+
+    python3 tools/needle-slim.py raw/rejected/boat-needle-take2.glb slim.glb profile 4.44
+    python3 tools/repair-needle.py slim.glb raw/boat-needle.glb
+
+- `needle-slim.py` moves points sideways only. The middle 0.71 m keeps its full width, so engine, leg and propeller stay round; the narrowing eases in up to 1.19 m and the hull outside that is squeezed to 0.53. Normals are recalculated, UVs are untouched. Length/width went from 3.02 to 4.44, the same as the hull drawn in code.
+- `repair-needle.py` repaints three places as in the pictures: the letter-like marks on the transom, two matching red stern lamps, and the wing blade in black.
+
+**Known flags**
+- Needle: the wing is 26% narrower than generated (1.57 m instead of 2.12 m), and the outer deck paint is stretched up to 1.9 times.
+- Halide: a small gap between glass and rail at the very back of the canopy. The turbine is a slight oval because of `narrow`; 0.945 is the mildest value that still avoids shrinking the boat.
+- Ballast: a hairline scratch in the navy of the transom, smeared paint on the engine hatch and rear windows.
+- Foam: spray clouds read it too at first, and turned into a lattice of soap bubbles in the air. They now keep the code's own texture (`uPuff`).
+- Sidewinder: a faint patchy mint area under the bow, smudged deck vents, a loose hoop at the canopy.
