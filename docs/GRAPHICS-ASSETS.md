@@ -2,7 +2,7 @@
 
 For Lando. The v0.18 engine draws every boat, rock and patch of foam in code, and has a slot where a generated model or texture can take over. An empty slot is not an error: the code draws its own.
 
-**Nothing here has been generated and no credits have been spent.** Order of work: get the credit price of batch 1, get Taylor's OK, generate batch 1 only, put it in the game, let Taylor look, and only then do batch 2.
+**Batch 1 is generated and wired in on the `skipper-model` branch (v0.21.0), waiting for Taylor to look.** Batch 2 has not been started. Order of work: get the credit price of batch 1, get Taylor's OK, generate batch 1 only, put it in the game, let Taylor look, and only then do batch 2.
 
 ## The slots
 

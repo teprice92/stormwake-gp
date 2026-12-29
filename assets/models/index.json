@@ -1,3 +1,13 @@
 {
- "files": {}
+ "files": {
+  "boat-skipper": {
+   "file": "boat-skipper.glb.b64.txt",
+   "v": "6ae0e3a6",
+   "turn": 90
+  },
+  "tile-rock": {
+   "file": "tile-rock.jpg.b64.txt",
+   "v": "ec3c788d"
+  }
+ }
 }

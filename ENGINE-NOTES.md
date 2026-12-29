@@ -52,6 +52,20 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
 
+## New in v0.21
+
+- First generated assets, batch 1 of `docs/GRAPHICS-ASSETS.md`: a model for Skipper (`boat-skipper`) and grain for cliffs and boulders (`tile-rock`). Every other boat and tile is still drawn in code.
+- `assets/models/index.json` turns the boat 90 degrees, because its bow pointed along -X. It needed no `size` or `lift`.
+- Looks only: no file of the simulation changed, so times and ghosts still compare.
+- Skipper in stock paint no longer shows the race number, its name or the PLAYER board. Skipper in a bought paint keeps the hull drawn in code, and `?models=code` turns off both files.
+- The two files are not in the `sw.js` precache list, so a first visit does not wait for them. They are cached when the game fetches them through the worker, normally on the second visit. Until then an offline start draws both in code.
+- To take one out: `node tools/build-models.mjs --remove boat-skipper` (or `tile-rock`), then bump `VERSION`. `VERSION` is 0.21.0 in `sw.js` and `version.js`.
+
+| File | Raw | Shipped | As base64 |
+|---|---|---|---|
+| `boat-skipper` | 11.4 MB, three 2048 px maps | 1008 KB, 18,000 triangles, three 1024 px WebP maps | 1.39 MB |
+| `tile-rock` | 3.3 MB PNG, brightness 138.8 | 361 KB JPG, 1024 px, brightness 124.8 | 0.50 MB |
+
 ## New in v0.19
 
 - Six sprints instead of two, up to 10 km and 24 checkpoints. Ember Falls and Polar Relay are unchanged. The engine has no limit on the length of a sprint, its checkpoints or the number of sprints; tested at 25 km with 60 checkpoints.
@@ -85,7 +99,7 @@ What long courses changed:
 - Water has three layers of ripples and foam that thins to a web of bubbles. Wakes, surf, whitecaps and spray share it.
 - Land has grain, rock strata, a wet foot at the waterline and soft edges. Each circuit has the landmark the content names (`TRACK_SCENERY`), and bushes and boulders along the shore.
 - The title camera runs alongside a boat, in the clear water left of the menu. Phones held upright keep the old orbit.
-- Slots for generated boat models and textures, all empty. See Generated models below, and `docs/GRAPHICS-ASSETS.md` for what to make.
+- Slots for generated boat models and textures, all empty in that release. See Generated models below, and `docs/GRAPHICS-ASSETS.md` for what to make.
 - Looks only: no file of the simulation changed since v0.17, so times and ghosts still compare.
 - New files, all in the `sw.js` precache list: `boatLook.js`, `boatParts.js`, `land.js`, `landmarks.js`, `modelSlots.js`, `models.js`, `assets/models/index.json` and three.js's `GLTFLoader.js`. Also `tools/build-models.mjs` and `tests/graphics-engine.test.mjs`. `VERSION` is 0.18.0 in `sw.js` and `version.js`.
 
@@ -683,6 +697,16 @@ Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery fie
 
 ## Checked
 
+v0.21, in headless Chromium with software GL, no page errors, Skipper as a model against `?models=code`. The frames were stepped by hand and the boat was placed on the course, then drove itself:
+
+- Mango Bay: bow forwards, moving the way it points, and the waterline and scale match the hull drawn in code at rest and at 94 MPH.
+- Rocket form: folded with an empty meter, unfolds after driving through a real canister, folds away again once the meter is empty. Engines, foils and pods sit on the model as they do on the code hull. Same frame counts in both modes (52 to the canister, 164 to empty and folded).
+- Rock tile, same frame with and without it on Blue Rift: fine cracks up close, hard to see at race distance, no change in brightness (132.7 against 133.2). No seams or repeats seen in three places each on Copper Cut and Blue Rift.
+- 2P on Mango Bay: it draws, and player 1 has no PLAYER board while player 2 does.
+- The model adds 36,000 triangles and 2 draw calls to a frame, shadows included. The code hull it replaces has 13,270 triangles, drawn for the shadow as well.
+- The title screen shows v0.21.0. All 176 tests pass.
+- Screenshots: `docs/skipper-model-*.png`, with `-code` for the same view drawn in code.
+
 v0.19, in headless Chromium with software GL, no page errors: every leg of the four new sprints, track select at 1280 x 720 and 844 x 390 with mouse and keyboard, Polar Passage from start to results in 4P, the same course as a time trial (record and medal saved, ghost there on the next run, gap shown). Screenshots: `docs/stormwake-v19-*.png`.
 
 `node tools/sprint-sim.mjs --seeds 1 --levels normal`: six AI boats finish every sprint with no checkpoint missed and nobody put back.
@@ -968,11 +992,15 @@ v0.1:
 
 ## Not done, or not checked
 
+- v0.21 needs Taylor, on real devices: frame rate on a real GPU, loading time and smoothness on a phone (1.9 MB more to fetch), and whether you still find your boat in split-screen without the PLAYER board. 3P and 4P were not tried with the model. If the board is missed, a name plate over the model is a small job.
+- Also for Taylor's eye: whether one detailed boat makes the other nine look plain. The model's paint is smudged on the engine cowls, transom and rear spine, which the chase camera looks at.
+- v0.21 was not tried as an installed offline app, nor with the service worker on: the headless runs block it.
+
 - v0.19 needs a person and a real GPU: whether 80 to 150 seconds of one course stays fun, and frame rate, 4P on the long sprints first. Not tried: a gamepad on the tabs, a real phone, the installed offline app.
 - Medals on the four new sprints look too easy. The scripted driver, without a rival or a mistake to its name but no expert, beats gold by a third; on circuits it beats gold by 6 to 16%. The same margin would put gold near 88, 111, 135 and 170 s. The numbers are the content half's (`TIME_TARGETS` in `rules.js`).
 - The four new sprints have ambience and music slots but no recordings. They play the default race track.
 - v0.18 needs a person and a real GPU: frame rate, 4P on Polar Relay first (a fifth more triangles than v0.17), and on a real phone, where the new water, land and paint shaders cost more per pixel than the table under Checked shows.
-- No model or texture has been generated. How a real one looks next to boats drawn in code is what batch 1 in `docs/GRAPHICS-ASSETS.md` is for. With a model, the PLAYER board on the wing is gone.
+- Batch 2 of `docs/GRAPHICS-ASSETS.md` (nine boats, six rivals, `tile-ground`, `tile-foam`) has not been generated. It waits for Taylor's verdict on batch 1.
 - On a phone's title screen RIVALS BEATEN touches the BOOST hint (seen at 844 x 390). v0.17 has the same overlap, so it is not new. It comes from `.rivals-total` in `style.css`, under `max-height: 480px`, and is not fixed.
 - `BOAT_VISUALS` and `TRACK_SCENERY` have no section in `docs/CONTENT.md` and no validator in `schema.js`. The engine clamps or ignores bad boat values itself. Both are the content half's to add.
 
