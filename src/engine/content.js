@@ -111,12 +111,14 @@ export function resolveTheme(track) {
   const night = lum(sky) < 0.2 && lum(fog) < 0.36;
   // Editor courses carry their scenery in the id, so any name works with any theme.
   const tagged = /^custom-(tropical|arctic|neon|storm)-/.exec(track.id || '')?.[1];
+  const finish = (biome) => ({ sky, fog, night, biome, sunset: warm(fog) && !night,
+    water: colorOf(th.water, '#0e6c86'), sun: colorOf(th.sun, '#fff0cc'),
+    waveAmp: th.waveAmp, waveSpeed: th.waveSpeed, seed: hashString(track.id) });
   let biome = night ? 'neon' : 'tropical';
+  if (['tropical', 'arctic', 'neon', 'storm'].includes(th.biome)) return finish(th.biome);        // the course says so itself
   if (/arctic|fjord|ice|glaci|snow|frost|polar/.test(text)) biome = 'arctic';
   else if (/neon|harbor|harbour|city|cyber|night/.test(text)) biome = 'neon';
   else if (/storm|squall|tempest|volcan/.test(text)) biome = 'storm';
   else if (!night && !warm(fog) && !/tropic|palm|bay|lagoon|reef/.test(text) && lum(fog) > 0.72) biome = 'arctic';
-  return { sky, fog, night, biome: tagged || biome, sunset: warm(fog) && !night,
-    water: colorOf(th.water, '#0e6c86'), sun: colorOf(th.sun, '#fff0cc'),
-    waveAmp: th.waveAmp, waveSpeed: th.waveSpeed, seed: hashString(track.id) };
+  return finish(tagged || biome);
 }

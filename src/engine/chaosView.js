@@ -6,6 +6,7 @@ import { box, sides } from './boatShapes.js';
 import { skin, half, oval, tube, foil, prim, nameBoard, finish, merge, LAMP, SELF, GRIP } from './boatGeo.js';
 import { hugMaterial } from './water.js';
 import { plainDepth } from './glsl.js';
+import { modelFor } from './models.js';
 import { SWELL } from './chaos.js';
 import { waveHeight } from './waves.js';
 import { SPRAY, MIST, DROP } from './particles.js';
@@ -47,14 +48,22 @@ function patrolShape() {
   });
   return (cutter = merge(out));
 }
+/** The generated cutter (assets/models, slot boat-patrol) laid over the one above, or null while it isn't there and with ?models=code. The lamps are
+ *  never part of it: they flash, so they stay code. BAR: where its light bar sits against that of the code cutter, metres up and forward. */
+const BAR = { up: 0.1, on: -0.12 };
+let room;
+function patrolModel() {
+  const { attributes: { position } } = patrolShape(); room ||= new THREE.Box3().setFromBufferAttribute(position);
+  return modelFor('boat-patrol', room);
+}
 const FLASH = [new THREE.Color('#ff1420'), new THREE.Color('#1450ff')], DIM = new THREE.Color('#ffffff');
 function police(pass, night) {
-  const def = { id: 'chaos-police', name: pass.name, colors: { hull: '#f3f6fa', accent: '#123fb8' } }, map = liveryTexture(def, 0, '5', pass.name.toUpperCase()), light = new THREE.Color('#ff4a5a'), mat = bodyMaterial(map, light, night ? 0.8 : 0.3), group = new THREE.Group(), mesh = new THREE.Mesh(patrolShape(), mat);
-  mat.uniforms.uLamp.value.set('#fff0d0').multiplyScalar(night ? 2.6 : 1.4); mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = DEPTH;
-  group.rotation.order = 'YXZ'; group.scale.setScalar(1.5); group.add(mesh);
+  const def = { id: 'chaos-police', name: pass.name, colors: { hull: '#f3f6fa', accent: '#123fb8' } }, map = liveryTexture(def, 0, '5', pass.name.toUpperCase()), light = new THREE.Color('#ff4a5a'), mat = bodyMaterial(map, light, night ? 0.8 : 0.3), group = new THREE.Group(), model = patrolModel(), mesh = model || new THREE.Mesh(patrolShape(), mat);
+  mat.uniforms.uLamp.value.set('#fff0d0').multiplyScalar(night ? 2.6 : 1.4); if (!model) { mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = DEPTH; }
+  group.userData.model = !!model; group.rotation.order = 'YXZ'; group.scale.setScalar(1.5); group.add(mesh);
   // The light bar: three cells a side under clear covers, and a pair of strobes low on the bow and on the arch.
   const cell = new THREE.BoxGeometry(0.17, 0.13, 0.26), pod = new THREE.BoxGeometry(0.15, 0.08, 0.05), glow = new THREE.SphereGeometry(1, 10, 8), lamps = [], junk = [cell, pod, glow];
-  sides((s) => { const c = FLASH[s > 0 ? 0 : 1], put = (g, x, y, z, k, o = {}) => { const m = new THREE.MeshBasicMaterial({ fog: false, ...o }), q = new THREE.Mesh(g, m); q.position.set(s * x, y, z); group.add(q); lamps.push({ m, c, k, s, halo: !!o.transparent, q }); junk.push(m); };
+  sides((s) => { const c = FLASH[s > 0 ? 0 : 1], put = (g, x, y, z, k, o = {}) => { const m = new THREE.MeshBasicMaterial({ fog: false, ...o }), q = new THREE.Mesh(g, m); q.position.set(s * x, y + (model && y > 1.5 && z > 0 ? BAR.up : 0), z + (model && y > 1.5 && z > 0 ? BAR.on : 0)); group.add(q); lamps.push({ m, c, k, s, halo: !!o.transparent, q }); junk.push(m); };
     [0.12, 0.31, 0.5].forEach((x, i) => put(cell, x, 1.94, 0.05, i)); put(pod, 0.44, 0.78, 3.42, 1); put(pod, 0.62, 2.2, -1.68, 0); put(glow, 0.36, 1.98, 0.05, 3, { transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }); });
   const blink = (t) => { for (const l of lamps) { const mine = (t * 2.4 + (l.s > 0 ? 0 : 0.5)) % 1 < 0.5, beat = (t * 14 + l.k * 0.33) % 1 < 0.6; if (l.halo) { l.m.color.copy(l.c); l.m.opacity = mine ? (night ? 0.42 : 0.24) : 0; l.q.scale.set(0.52, 0.34, 0.5); } else l.m.color.copy(l.c).lerp(DIM, mine && beat ? 0.12 : 0).multiplyScalar(mine ? (beat ? 4.5 : 1.1) : 0.16); } };
   blink(0);

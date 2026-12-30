@@ -1,5 +1,6 @@
 import { clamp, wrapAngle } from './util.js';
 import { NORMAL } from './difficulty.js';
+import { straightAhead } from './pickups.js';
 
 const P = {};
 /** What a boat knows about the humans around it (race.js). This one has nobody to be fair to. */
@@ -20,6 +21,8 @@ const POOL = { clear: 2.5, look: 130 }, WAVES_LOOK = 150;
 // A rival with a human on its tail, in metres and seconds: how close it takes notice, how near it stops moving over (no ramming), and how long until its nerve gives.
 const DUEL = { near: 45, close: 11, rattled: 5, calm: 2.5, hold: 0.2, wide: 0.3 };
 const CALM = { block: 0, storm: 0, nerve: 1 };
+// Whoever is smart about it keeps boost for where it wins places: a boat to pass this close ahead, a long straight, the last stretch, or a meter this full. Metres, and share.
+const SPEND = { pass: 75, run: 190, finale: 620, full: 0.72 };
 const LINE_ROOM = 0.62;        // share of the half width the racing line may use: clear of the edge markers and of most rocks
 
 /** The racing line of a track: a string pulled tight round the course, then smoothed. `lat` and its curvature `k`, per sample. */
@@ -219,7 +222,16 @@ export class Driver {
     // Pure pursuit on a point ahead.
     // Into a hidden path it cuts straight for the mouth. Hugging the inside of the bend first would leave it too much to turn.
     const gate = path && !ringing && ahead(path.mouth) > 6 && ahead(path.mouth) < 125 ? path.mouth + 10 : 0;
-    if (gate && !(path.barrier?.key?.active && lat === path.barrier.key.lat)) track.at(Math.max(gate, loc.s + 16), path.side * path.centre(Math.max(gate, loc.s + 16)), P);
+    if (gate && !(path.barrier?.key?.active && lat === path.barrier.key.lat)) {
+      const to = Math.max(gate, loc.s + 16); track.at(to, path.side * path.centre(to), P);
+      // The foot of an arch or a rock in the way: past it on the side the course is on.
+      const ux = P.x - boat.x, uz = P.z - boat.z, l = Math.hypot(ux, uz) || 1;
+      for (const o of track.solids) {
+        const d = ahead(o.s); if (d < 3 || d > to - loc.s) continue;
+        const q = clamp(((o.x - boat.x) * ux + (o.z - boat.z) * uz) / l, 0, l); if (Math.hypot(boat.x + (ux / l) * q - o.x, boat.z + (uz / l) * q - o.z) > o.r + 2.6) continue;
+        track.at(o.s, o.lat - path.side * (o.r + 6), P); break;
+      }
+    }
     else track.at(path && !ringing ? path.ahead(loc.s, look) : loc.s + (mark > 9 && mark < look * 4 ? mark : look), this.lat, P);
     // For a ring it steers by where the hull is really going: the bow alone would let it slide past on the outside.
     // The same goes for a crosswind: it points the bow up into it, or it would be set down onto the bank.
@@ -258,11 +270,13 @@ export class Driver {
 
     const straight = limit > boat.vmax * 1.25 && Math.abs(err) < 0.2;
     this.sure = straight ? this.sure + dt : 0;
+    const home = track.open ? track.length - loc.s : Infinity;
+    const worth = !level.smart || boat.boost > SPEND.full || home < SPEND.finale || straightAhead(track, loc.s) > SPEND.run || boats.some((b) => { if (b === boat) return false; const d = ahead(b.loc.s); return d > 4 && d < SPEND.pass; });
     // It goes over a waterfall at its own pace: rockets would carry it past the bend after the pool.
     inp.boost = straight && !boat.plunge && !(track.falls.length && track.fallAt(loc.s, 90, 0))
       && !(ringing && goal.ring.ramp && dRing < 90) && !(goal && boat.airTime > 0.2)
       && !(leap && boat.boost < 0.3)                 // it keeps enough for the jump
-      && (boat.boosting || (this.wantBoost && this.sure >= level.react && boat.boost > 0.28 + 0.4 * level.restraint * mood.ahead));
+      && (boat.boosting || (worth && this.wantBoost && this.sure >= level.react && boat.boost > 0.28 + 0.4 * level.restraint * mood.ahead));
     // In the grip of one: power is the way out.
     if (sucked && boat.boost > 0 && Math.abs(err) < 0.8) inp.boost = true;
 

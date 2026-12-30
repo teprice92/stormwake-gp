@@ -49,7 +49,7 @@ test('the list of models survives nonsense', () => {
 });
 test('what ships in assets/models is listed, there and a slot of a real boat', () => {
   const json = JSON.parse(read('assets/models/index.json')), list = readIndex(json); assert.deepEqual(Object.keys(list), Object.keys(json.files));
-  const ids = new Set([...BOATS.map((b) => b.id), ...RIVALS.map((r) => r.boat?.id)]);
+  const ids = new Set([...BOATS.map((b) => b.id), ...RIVALS.map((r) => r.boat?.id), 'patrol']);      // the patrol cutter is traffic, not a boat to race
   for (const [name, e] of Object.entries(list)) { assert.ok(existsSync(new URL(`../assets/models/${e.file}`, import.meta.url)), name); if (slotKind(name) === 'boat') assert.ok(ids.has(name.slice(5)), name); }
   const files = readdirSync(new URL('../assets/models/', import.meta.url)).filter((f) => f !== 'index.json'); assert.deepEqual(files.sort(), Object.values(list).map((e) => e.file).sort());
 });

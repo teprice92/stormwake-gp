@@ -12,6 +12,30 @@ const BARS = 16, LEVEL = 0.137;             // LEVEL: loudness the mix is brough
 const MODES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10] };
 
 export const SCORES = {
+  'hoover-run': {
+    bpm: 118, key: 52, mode: 'dorian', chords: [1, 1, 4, 1, 1, 7, 4, 5], swing: 0.14,
+    hook: ['5.8.-.7.8...5...', '5.8.-.a.8.7.5...', '8.a.-.b.a...8...', '7.5.4.5.-.......'], reply: ['1...3.4.5.-.....', '1...3.4.7.-.5...', '4...6.8.a.-.8...', '7.-.5.4.5.-.....'],
+    lead: 'twang', second: 'brass', comp: { voice: 'mute', at: '..x.x...x.x...x.' }, bass: { voice: 'growl', at: 'x..x....x..x..x.', steps: '1..1....5..1..7.' }, pad: 0.28,
+    drums: { kick: 'x.....x.x.......', snare: '....x.......x..o', tomLow: '..........x...x.', shaker: 'x.xox.xox.xox.xo' },
+  },
+  'glacier-bay': {
+    bpm: 148, key: 59, mode: 'major', chords: [1, 5, 6, 3, 4, 1, 4, 5],
+    hook: ['8...9...a.......', '9...7...5.......', '8...a...c.......', 'b...a...7.......'], reply: ['c-----b-a-------', '8-----9-a-------', 'a-----8-6-------', '9-----8-7-------'],
+    lead: 'bell', second: 'glide', arp: { voice: 'climb', steps: '1.5.8.5.a.8.5.3.' }, bass: { voice: 'bow', at: 'x.......x.......', steps: '1-------1-------' }, pad: 0.6,
+    drums: { kick: 'x...x...x...x...', snare: '....x..o....x.oo', hat: '..x...x...x...x.', crash: 'x...............' },
+  },
+  'fuji-bay': {
+    bpm: 126, key: 65, mode: 'major', chords: [6, 6, 4, 5, 6, 3, 4, 5],
+    hook: ['6.8.9.-.8.6.5...', '6.8.9.b.-.9.8...', '6.8.b.d.b.9.8.6.', '5.6.8.6.-.......'], reply: ['d-----b.9.8.b...', '9-----8.6.5.6...', 'b-----d.b.9.8...', '9---8---6-......'],
+    lead: 'koto', second: 'reed', arp: { voice: 'glass', steps: '6..8..9..b..9.8.' }, bass: { voice: 'round', at: 'x..x..x...x.x...', steps: '1..1..5...1.8...' }, pad: 0.32,
+    drums: { kick: 'x..x....x..x....', clap: '....x.......x...', rim: '..x...x...x...xx', hat: 'xoxxxoxxxoxxxoxx' },
+  },
+  'dragon-wall': {
+    bpm: 144, key: 50, mode: 'dorian', chords: [1, 1, 7, 7, 4, 4, 5, 1],
+    hook: ['1.4.5.-.4.5.8.-.', '7.5.4.-.5.4.1...', '1.4.5.-.7.8.b.-.', '8.7.5.-.4.5.-...'], reply: ['8---b---c-b.8...', '7---8---5-......', 'b---c---e-c.b...', '8---7.5.8-......'],
+    lead: 'reed', second: 'koto', arp: { voice: 'marimba', steps: '1.1.5.1.8.1.5.4.' }, bass: { voice: 'growl', at: 'x...x.x.x...x.x.', steps: '1...1.1.5...4.5.' }, pad: 0.26,
+    drums: { kick: 'x.......x.......', tomLow: 'x.xx.xx.x.xx.xxx', tomHigh: '...x..x...x..x..', rim: '....x.......x...', crash: 'x...............' },
+  },
   'pearl-lagoon': {
     bpm: 112, key: 62, mode: 'major', chords: [1, 5, 6, 4, 1, 5, 4, 4], swing: 0.12,
     hook: ['5.-6..8.-.6.5...', '5.3..2.3-...5...', '6.-8..a.-.8.6...', '6.5..3.2-.......'], reply: ['....a.8.6.8.-...', '9.8..5.-....6.5.', '8...a.-.c.a.8...', '6.-.5.6.8...-...'],
@@ -64,6 +88,8 @@ export function scoreOf(name) {
 const TAU = Math.PI * 2, sin = (p) => Math.sin(TAU * p), saw = (p) => 2 * (p - Math.floor(p)) - 1, sq = (p, w = 0.5) => (p - Math.floor(p) < w ? 1 : -1);
 /** f(p: turns of the note's pitch, t: seconds, d: seconds held) → sample. `ring`: seconds it sounds after being let go. `cut`: low-pass in Hz. */
 const VOICES = {
+  twang: { gain: 0.24, ring: 0.35, echo: 0.3, cut: 3000, vib: 0.004, f: (p, t) => Math.exp(-t * 4.5) * (saw(p) * (0.35 + 0.65 * Math.exp(-t * 14)) + 0.55 * sq(p, 0.3)) },
+  koto: { gain: 0.3, ring: 0.5, echo: 0.3, cut: 5200, f: (p, t) => Math.exp(-t * 6.5) * (sin(p) + 0.6 * sin(2 * p) * Math.exp(-t * 6) + 0.4 * sin(3.01 * p) * Math.exp(-t * 16) + 0.22 * saw(p) * Math.exp(-t * 30)) },
   pan: { gain: 0.34, ring: 0.5, echo: 0.3, f: (p, t) => Math.exp(-t * 5) * (sin(p) + 0.55 * sin(2 * p) * Math.exp(-t * 3) + 0.32 * sin(3.01 * p) * Math.exp(-t * 9) + 0.14 * sin(4.2 * p) * Math.exp(-t * 20)) },
   mute: { gain: 0.24, ring: 0.05, cut: 2200, f: (p, t) => Math.exp(-t * 22) * (saw(p) + 0.5 * sq(p, 0.3)) },
   round: { gain: 0.5, ring: 0.06, cut: 900, f: (p, t) => Math.exp(-t * 2.4) * (sin(p) + 0.35 * sin(2 * p) + 0.12 * saw(p)) },

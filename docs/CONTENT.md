@@ -294,7 +294,7 @@ Tune driver behavior separately from boat stats. Rivals use the same physics as 
 
 ## v0.19 point-to-point sprints
 
-`SPRINTS` in `src/content/tracks.js` holds six open courses separate from `TRACKS`. Run each once through the ordered checkpoints to the finish. Race with 1–4 local players. Sprints have no rivals or Ring Master. The two original courses retain their geometry, IDs and unmedalled trial records.
+`SPRINTS` in `src/content/tracks.js` holds ten open courses separate from `TRACKS`. Run each once through the ordered checkpoints to the finish. Race with 1–4 local players. Sprints have no rivals or Ring Master. The two original courses retain their geometry, IDs and unmedalled trial records.
 
 | Course | Length (m) | Gates before finish | Gold / silver / bronze (s) | Calm → peak (s) | Race hazards at route fraction |
 | --- | ---: | ---: | --- | --- | --- |
@@ -304,6 +304,12 @@ Tune driver behavior separately from boat stats. Rivals use the same physics as 
 | Neon Strait (`neon-strait`) | 6,419 | 16 | 150 / 184 / 230 | 22 → 16 chop | Wave .345 |
 | Ember Traverse (`ember-traverse`) | 7,786 | 19 | 182 / 223 / 279 | 28 → 16 chop | None |
 | Polar Passage (`polar-passage`) | 10,000 | 24 | 233 / 286 / 358 | 26 → 14 squall | Wave .597, whirlpool .785 |
+| Hoover Run (`hoover-run`) | 6,272 | 14 | 146 / 179 / 224 | 28 → 12 chop | None |
+| Glacier Bay (`glacier-bay`) | 6,880 | 16 | 160 / 197 / 246 | 26 → 14 chop | Whirlpool .69 |
+| Fuji Bay (`fuji-bay`) | 5,709 | 14 | 133 / 163 / 204 | 30 → 12 chop | None |
+| Dragon Wall (`dragon-wall`) | 7,337 | 16 | 171 / 210 / 262 | 26 → 14 chop | Whirlpool .385 |
+
+Since v0.24 a sprint may name a landmark to end at, `finale` (dam, icefall, fuji, greatwall, paris, rio, volcano), and any course may say what grows on it with `theme.biome` (tropical, arctic, neon, storm). See `docs/V024-LANDMARKS.md`.
 
 Lengths use the engine's open spline rounded to metres. Set `TIME_TARGETS` in `rules.js` using roughly 43, 35 and 28 m/s over the whole course. Use the same standing start, solo boat and pickup layout on every trial attempt. Pass `'time-trial'` to both `weatherAt` and `hazardsForTrack` for calm water and empty hazard arrays throughout. Races use `SPRINT_WEATHER_PROFILES` and `HAZARD_PROFILES` by ID.
 
@@ -318,7 +324,7 @@ Call `validateSprint(course)` from `src/content/schema.js` on the assembled cour
 - Give `checkpoints` a nonempty array of finite, strictly increasing course fractions between 0 and 1, excluding both endpoints. The engine counts the finish separately.
 - Include at least one `boost` prop with `0 < t < 1`. Place the first pickup before the first checkpoint and spread the rest along the route. `tests/sprints.test.mjs` checks the early pickup, both arches and buoys on opposite sides of each checkpoint.
 
-- Give new routes entries in `TRACK_SOUND` and `TRACK_SCENERY`. For changing scenery, supply `course.legs` with increasing end fractions `to` through 1. Each leg names a `set` (basalt, caldera, delta, beacons, station or needles), a boolean `plants` and four `land` colors (low, mid, high, rock). Use the local `leg` helper. The original two courses use engine-defined legs.
+- Give new routes entries in `TRACK_SOUND` and `TRACK_SCENERY`. For changing scenery, supply `course.legs` with increasing end fractions `to` through 1. Each leg names a `set` (basalt, caldera, delta, beacons, station, needles, mesas, fjord, glacier, harbour, sakura, karst or rampart), a boolean `plants` and four `land` colors (low, mid, high, rock). Use the local `leg` helper. The original two courses use engine-defined legs.
 - Run `node --test tests/sprint-expansion-content.test.mjs` to check lengths, scenery, pickup spacing, profiles and trial targets.
 
 All boats start at zero boost. Only track pickups fill the meter. Driving never earns boost. Show rocket form whenever the meter is above zero.

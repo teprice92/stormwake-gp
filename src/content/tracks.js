@@ -223,7 +223,7 @@ export const SPRINTS = [
       air(.454,.18), edge(.51,-.58), edge(.61,-.64), edge(.71,-.48), edge(.84,.7), air(.917,-.18), hidden(.249,'vault')]
   }),
   sprint({
-    id: 'pearl-lagoon', name: 'Pearl Lagoon',
+    id: 'pearl-lagoon', name: 'Pearl Lagoon', finale: 'rio',
     description: 'Follow the channel lights through shallow sandbars, weave between black cliffs and jump into the palm delta.',
     theme: { sky: '#56cfe5', water: '#058b91', fog: '#ffe5b8', sun: '#fffcd9', waveAmp: .32, waveSpeed: .92 },
     width: 54,
@@ -250,8 +250,8 @@ export const SPRINTS = [
       edge(.54,-.6), edge(.65,.44), air(.712,-.2), edge(.85,-.65), air(.947,.22), hidden(.538,'grotto')]
   }),
   sprint({
-    id: 'neon-strait', name: 'Neon Strait',
-    description: 'Run the midnight shipping lane past the radio towers, clear the wave generator and chase the lights to the outer port.',
+    id: 'neon-strait', name: 'Neon Strait', finale: 'paris',
+    description: 'Run the midnight shipping lane past the radio towers, clear the wave generator and chase the lights up the Seine to the Eiffel Tower.',
     theme: { sky: '#181039', water: '#183366', fog: '#493875', sun: '#ff96ca', waveAmp: .54, waveSpeed: 1.2 },
     width: 48,
     spline: [[0,0],[0,300],[90,560],[320,730],[600,810],[810,990],[860,1280],
@@ -279,7 +279,7 @@ export const SPRINTS = [
       edge(.53,-.62), air(.596,.28), edge(.72,-.55), edge(.835,.42), edge(.96,.55), hidden(.422,'drydock')]
   }),
   sprint({
-    id: 'ember-traverse', name: 'Ember Traverse',
+    id: 'ember-traverse', name: 'Ember Traverse', finale: 'volcano',
     description: 'Climb out of the river flats, drop through the volcanic rim and ride a second cascade down to the sea.',
     theme: { sky: '#f17b51', water: '#12605e', fog: '#ffa46a', sun: '#fff0ae', waveAmp: .48, waveSpeed: 1.14 },
     width: 52,
@@ -343,10 +343,126 @@ export const SPRINTS = [
     ],
     collectables: [air(.097,-.22), edge(.155,.56), edge(.22,.42), edge(.33,-.6), air(.464,-.22),
       edge(.51,.59), air(.594,0), edge(.74,-.42), edge(.865,-.52), air(.934,.25), hidden(.463,'hulk')]
+  }),
+  // v0.24: courses that end at a landmark. `finale` names it (src/engine/places.js), `theme.biome` says what grows there.
+  sprint({
+    id: 'hoover-run', name: 'Hoover Run', finale: 'dam',
+    description: 'Climb the Colorado through red canyons to Lake Mead, then go over the crest of Hoover Dam and down its spillway.',
+    theme: { sky: '#3f8fce', water: '#1c7f7a', fog: '#f0c49a', sun: '#fff0c8', waveAmp: .46, waveSpeed: 1.08, biome: 'tropical' },
+    width: 54,
+    spline: [[0,0],[0,300],[70,590],[260,820],[540,930],[830,1010],[1010,1230],[1030,1520],
+      [900,1780],[660,1940],[480,2160],[470,2450],[620,2700],[880,2840],[1170,2900],[1420,3050],
+      [1530,3320],[1540,3620],[1540,3930],[1540,4240],[1540,4550],[1540,4860]],
+    checkpoints: [.06,.12,.19,.26,.33,.4,.47,.54,.61,.68,.75,.82,.875,.95],
+    elevation: profile([[0,0],[.07,0],[.6,66],[.893,66],[.913,0],[1,0]]),
+    legs: [
+      leg(.3,'mesas',false,'#8c4a30','#c1693f','#e2a06a','#6d3a29'),
+      leg(.52,'basalt',false,'#9a5138','#cf7d4b','#f0c08a','#7a412d'),
+      leg(.8,'mesas',false,'#a4552f','#d98c58','#f2c793','#71402e'),
+      leg(1,'mesas',false,'#6d4636','#9c6242','#d49a68','#4f352c')
+    ],
+    chaos: [police('Lake Mead Patrol', 40, 95, .95), tour('Desert Belle', 26, 90, .45)],
+    shortcuts: [{ id: 'silver-mine', start: .415, end: .462, offset: 1.75 }],
+    props: [
+      ...byway('silver-mine', .415, 1, .018),
+      boost(.02,0), rock(.085,-.95,1.7), arch(.1), ramp(.14,.2), boost(.18,-.3), ...gate(.215), rock(.245,.95,1.9),
+      red(.285,.44), arch(.31), boost(.37,0), rock(.44,-.95,1.8), boost(.5,-.25), ramp(.565,-.25,1.2),
+      ...gate(.6), boost(.645,.3), ramp(.7,0), rock(.735,.96,2), red(.77,-.44), arch(.8),
+      boost(.845,0), ...gate(.86), red(.925,.4), ramp(.962,0,1.35)
+    ],
+    collectables: [edge(.055,-.62), air(.146,.2), edge(.235,.55), edge(.285,.44), hidden(.438,'silver-mine'),
+      edge(.53,.6), air(.572,-.25), air(.706,0), edge(.77,-.44), edge(.86,.5), air(.969,0)]
+  }),
+  sprint({
+    id: 'glacier-bay', name: 'Glacier Bay', finale: 'icefall',
+    description: 'Race the midnight sun up an Alaskan fjord, shoot the ice chute and fly at a glacier that is falling into the sea.',
+    theme: { sky: '#5b86bd', water: '#1b6679', fog: '#f3cdb4', sun: '#ffd39a', waveAmp: .62, waveSpeed: 1.14, biome: 'arctic' },
+    width: 52,
+    spline: [[0,0],[320,0],[620,80],[850,290],[960,590],[1160,840],[1460,960],[1770,930],
+      [2060,820],[2370,820],[2620,1000],[2730,1290],[2690,1600],[2760,1900],[2980,2120],[3280,2200],
+      [3590,2190],[3890,2250],[4180,2280],[4490,2280],[4800,2280],[5110,2280],[5420,2280]],
+    checkpoints: [.05,.11,.17,.23,.29,.35,.41,.47,.53,.59,.65,.71,.77,.83,.89,.95],
+    elevation: profile([[0,0],[.3,0],[.62,46],[.838,46],[.858,0],[1,0]]),
+    legs: [
+      leg(.34,'fjord',false,'#4d6a5c','#5d7a68','#c9d8dc','#3a4d55'),
+      leg(.56,'station',false,'#5d747a','#7f959a','#dbe8ee','#44575f'),
+      leg(.78,'fjord',false,'#4f6863','#6d8683','#e2edf2','#3c5058'),
+      leg(1,'glacier',false,'#6fb6da','#b4e0f4','#ffffff','#3f7fa6')
+    ],
+    chaos: [creature('Old Humpback', 30, 80, .85), tour('Inside Passage', 48, 100, .5)],
+    shortcuts: [{ id: 'blue-cave', start: .44, end: .484, offset: 1.75 }],
+    props: [
+      ...byway('blue-cave', .44, 1, .017),
+      boost(.02,0), ...gate(.075), rock(.1,.95,1.8), boost(.14,.25), ramp(.19,.25), red(.24,-.42),
+      arch(.27), rock(.31,-.96,2), boost(.345,.2), ...gate(.38), rock(.46,-.96,1.8), boost(.51,0), ramp(.555,0,1.2),
+      arch(.6), red(.64,.44), rock(.675,-.95,2), boost(.735,-.2), arch(.76), ...gate(.79), boost(.815,0),
+      rock(.88,.96,1.7), red(.905,-.35), ramp(.945,0,1.5)
+    ],
+    collectables: [edge(.06,.6), edge(.155,-.55), air(.196,.25), edge(.24,-.42), edge(.33,.6), hidden(.462,'blue-cave'),
+      air(.561,0), edge(.64,.44), edge(.72,.58), edge(.905,-.35), air(.953,0)]
+  }),
+  sprint({
+    id: 'fuji-bay', name: 'Fuji Bay', finale: 'fuji',
+    description: 'Out of Yokohama under a white bridge, past hills of cherry blossom and through the great torii with Mount Fuji behind it.',
+    theme: { sky: '#6fb4e6', water: '#1d7291', fog: '#f6d3da', sun: '#fff1d6', waveAmp: .5, waveSpeed: 1.1, biome: 'tropical' },
+    width: 50,
+    spline: [[0,0],[-300,0],[-590,70],[-800,280],[-880,570],[-1050,810],[-1330,910],[-1620,870],
+      [-1890,740],[-2190,710],[-2450,860],[-2560,1140],[-2530,1440],[-2620,1720],[-2850,1900],[-3150,1940],
+      [-3450,1940],[-3750,1940],[-4050,1940],[-4350,1940]],
+    checkpoints: [.06,.13,.2,.27,.34,.41,.48,.55,.62,.69,.76,.83,.89,.95],
+    elevation: profile([[0,0],[.34,0],[.68,34],[.846,34],[.862,0],[1,0]]),
+    legs: [
+      leg(.36,'harbour',false,'#8f979c','#b3b8b6','#e6dfd2','#6d7479'),
+      leg(.6,'sakura',false,'#6f8d58','#86a566','#f2c4d2','#5c6a52'),
+      leg(.8,'beacons',false,'#7f8f7a','#9fb08a','#f0d9dd','#5b675c'),
+      leg(1,'sakura',false,'#6f8d58','#8fae6c','#f7cbd8','#5c6a52')
+    ],
+    chaos: [tour('Sakura Maru', 22, 85, .48), police('Kaiho One', 52, 100, .95)],
+    shortcuts: [{ id: 'shrine', start: .44, end: .493, offset: -1.75 }],
+    props: [
+      ...byway('shrine', .44, -1, .019),
+      boost(.025,0), ...gate(.085), boost(.15,-.25), ramp(.2,-.25), arch(.235), red(.285,.42), rock(.32,-.95,1.5),
+      boost(.37,0), rock(.47,.95,1.6), boost(.52,.25), ramp(.58,.25), ...gate(.625), arch(.655), boost(.7,-.2),
+      red(.745,.44), rock(.78,.95,1.7), ...gate(.8), boost(.82,0), red(.9,.35), ramp(.935,0,1.4)
+    ],
+    collectables: [edge(.05,.6), edge(.13,-.58), air(.207,-.25), edge(.285,.42), edge(.355,.56), hidden(.467,'shrine'),
+      edge(.545,-.6), air(.587,.25), edge(.745,.44), edge(.88,-.5), air(.942,0)]
+  }),
+  sprint({
+    id: 'dragon-wall', name: 'Dragon Wall', finale: 'greatwall',
+    description: 'Slip between the stone towers of the Li River in the mist, climb into the hills and burst through the gate of the Great Wall.',
+    theme: { sky: '#7fa9b8', water: '#2a7467', fog: '#e8d9b8', sun: '#ffe2a8', waveAmp: .44, waveSpeed: 1.05, biome: 'storm' },
+    width: 50,
+    spline: [[0,0],[0,-310],[-80,-600],[-290,-800],[-580,-890],[-830,-1040],[-950,-1310],[-900,-1610],
+      [-690,-1830],[-400,-1930],[-180,-2130],[-130,-2430],[-260,-2700],[-510,-2870],[-800,-2960],[-1040,-3150],
+      [-1130,-3440],[-1060,-3740],[-850,-3960],[-640,-4180],[-580,-4480],[-580,-4790],[-580,-5100],[-580,-5410],[-580,-5720]],
+    checkpoints: [.05,.105,.16,.215,.27,.325,.38,.44,.5,.56,.62,.68,.74,.8,.86,.95],
+    elevation: profile([[0,0],[.36,0],[.72,58],[.9,58],[.918,0],[1,0]]),
+    legs: [
+      leg(.42,'karst',false,'#5d7a4c','#7d9a62','#c9c8b4','#7f8578'),
+      leg(.58,'beacons',false,'#6b7d55','#8c9a6c','#d8c79c','#6f6d5c'),
+      leg(.72,'karst',false,'#5a7650','#7a9360','#cfc9a8','#777c6c'),
+      leg(1,'rampart',false,'#5d7a45','#7f8f58','#cbb98c','#6a6350')
+    ],
+    chaos: [creature('River Dragon', 34, 85, .9), tour('Bamboo Princess', 20, 95, .45)],
+    shortcuts: [{ id: 'moon-gate', start: .46, end: .503, offset: -1.75 }],
+    props: [
+      ...byway('moon-gate', .46, -1, .017),
+      boost(.02,0), ...gate(.075), rock(.095,-.95,1.6), boost(.13,.25), ramp(.175,.25), red(.23,-.42),
+      arch(.255), rock(.29,.95,2), boost(.335,-.2), ...gate(.365), boost(.42,.2), rock(.48,.96,1.8), boost(.535,0), ramp(.58,0,1.2),
+      arch(.61), red(.65,.44), rock(.69,-.95,1.9), boost(.73,-.25), ramp(.775,-.25), arch(.82), boost(.85,0), ...gate(.875),
+      red(.932,.38), ramp(.963,0,1.35)
+    ],
+    collectables: [edge(.055,-.6), edge(.14,.55), air(.182,.25), edge(.23,-.42), edge(.31,.58), hidden(.481,'moon-gate'),
+      air(.586,0), edge(.65,.44), air(.781,-.25), edge(.86,.55), air(.969,0)]
   })
 ]
 
 export const SPRINT_WEATHER_PROFILES = {
+  'hoover-run': { peak: 'chop', calmSec: 28, peakSec: 12 },
+  'glacier-bay': { peak: 'chop', calmSec: 26, peakSec: 14 },
+  'fuji-bay': { peak: 'chop', calmSec: 30, peakSec: 12 },
+  'dragon-wall': { peak: 'chop', calmSec: 26, peakSec: 14 },
   'pearl-lagoon': { peak: 'chop', calmSec: 30, peakSec: 12 },
   'neon-strait': { peak: 'chop', calmSec: 22, peakSec: 16 },
   'ember-traverse': { peak: 'chop', calmSec: 28, peakSec: 16 },
@@ -414,6 +530,16 @@ export function weatherAt(track, elapsedSec, mode) {
 const clearWater = { whirlpools: [], waveMachines: [] }
 
 export const HAZARD_PROFILES = {
+  'hoover-run': clearWater,
+  'fuji-bay': clearWater,
+  'glacier-bay': {
+    waveMachines: [],
+    whirlpools: [{ t: .69, offset: .5, radius: 10, strength: .5, telegraphM: 160, escapeSec: 1 }]
+  },
+  'dragon-wall': {
+    waveMachines: [],
+    whirlpools: [{ t: .385, offset: -.5, radius: 10, strength: .5, telegraphM: 160, escapeSec: 1 }]
+  },
   'pearl-lagoon': clearWater,
   'ember-traverse': clearWater,
   'neon-strait': {
@@ -465,6 +591,22 @@ export function hazardsForTrack(track, mode) {
 
 // Loop directions and spoken copy for the ElevenLabs session.
 export const TRACK_SOUND = {
+  'hoover-run': {
+    ambience: 'Hot wind hums along canyon walls over the far thunder of a spillway.',
+    music: 'Twanging lead riffs stomp over a swung kick, floor toms and a growling bass.'
+  },
+  'glacier-bay': {
+    ambience: 'Ice cracks and booms across still water while gulls circle a cold inlet.',
+    music: 'A slow bright bell climbs over driving snares and one long bowed bass note.'
+  },
+  'fuji-bay': {
+    ambience: 'Harbour bells fade into a light breeze through cherry trees and small waves.',
+    music: 'Plucked five-note phrases skip over crisp claps and a quick round bass.'
+  },
+  'dragon-wall': {
+    ambience: 'River mist drips from stone while bamboo creaks and a distant gong settles.',
+    music: 'War drums roll under a reed melody that answers itself in fourths.'
+  },
   'pearl-lagoon': {
     ambience: 'Reef surf rolls under the dry rustle of palm fans and distant tern calls.',
     music: 'Syncopated steel pans trade short phrases with muted guitar over a light kick.'
@@ -561,6 +703,14 @@ function scenery(landmark, shore, shadow, highlight, waterGlint, direction) {
 export const DEFAULT_SCENERY = scenery('rocks', '#787e81', '#384959', '#dfd6c2', '#dcfaff',
   'Break the horizon with low outcrops and catch sunlight on their upper edges.')
 export const TRACK_SCENERY = {
+  'hoover-run': scenery('mesas', '#c1693f', '#5b3328', '#ffd29a', '#fff0c4',
+    'Wall the river in banded red rock until the lake opens and the pale curve of the dam cuts the sky.'),
+  'glacier-bay': scenery('glacier', '#6f8f86', '#2c4a5a', '#ffd9b8', '#fff0dc',
+    'Raise dark spruce slopes to rose snowfields and close the fjord with a blue wall of ice.'),
+  'fuji-bay': scenery('viaduct', '#8fae6c', '#4b6158', '#ffc4d6', '#fff4ea',
+    'Trade glass towers for blossom hills and hold the white cone of Fuji over the last straight.'),
+  'dragon-wall': scenery('rocks', '#7d9a62', '#3f5648', '#ffe0a2', '#fff3cf',
+    'Fade limestone towers into gold mist, then draw the Wall along every ridge to the gate.'),
   'pearl-lagoon': scenery('palms', '#ffe4ac', '#227152', '#ffac68', '#d9ffff',
     'Lead from sandbars through dark columns to a sunlit palm delta.'),
   'neon-strait': scenery('cranes', '#624878', '#201937', '#ff72bf', '#68ffff',

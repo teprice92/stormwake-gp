@@ -45,7 +45,8 @@ export function validateTrack(track) {
   check(track, {
     ...identity, description: string, width: positive, lapsDefault: laps,
     theme: { sky: color, water: color, fog: color, sun: color,
-      waveAmp: number(0), waveSpeed: number(0) },
+      waveAmp: number(0), waveSpeed: number(0),
+      ...optional(track?.theme, { biome: choice('tropical', 'arctic', 'neon', 'storm') }) },
     spline: array, props: array,
     ...optional(track, { chaos: array, elevation: array, shortcuts: array, collectables: array, rings: array })
   }, 'track', errors)
@@ -293,13 +294,14 @@ export function validateRival(rival) {
 
 // Reuse the shared track fields without adding lap settings to the course.
 export function validateSprint(course) {
-  const { type, checkpoints, legs, ...fields } = course ?? {}
+  const { type, checkpoints, legs, finale, ...fields } = course ?? {}
   const errors = []
   check(type, choice('sprint'), 'sprint.type', errors)
   if (Object.hasOwn(fields, 'lapsDefault')) errors.push('sprint.lapsDefault: sprints have no laps')
   for (const error of validateTrack({ ...fields, lapsDefault: 1 }).errors)
     errors.push(error.replace(/^track\./, 'sprint.').replace(' (loop closes automatically)', ''))
 
+  if (finale !== undefined) check(finale, choice('dam', 'icefall', 'fuji', 'greatwall', 'paris', 'rio', 'volcano'), 'sprint.finale', errors)
   if (legs !== undefined) {
     if (!Array.isArray(legs) || legs.at(-1)?.to !== 1)
       errors.push('sprint.legs: expected scenery through the finish')
@@ -309,7 +311,8 @@ export function validateSprint(course) {
         const path = 'sprint.legs[' + i + ']'
         check(leg, {
           to: unit, plants: choice(true, false),
-          set: choice('basalt', 'caldera', 'delta', 'beacons', 'station', 'needles'),
+          set: choice('basalt', 'caldera', 'delta', 'beacons', 'station', 'needles',
+            'mesas', 'fjord', 'glacier', 'harbour', 'sakura', 'karst', 'rampart'),
           land: { low: color, mid: color, high: color, rock: color }
         }, path, errors)
         if (!Number.isFinite(leg?.to) || leg.to <= previous) errors.push(path + '.to: expected increasing progress')

@@ -8,6 +8,7 @@ import { WeatherView } from './weatherView.js';
 import { Particles } from './particles.js';
 import { buildBanks, Falls } from './terrain.js';
 import { SIGHT, Stages } from './stages.js';
+import { CLEAR } from './places.js';
 import { Landmarks } from './landmarks.js';
 import { Dressing, Shore, themeOf } from './shores.js';
 import { landMaterial, soften } from './land.js';
@@ -192,7 +193,7 @@ export class World {
 
   _scenery(th) {
     const { rand, track } = this, B = BIOMES[th.biome], b = track.bounds;
-    const islands = [];
+    const islands = [], end = track.def.finale && track.open ? track.at(track.length, 0, {}) : null;
     const attempt = (n, rMin, rMax, near, far, hk) => {
       for (let i = 0; i < n; i++) {
         const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * (b.r + far), R = rMin + rand() * (rMax - rMin);
@@ -201,6 +202,7 @@ export class World {
         if (track.open) { const p = track.at(track.first - far + rand() * (track.last - track.first + far * 2), (rand() < 0.5 ? -1 : 1) * (track.half + near + R * 1.3 + rand() ** 1.4 * far), {}); x = p.x; z = p.z; if (rand() < 0.15) { x += (rand() - 0.5) * far; z += (rand() - 0.5) * far; } }
         if (track.distance(x, z, true) < track.half + near + R * 1.25) continue;
         if (islands.some((o) => Math.hypot(o.x - x, o.z - z) < (o.R + R) * 0.8)) continue;
+        if (end) { const along = (x - end.x) * end.tx + (z - end.z) * end.tz, off = Math.abs((z - end.z) * end.tx - (x - end.x) * end.tz); if (along > CLEAR.from && along < CLEAR.to && off < CLEAR.wide + R) continue; }      // the landmark at the end has the view to itself
         islands.push({ x, z, R, H: R * (hk + rand() * hk) });
       }
     };

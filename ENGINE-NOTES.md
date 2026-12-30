@@ -52,6 +52,19 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
 
+## New in v0.24
+
+Taylor's requests of 29 December 2026. Tuning tables, courses, patrol model and its cost: `docs/V024-LANDMARKS.md`.
+
+- **Landmarks** (`places.js`, new, in the precache list): landscapes for legs (`PLACES`) and landmarks at the finish (`FINALES`), mixed into `Stages.prototype` at the end of `stages.js`. Purely visual: the banks of the course stand in front of everything. `_live` moves what moves. `clearer(material, k)` takes a share of the haze off.
+- **Four sprints**: `hoover-run`, `glacier-bay`, `fuji-bay`, `dragon-wall`. Paris, Rio and a volcano stand at the end of Neon Strait, Pearl Lagoon and Ember Traverse.
+- **`theme.biome`** (optional) goes before the guesswork on the description in `resolveTheme`. A word like "glacier" in a description would otherwise turn a course arctic.
+- **Pickups** (`pickups.js`): 26% fewer, at the best place of each stretch (`keyness`, `straightAhead`).
+- **Engines** (`boat.js`): `PULL`, `BOOST_PULL`. Top speeds and boosted starts as before. Old ghosts still replay but were driven with the old engines.
+- **AI** (`ai.js`): `SPEND` says when boost is worth it on Normal and Hard. Drivers bound for a hidden path go round what stands in the straight line to its mouth.
+- **Patrol boat**: the generated model `boat-patrol`, with the lamps still in code. The code cutter remains as fallback.
+- `VERSION` is 0.24.0 in `sw.js` and `version.js`.
+
 ## New in v0.23
 
 Taylor's requests of 29 December 2026. Audit, per-course table and tuning: `docs/V023-WORLD.md`.
@@ -722,6 +735,13 @@ Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery fie
 
 ## Checked
 
+v0.24, in headless Chromium with software GL, no page errors apart from the web font this machine can't fetch. Frames were stepped by hand:
+
+- The four new courses at the start, in every leg, at the hidden path and through the finale; the three stronger finales; the patrol boat by day and night, and with `?models=code`; the sprint tab of the menu.
+- MEDIUM draws 0.60 to 1.11 million triangles in 140 to 307 draw calls (1P), the most on Dragon Wall and Fuji Bay. v0.22 had 0.78 to 0.81 on Mango Bay. LOW: 0.46 to 0.81.
+- Without a browser: every hidden path, six AI boats home on all ten sprints on Normal and Hard without a respawn or a missed gate, solo trials with three boats on every course that has medals.
+- Tests: 189 before, 216 now, 19 of the new ones in `tests/landmarks.test.mjs`. Pictures: `docs/v024-contact-sheet.jpg`, `docs/v024-tracks/`.
+
 v0.23, in headless Chromium with software GL, no page errors. Frames were stepped by hand:
 
 - All twelve courses in two places each against v0.22 from the same camera, all twelve gateways, both support boats, and a player's wreck from impact to return. Three random courses build.
@@ -1033,6 +1053,9 @@ v0.1:
 
 ## Not done, or not checked
 
+- v0.24 needs Taylor: how the new engines and the scarcer boost feel with a person at the helm, how the four new scores sound (checked by numbers, not by ear), and frame rate on a phone and in 4P on the new courses.
+- v0.24: gold on sprints is far too easy, on the old ones as well. See "Records" in `docs/V024-LANDMARKS.md`.
+- v0.24 was not tried with the service worker on.
 - v0.23 needs Taylor: how the seven scores sound, how often wrecks happen with a person at the helm (`CRASH.speed`), and frame rate on a phone and in 4P, with about 31 more draw calls per view.
 - v0.23: sprint records set before it can now be beaten through the new paths (Ember Falls' path moved, the other five are new). They were kept, not reset.
 - v0.23 was not tried with the service worker on.

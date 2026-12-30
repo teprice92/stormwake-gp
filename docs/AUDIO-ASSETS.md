@@ -88,6 +88,10 @@ The first sentence is the content's own direction (`TRACK_SOUND` in `src/content
 | `ambience-neon-strait` | 20 s | Container chains clink against a low wash of midnight ferry engines. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
 | `ambience-ember-traverse` | 20 s | Steam hisses in pulses over the deep roar of two distant falls. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
 | `ambience-polar-passage` | 20 s | Long ice cracks echo across the channel above the churn of an icebreaker. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
+| `ambience-hoover-run` | 20 s | Hot wind hums along canyon walls over the far thunder of a spillway. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
+| `ambience-glacier-bay` | 20 s | Ice cracks and booms across still water while gulls circle a cold inlet. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
+| `ambience-fuji-bay` | 20 s | Harbour bells fade into a light breeze through cherry trees and small waves. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
+| `ambience-dragon-wall` | 20 s | River mist drips from stone while bamboo creaks and a distant gong settles. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
 | `ambience-default` | 20 s | Open water lapping in a soft breeze. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
 
 ### Short sounds (ElevenLabs sound effects, loop off)

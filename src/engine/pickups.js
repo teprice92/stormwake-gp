@@ -1,7 +1,7 @@
 import { waveHeight } from './waves.js';
 import { clamp, hashString, num, rng } from './util.js';
 
-// Boost pickups: where they go on a course, and who has collected them. No Three.js in here.
+// Boost pickups: where they go on a course, and who has collected them. Few, and where they decide a pass (docs/V024-LANDMARKS.md). No Three.js in here.
 
 /** `amount` multiplies the ruleset's pickupAmount. Red is worth a detour, or a jump. */
 export const TIERS = {
@@ -13,6 +13,8 @@ export const FLOAT = 1.9;             // height of a pickup's centre over the wa
 export const HOVER = 5.2;             // height of one that takes a boost jump: a hull has to be 1.8 m up to touch it
 const UNDER = 3.4;                    // how far below a high pickup a hull may pass and still take it
 const SPARSE = 200;                   // metres between clusters above which the line gets a second blue one
+const THIN = 1.4;                    // v0.24: clusters stand this much further apart than the ruleset's spacing, and where they are worth most
+const POOR = 0.2;                     // the share of clusters, those worth least for passing, that get one blue pickup and no more
 const GRID = 90, LEAD = 45;           // no automatic pickups on the starting grid, or in the first metres after the line
 
 const HOME = 70;                      // and on a sprint, none in the last metres before the finish
@@ -23,6 +25,29 @@ const CLUSTERS = ['blue', 'red', null, 'high', null];
 
 /** Metres right of the centre where a boat cutting the coming bend will be. */
 export const racingLine = (track, s) => clamp(track.k[track.index(s + 45)] * 90, -1, 1) * track.half * 0.35;
+
+// ---- where boost decides something (v0.24): the mouth of a straight, the run-up to a ramp, the water below a fall, the last stretch ----
+const BENT = 0.0048, FAR = 320, FINALE = [520, 230];     // 1/m; metres of straight that count; metres before the finish
+const runs = new WeakMap();
+/** Metres of straight water ahead of s, up to FAR. Worked out once per track. */
+export function straightAhead(track, s) {
+  let r = runs.get(track);
+  if (!r) {
+    const n = track.n; r = new Float32Array(n); let run = 0;
+    for (let i = (track.open ? 1 : 2) * n - 1; i >= 0; i--) { run = Math.abs(track.k[i % n]) > BENT ? 0 : Math.min(FAR, run + track.ds); r[i % n] = run; }
+    runs.set(track, r);
+  }
+  return r[track.index(s)];
+}
+/** 0 to 1: how much boost taken at s is worth. */
+export function keyness(track, s) {
+  const L = track.length, before = track.open ? L - s : track.gap(L, s), run = straightAhead(track, s), into = straightAhead(track, s - 45) < 25 ? 1 : 0.75;
+  let best = (run / FAR) * into;
+  for (const r of track.ramps) { const d = track.gap(r.s, s); if (d > 45 && d < 150) best = Math.max(best, 0.85); }
+  for (const f of track.falls) { const d = s - f.s1; if (d > 20 && d < 130) best = Math.max(best, 0.8); }
+  if (before > FINALE[1] && before < FINALE[0]) best = Math.max(best, 0.95);
+  return best;
+}
 
 /** World-space pickups for a track: its own `boost` props plus automatic clusters every `spacing` metres. */
 export function placePickups(track, spacing) {
@@ -72,14 +97,22 @@ export function placePickups(track, spacing) {
 
   const room = L - (track.open ? HOME : GRID) - LEAD;
   if (room < 40) return out;
-  const n = Math.max(1, Math.round(room / spacing)), gap = room / n;
+  const n = Math.max(1, Math.round(room / (spacing * THIN))), gap = room / n;
   const start = Math.floor(random() * CLUSTERS.length);
   // A hull in the air flies straight on, so one overhead needs a straight run-up. In a bend it waits for the next cluster.
   const straight = (s) => { for (let d = -36; d <= 12; d += 6) if (Math.abs(track.k[track.index(s + d)]) > 0.0075) return false; return true; };
-  let flip = random() < 0.5 ? -1 : 1, owed = 0;
+  // One cluster to a stretch, so nobody runs dry, at the place in it where boost does most for a pass.
+  const spots = []; let last = -1e9;
   for (let i = 0; i < n; i++) {
-    const s = LEAD + (i + 0.5) * gap, line = racingLine(track, s) + (random() - 0.5) * 0.2 * track.half;
-    let extra = CLUSTERS[(start + i) % CLUSTERS.length];
+    let s = LEAD + (i + 0.5) * gap, key = -1;
+    for (let q = LEAD + i * gap + 12; q < LEAD + (i + 1) * gap - 12; q += 8) { if (q - last < Math.min(70, gap * 0.6)) continue; const v = keyness(track, q) - 0.12 * Math.abs((q - LEAD) / gap - i - 0.5); if (v > key) { key = v; s = q; } }
+    spots.push({ s: (last = s), key });
+  }
+  const poor = spots.map((o) => o.key).sort((p, q) => p - q)[Math.floor(n * POOR)] ?? 0;
+  let flip = random() < 0.5 ? -1 : 1, owed = 0, told = start;
+  for (const { s, key } of spots) {
+    const line = racingLine(track, s) + (random() - 0.5) * 0.2 * track.half;
+    let extra = key < poor ? null : CLUSTERS[told++ % CLUSTERS.length];
     if (extra === 'high') { owed++; extra = 'blue'; }
     const at = [12, 24, 0, 36, -12].find((d) => d + 12 < gap && straight(s + d));
     if (owed && extra !== 'red' && at !== undefined) { owed--; extra = 'high'; }

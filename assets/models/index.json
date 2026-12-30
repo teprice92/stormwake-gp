@@ -27,6 +27,11 @@
    "v": "1f633918",
    "turn": 90
   },
+  "boat-patrol": {
+   "file": "boat-patrol.glb.b64.txt",
+   "v": "1f3f8ea9",
+   "turn": 90
+  },
   "boat-pocket-comet": {
    "file": "boat-pocket-comet.glb.b64.txt",
    "v": "a8b5ff8a",

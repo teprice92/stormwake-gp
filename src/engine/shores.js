@@ -33,6 +33,10 @@ export const THEMES = {
   'neon-strait': { coast: 'quay', gate: 'dock', kit: [['boxes', 37, 0.72, 1.03, 1.15], ['crane', 270, 0.8, 0.95, 1.21], ['pylon', 30, 0.92, 1.45, 1.45], ['shed', 112, 0.65, 1.03, 1.38]] },
   'ember-traverse': { coast: 'lava', gate: 'basalt', kit: [['snag', 45, 0.55, 1.44, 2.56], ['shard', 31, 0.55, 1.6, 3.52], ['fern', 18, 0.55, 1.35, 2.4]] },
   'polar-passage': { coast: 'ice', gate: 'wreck', kit: [['serac', 36, 0.6, 1.2, 3], ['hulk', 760, 0.9, 1.15, 1.49], ['crates', 96, 0.6, 1.5, 1.95], ['mast', 210, 0.75, 1.35, 1.89]] },
+  'hoover-run': { coast: 'mesa', gate: 'mine', wild: 0, kit: [['hoodoo', 47, 0.55, 1.3, 2.6], ['cactus', 21, 0.62, 1.36, 2.5], ['joshua', 34, 0.6, 1.4, 2.2], ['stack', 71, 0.5, 2.4, 5]] },
+  'glacier-bay': { coast: 'ice', gate: 'ice', wild: 0, kit: [['spruce', 11, 0.72, 1.5, 3.1], ['totem', 260, 0.85, 1.4, 1.8], ['serac', 58, 0.5, 1.1, 2.2], ['crates', 210, 0.6, 1.5, 1.8]] },
+  'fuji-bay': { coast: 'beach', gate: 'torii', wild: 0, kit: [['cherry', 17, 0.76, 1.44, 2.3], ['lantern', 23, 0.8, 1.6, 1.6], ['dinghy', 92, 0.55, 1.35, 1.7], ['house', 88, 0.55, 1.33, 1.61]] },
+  'dragon-wall': { coast: 'jungle', gate: 'moon', wild: 0.4, kit: [['bamboo', 13, 0.72, 1.5, 2.6], ['sampan', 97, 0.6, 1.4, 1.7], ['stack', 52, 0.6, 2.6, 6], ['lantern', 41, 0.6, 1.6, 1.6]] },
 };
 /** Courses nobody has drawn up: random ones and those from the editor. */
 export const BIOME_THEMES = {
@@ -42,8 +46,8 @@ export const BIOME_THEMES = {
   storm: { coast: 'reef', gate: 'wreck', kit: [['stack', 42, 0.6, 2.6, 6], ['tetra', 30, 0.5, 1.5, 2.4], ['snag', 58, 0.5, 1.6, 2.24]] },
 };
 export const themeOf = (id, biome) => (Object.hasOwn(THEMES, id) ? THEMES[id] : BIOME_THEMES[biome] || BIOME_THEMES.tropical);
-export const PIECES = ['hut', 'parasol', 'dinghy', 'stack', 'serac', 'mast', 'hump', 'boxes', 'crane', 'pylon', 'shed', 'tetra', 'snag', 'hulk', 'hoodoo', 'cactus', 'rig', 'cherry', 'house', 'lantern', 'shard', 'fern', 'crates', 'clam'];
-export const GATES = ['falls', 'ice', 'dock', 'wreck', 'mine', 'torii', 'basalt'];
+export const PIECES = ['hut', 'parasol', 'dinghy', 'stack', 'serac', 'mast', 'hump', 'boxes', 'crane', 'pylon', 'shed', 'tetra', 'snag', 'hulk', 'hoodoo', 'cactus', 'rig', 'cherry', 'house', 'lantern', 'shard', 'fern', 'crates', 'clam', 'joshua', 'spruce', 'totem', 'bamboo', 'sampan'];
+export const GATES = ['falls', 'ice', 'dock', 'wreck', 'mine', 'torii', 'basalt', 'moon'];
 
 const wave = (s, a, b, c) => 0.5 + 0.25 * Math.sin(s * 0.0171 + a) + 0.17 * Math.sin(s * 0.0393 + b) + 0.12 * Math.sin(s * 0.0077 + c);
 
@@ -106,6 +110,11 @@ const PIECE = {
   fern: () => ({ out: [0, 1], sink: 0.15, double: true, quiet: true, tones: ['#6fae48', '#4f9444', '#8cbf4f'], solid: Array.from({ length: 8 }, (_, i) => { const g = new THREE.PlaneGeometry(0.7, 2.3, 1, 3).rotateX(-Math.PI / 2).translate(0, 0, 1.15), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const z = p.getZ(k); p.setX(k, p.getX(k) * (1.1 - z * 0.44)); p.setY(k, 1.05 * z - 0.4 * z * z); } g.computeVertexNormals(); return paint(g.rotateY(i * 0.785 + (i % 2) * 0.2), '#ffffff', (y) => 0.5 + 0.6 * y); }) }),
   crates: () => ({ out: [0.15, 0.9], along: true, tones: ['#ffffff', '#ffe2c4'], solid: [paint(box(6, 2.4, 2.6, 0, 1.3, 0), '#e4552c'), paint(box(6.1, 0.3, 2.7, 0, 2.4, 0), '#eef4fa'), paint(box(1.6, 1.4, 1.6, 4.8, 0.8, 0.5, 0.3), '#c98f3a'), paint(box(1.3, 1.1, 1.3, 4.6, 2, 0.4, 0.7), '#3f7f9a'), ...[0, 1.2, 0.6].map((x, i) => paint(cyl(0.5, 0.5, 1.4, 9, -4.5 + x, i === 2 ? 2 : 0.7, i === 2 ? 0 : 0.2), i % 2 ? '#2f6f9e' : '#d9a62e'))], glow: [paint(box(1, 0.8, 0.06, -1, 1.5, 1.34), '#ffd08a'), paint(box(1, 0.8, 0.06, 1.4, 1.5, 1.34), '#ffd08a')] }),
   clam: () => ({ out: [0, 0.3], sink: 0.2, double: true, tones: ['#ffffff', '#ffe0ea', '#e4e0ff'], solid: [0, 1].map((up) => { const g = new THREE.SphereGeometry(2.4, 18, 5, 0, Math.PI, 0, Math.PI), p = g.attributes.position; g.rotateX(-Math.PI / 2); for (let k = 0; k < p.count; k++) { const a = Math.atan2(p.getX(k), p.getZ(k)); p.setY(k, p.getY(k) * (0.42 + 0.06 * Math.cos(a * 12))); } g.translate(0, 0, up ? 1.9 : 0).rotateX(up ? -0.95 : 0.06).rotateX(up ? 0 : Math.PI).translate(0, up ? 0.7 : 0.95, 0); g.computeVertexNormals(); return paint(g, up ? '#f3c6cf' : '#e9b2c4'); }), glow: [paint(new THREE.SphereGeometry(0.62, 12, 9).translate(0, 1.25, 0.9), '#dff2ff')] }),
+  joshua: () => ({ out: [0.15, 1], sink: 0.3, tones: ['#ffffff', '#e6e2b4'], solid: [paint(bar([0, 0, 0], [0.2, 2.6, 0], 0.3, 6, 0.24), '#7d6448'), ...[[1.4, 4, 0.5], [-1.2, 4.3, -0.3], [0.4, 4.9, -1], [-0.2, 3.8, 1.3]].flatMap(([x, y, z], i) => [paint(bar([0.2, 2.4, 0], [x, y, z], 0.2, 5, 0.14), '#7d6448'), ...[0, 1, 2].map((k) => paint(cone(0.62, 1.1, 5).rotateX(k * 2.1).rotateZ(k * 1.3 + i).translate(x, y + 0.3, z), k % 2 ? '#6f8a4a' : '#8a9c58'))])] }),
+  spruce: () => ({ out: [0.05, 1], sink: 0.4, tones: ['#ffffff', '#d4e6dc', '#b9d0c4'], solid: [paint(cyl(0.16, 0.24, 1.6, 5, 0, 0.6, 0), '#4b3a2e'), ...[[1.7, 2.6, 2.2], [1.35, 2.3, 3.7], [1, 2, 5], [0.62, 1.9, 6.3]].map(([r, h, y], i) => paint(cone(r, h, 7).rotateY(i * 0.7).translate(0, y, 0), '#2f5c4a', (q) => 0.62 + 0.075 * q)), paint(cone(0.34, 0.8, 6, 0, 7, 0), '#eef6fa')] }),
+  totem: () => ({ out: [0.03, 0.2], tones: ['#ffffff'], solid: [...[[0, '#b5402e'], [1.7, '#2f7f86'], [3.4, '#d9a441'], [5.1, '#b5402e']].flatMap(([y, c], i) => [paint(cyl(0.72, 0.78, 1.6, 9, 0, y + 0.8, 0), c), paint(box(0.3, 0.34, 0.3, -0.32, y + 1.05, 0.62), '#f3ead8'), paint(box(0.3, 0.34, 0.3, 0.32, y + 1.05, 0.62), '#f3ead8'), paint(i % 2 ? box(0.9, 0.22, 0.3, 0, y + 0.4, 0.66) : cone(0.24, 0.9, 5).rotateX(Math.PI / 2).translate(0, y + 0.6, 0.98), i % 2 ? '#1f2426' : '#e8c25a')]), paint(box(4.6, 0.9, 0.2, 0, 5.9, 0), '#2f7f86'), paint(box(4.8, 0.2, 0.24, 0, 6.3, 0), '#f3ead8'), paint(cone(0.6, 1, 6, 0, 7.3, 0), '#1f2426')] }),
+  bamboo: () => ({ out: [0.05, 0.9], sink: 0.3, double: true, tones: ['#ffffff', '#e8f2b8', '#c8dca0'], solid: Array.from({ length: 9 }, (_, i) => { const a = i * 2.4, r = 0.3 + 0.13 * i, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 5 + (i % 4) * 0.9, k = 0.5 + 0.1 * (i % 3); return [paint(bar([x, 0, z], [x * (1 + k), h, z * (1 + k)], 0.1, 5, 0.05), i % 2 ? '#8fa84a' : '#74963f'), ...[0.55, 0.75, 0.95].map((u, j) => paint(new THREE.PlaneGeometry(1.5, 0.42).rotateX(-0.9).rotateY(a + j * 2).translate(x * (1 + k * u) + Math.cos(a + j) * 0.5, h * u, z * (1 + k * u) + Math.sin(a + j) * 0.5), j % 2 ? '#6f9c3c' : '#8cb54e'))]; }).flat() }),
+  sampan: () => ({ out: [-0.12, 0.02], along: true, double: true, tones: ['#ffffff', '#ead9c0'], solid: [paint(new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(4.4, 0.9, 1.1).translate(0, 0.75, 0), '#6d4a32'), paint(new THREE.CylinderGeometry(1, 1, 3.4, 10, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).translate(-0.6, 0.8, 0), '#b98d4f'), paint(cyl(0.05, 0.06, 3.4, 5, 2.6, 2.2, 0), '#5a4130')], glow: [paint(ball(0.3, 2.6, 3.4, 0.35), '#ff8a3c')] }),
 };
 /** Half a rusted ship, bow at +x. */
 function hull(tone = '#7d4a34') {
@@ -163,7 +172,7 @@ export class Dressing {
       for (const g of o.solid) solid.push(g.applyMatrix4(m)); for (const g of o.ice) ice.push(g.applyMatrix4(m)); for (const g of o.glow) glow.push(g.applyMatrix4(m));
       return { x: p.x, y, z: p.z, yaw, w, s };
     };
-    const { deep, gap } = { falls: { deep: 1 }, ice: { deep: 4, gap: 6.5 }, dock: { deep: 4, gap: 8 }, wreck: { deep: 5, gap: 5.5 }, mine: { deep: 5, gap: 6 }, torii: { deep: 5, gap: 7 }, basalt: { deep: 2, gap: 6 } }[kind];
+    const { deep, gap } = { falls: { deep: 1 }, ice: { deep: 4, gap: 6.5 }, dock: { deep: 4, gap: 8 }, wreck: { deep: 5, gap: 5.5 }, mine: { deep: 5, gap: 6 }, torii: { deep: 5, gap: 7 }, basalt: { deep: 2, gap: 6 }, moon: { deep: 4, gap: 8 } }[kind];
     const from = c.mouth + 11, room = c.exit - from - 24, step = Math.min(gap || 1, room / deep), mouth = frame(from, false); for (let i = 1; i < deep; i++) if (step > 2.5) frame(from + i * step, false);
     frame(Math.max(from + 12, c.exit - 7), true);
     // Two floating lamps on the way there, close together: the only pair on the water that nobody explains.
@@ -201,6 +210,12 @@ export class Dressing {
   _torii(o, w) {
     for (const s of [-1, 1]) o.solid.push(paint(bar([s * (w + 0.9), -4, 0], [s * (w + 0.2), 9.6, 0], 0.62, 10), '#d8412b'), paint(cyl(0.85, 0.95, 1.6, 10, s * (w + 0.8), 0.4, 0), '#1f1c22'));
     o.solid.push(paint(box(w * 2 + 3.4, 0.75, 0.7, 0, 8, 0), '#d8412b'), paint(box(w * 2 + 5.6, 0.8, 1, 0, 9.9, 0), '#d8412b'), paint(box(w * 2 + 6.8, 0.42, 1.4, 0, 10.5, 0), '#1f1c22'), paint(box(1.6, 1.4, 0.3, 0, 8.95, 0), '#1f1c22')); for (const s of [-1, 1]) o.glow.push(paint(new THREE.SphereGeometry(0.55, 10, 7).scale(1, 1.25, 1).translate(s * (w - 1.4), 6.9, 0), '#ff9a58'));
+  }
+  /** A whitewashed wall under tiles with a round opening, as in a Chinese garden. */
+  _moon(o, w, last) {
+    const N = 20, r = w + 0.5, wall = '#efe6d2', tile = '#3f5a58'; for (let i = 0; i < N; i++) { const a0 = (i / N) * Math.PI, a1 = ((i + 1) / N) * Math.PI, x0 = Math.cos(a0) * r, x1 = Math.cos(a1) * r, y = Math.min(Math.sin(a0), Math.sin(a1)) * r * 0.92, top = r + 3.2; o.solid.push(paint(box(Math.abs(x0 - x1) + 0.02, top - y, 1.6, (x0 + x1) / 2, (top + y) / 2, 0), wall)); o.solid.push(paint(bar([x0, Math.sin(a0) * r * 0.92, 0], [x1, Math.sin(a1) * r * 0.92, 0], 1, 6), '#a8362a')); }
+    for (const s of [-1, 1]) { o.solid.push(paint(box(4, r + 8, 1.6, s * (r + 2), r / 2 - 0.8, 0), wall)); if (!last) o.glow.push(paint(new THREE.SphereGeometry(0.6, 10, 7).scale(1, 1.25, 1).translate(s * (w - 1.6), w * 0.62 + 1, -1.3), '#ff6a3c')); }
+    o.solid.push(paint(box(r * 2 + 9, 0.5, 3.4, 0, r + 3.4, 0), tile), paint(box(r * 2 + 8, 0.6, 1.9, 0, r + 3.9, 0), tile), paint(box(r * 2 + 8.4, 0.4, 0.7, 0, r + 4.4, 0), '#2b3f3e'));
   }
   _basalt(o, w, last) {
     const tone = this._tones(), { rand } = this; for (let r = 0; r < 2; r++) for (let i = 0; i <= 18; i++) { const u = (i / 18) * 2 - 1, x = u * (w + 3), up = (w + 2.4) * Math.sqrt(Math.max(0, 1 - Math.abs(u) ** 3.6)), end = Math.abs(u) > 0.86, h = end ? up + 9 : 3.6 + 3 * Math.abs(u) ** 3 + rand() * 1.6; o.solid.push(paint(cyl(1.05, 1.05, h, 6, x, end ? h / 2 - 5 : up + h / 2 - 0.6, (r - 0.5) * 1.9 + (i % 2) * 0.8), tone[Math.floor(rand() * 3)])); }

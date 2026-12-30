@@ -3,6 +3,8 @@ import { swellUnder } from './chaos.js';
 import { clamp, num, damp, wrapAngle } from './util.js';
 
 export const GRAVITY = 15;
+// v0.24: engines pull a good third harder on their own, 12 + 11 before. Boost keeps the thrust it had: it is for top speed, not for getting going.
+const PULL = 16.5, BOOST_PULL = 1.55;                              // m/s2 at rest for the least lively boat; boost multiplies it (2.1 before)
 const HALF_LEN = 2.7, HALF_BEAM = 1.2;
 // Boost jump: a hop bought with meter. The full price gives 3 to 4 m of height and about 1.3 s in the air.
 const JUMP_COST = 0.18, JUMP_SPEED = 11.5, JUMP_ON_RAMP = 0.35;    // share of the meter, m/s upwards, share of that added on a ramp
@@ -40,7 +42,7 @@ export class Boat {
     const s = (k) => clamp(num(st[k], 0.5), 0, 1);
     this.boostRules = boostRules;
     this.vmax = 43 + 14 * s('topSpeed');
-    this.accel = 12 + 11 * s('accel');
+    this.accel = PULL + 13.5 * s('accel');
     this.turn = 0.95 + 0.6 * s('handling');
     this.grip = 1.7 + 2.3 * s('handling');
     this.boostMult = 1 + (boostRules.mult - 1) * (0.75 + 0.5 * s('boost'));
@@ -121,7 +123,7 @@ export class Boat {
     const vm = this.vmax * this.pace * (this.boosting ? this.boostMult : 1) * (1 + DRAFT_SPEED * this.draft) * (this.path ? CURRENT : 1);
     const grip = 0.12 + 0.88 * inWater;
     const thr = this.boosting ? 1 : input.throttle;
-    const acc = this.accel * (this.boosting ? 2.1 : 1) * (1 + DRAFT_ACCEL * this.draft) * (this.path ? CURRENT_PUSH : 1);
+    const acc = this.accel * (this.boosting ? BOOST_PULL : 1) * (1 + DRAFT_ACCEL * this.draft) * (this.path ? CURRENT_PUSH : 1);
     if (u < vm) u += acc * thr * (1 - Math.max(0, u / vm) ** 2) * grip * dt;
     else u = damp(u, vm, 0.9 * grip, dt);                   // bleed off excess boost speed
     if (thr < 0.05) u = damp(u, 0, 0.35 * grip, dt);        // coast

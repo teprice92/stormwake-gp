@@ -193,3 +193,7 @@ Raw files, repair scripts and job logs are outside the repo, in `stormwake-higgs
 - Ballast: a hairline scratch in the navy of the transom, smeared paint on the engine hatch and rear windows.
 - Foam: spray clouds read it too at first, and turned into a lattice of soap bubbles in the air. They now keep the code's own texture (`uPuff`).
 - Sidewinder: a faint patchy mint area under the bow, smudged deck vents, a loose hoop at the canopy.
+
+## Patrol boat as built (v0.24.0)
+
+`boat-patrol`, 933 KB, 18,000 triangles, `turn` 90, no `narrow`. It is traffic, not a boat to race: `chaosView.js` asks for the slot. 33 credits. Gate, flaws and cost: `docs/V024-LANDMARKS.md`.
