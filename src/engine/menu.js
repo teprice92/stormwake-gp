@@ -107,6 +107,9 @@ export class Menu {
   }
 
   _gfx(cls) { const g = this.game; this.gfx = btn(cls, `GRAPHICS: ${g.qualityLabel}`, () => g.cycleQuality()); return this.gfx; }
+  _crash(cls) { const g = this.game; if (cls === 'btn' && g.race?.trial) return null; this.crs = btn(cls, '', () => g.toggleCrashes()); this.crs.textContent = this._crashText(); return this.crs; }
+  _crashText() { return `CRASHES: ${this.game.crashes ? 'ON' : 'OFF'}`; }
+  crashesChanged() { if (this.crs?.isConnected) this.crs.textContent = this._crashText(); }
   qualityChanged() { if (this.gfx?.isConnected) this.gfx.textContent = `GRAPHICS: ${this.game.qualityLabel}`; }
 
   soundChanged() { if (this.snd?.isConnected) this.snd.textContent = `SOUND: ${this.game.audio.muted ? 'OFF' : 'ON'}${this._key('M')}`; }
@@ -169,7 +172,7 @@ export class Menu {
       const [p, m, b] = row;
       const k = el('div'); k.style.setProperty('--p', ['#ff7a2b', '#2fd4ff', '#c9d6ea', '#c9d6ea', '#d4ff4a'][i]); k.append(el('b', '', p), el('span', '', m), el('span', '', b)); keys.append(k);
     });
-    const extra = el('div', 'extras'), more = [g.unlocks.any && btn('chip', 'PAINT SHOP', () => g.toGarage()), btn('chip', 'TRACK EDITOR', () => g.toEditor()), btn('chip', 'SOUND', () => this.sound(() => this.title())), this._gfx('chip'), this._full('chip'), this._install()].filter(Boolean);
+    const extra = el('div', 'extras'), more = [g.unlocks.any && btn('chip', 'PAINT SHOP', () => g.toGarage()), btn('chip', 'TRACK EDITOR', () => g.toEditor()), btn('chip', 'SOUND', () => this.sound(() => this.title())), this._crash('chip'), this._gfx('chip'), this._full('chip'), this._install()].filter(Boolean);
     extra.append(...more);
     // Shipped courses only, so the goal doesn't move when somebody saves a track.
     const { total: all, collected: got, balance, any } = g.unlocks;
@@ -419,7 +422,7 @@ export class Menu {
     b.push(btn('btn', 'SOUND', () => this.sound(() => { this.pause(); this._select(this.rows.findIndex(([x]) => x.textContent === 'SOUND'), 0); })),
       btn('btn', 'CHANGE TRACK', () => g.toTracks()), btn('btn', 'QUIT TO TITLE', () => g.toTitle()));
     this.tch = btn('btn', '', () => { g.touch.cycle(); g.audio.play('move'); this.touchChanged(); });
-    b.splice(-2, 0, ...[this._gfx('btn'), this._full('btn'), this.tch].filter(Boolean));
+    b.splice(-2, 0, ...[this._crash('btn'), this._gfx('btn'), this._full('btn'), this.tch].filter(Boolean));
     if (g.draft) b.splice(1, 0, btn('btn', 'BACK TO EDITOR', () => g.toEditor()));
     const half = Math.ceil(b.length / 2); box.style.setProperty('--half', half);     // two columns on short screens
     box.append(el('h1', '', 'PAUSED'), ...b);

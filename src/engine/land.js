@@ -10,7 +10,7 @@ export function soften(geo, sharp = 0.35) {
   for (let i = 0; i < p.length; i += 9) {
     f.crossVectors(a.set(p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]), b.set(p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2])); const l = f.length() || 1;
     for (let k = 0; k < 3; k++) {
-      const v = i + k * 3, key = `${Math.round(p[v] * 20)},${Math.round(p[v + 1] * 20)},${Math.round(p[v + 2] * 20)}`;
+      const v = i + k * 3, key = ((Math.round(p[v] * 20) + 262144) * 8192 + Math.round(p[v + 1] * 20) + 4096) * 524288 + Math.round(p[v + 2] * 20) + 262144;      // as one number: 13 km and 200 m either way, and far quicker than a string
       n[v] = f.x / l; n[v + 1] = f.y / l; n[v + 2] = f.z / l; own[v / 3] = l; if (!at.has(key)) at.set(key, []); at.get(key).push(v);
     }
   }

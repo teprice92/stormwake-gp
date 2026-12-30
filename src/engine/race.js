@@ -10,6 +10,7 @@ import { Weather } from './weather.js';
 import { WaterToys } from './waterToys.js';
 import { levelFor, paceFor } from './rivals.js';
 import { Sprint } from './sprint.js';
+import { Crashes } from './crash.js';
 import { clamp, damp, num, rng, smooth, wrapAngle } from './util.js';
 
 const IDLE = { throttle: 0, brake: 0, steer: 0, boost: false, jump: false, reset: false };
@@ -34,8 +35,9 @@ export class Race {
    *  chaos: timetable of passing traffic, [] for none; difficulty: how well the AI drives, an id from difficulty.js;
    *  weather: (track def, seconds since GO, rules.mode) => sample, from the content. Left out, it stays calm;
    *  toys: (track def, rules.mode) => { whirlpools, waveMachines }, from the content. Left out, there are none;
-   *  rival: a named boss (rivals.js) that takes the front AI place on the grid, or null. */
-  constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN, found = [], chaos = track.def.chaos ?? DEFAULT_CHAOS, difficulty, weather = null, toys = null, rival = null }) {
+   *  rival: a named boss (rivals.js) that takes the front AI place on the grid, or null;
+   *  crashes: do hard hits blow boats up? Never in a time trial: a ghost from before must stay a fair one. */
+  constructor({ track, rules, humans, pool, seed = 1, laps, countdown = COUNTDOWN, found = [], chaos = track.def.chaos ?? DEFAULT_CHAOS, difficulty, weather = null, toys = null, rival = null, crashes = true }) {
     this.track = track;
     this.rules = rules;
     /** Time trial: the recording, and what there is to beat. Else null. */
@@ -82,6 +84,8 @@ export class Race {
     const rings = ringMode(rules) && hasRings(track.def) ? new Rings(track, this.laps, this.entries, rules.scoring) : null;
     this.rings = rings?.list.length ? rings : null;
     this.standings = this.rings ? [...this.order] : this.order;
+    /** Boats blown up and put back (crash.js). */
+    this.crashes = new Crashes(this, crashes && !this.trial);
     this._rank();
   }
 
@@ -108,15 +112,17 @@ export class Race {
     const { wind, rough } = this.weather, toys = this.toys.active ? this.toys : null;
     this.toys.step(dt, this.clock, rough);
 
+    const afloat = this.entries.some((e) => e.wreck) ? this.entries.filter((e) => !e.wreck).map((e) => e.boat) : boats;
     for (const e of this.entries) {
       const b = e.boat;
+      if (this.crashes.step(e, dt)) { e.launch = -1; continue; }
       let inp;
       if (e.player >= 0 && e.finishTime === null) {
         inp = inputs[e.player] || IDLE;
         this._launch(e, inp, dt, live);
       } else {
         if (e.player < 0) { this._mood(e); if (live && e.launch >= 0) { if (this.random() < e.level.start) this._rocket(b); e.launch = -1; } }
-        inp = this.sprint && e.finishTime !== null ? e.driver.park(dt, b, track, e.finishRank, this.entries.length) : e.driver.update(dt, b, track, boats, this.pickups, e.player < 0 ? e.mood : undefined, e.player < 0 && live ? this.rings?.goal(e) : null, rough, toys, this.clock);
+        inp = this.sprint && e.finishTime !== null ? e.driver.park(dt, b, track, e.finishRank, this.entries.length) : e.driver.update(dt, b, track, afloat, this.pickups, e.player < 0 ? e.mood : undefined, e.player < 0 && live ? this.rings?.goal(e) : null, rough, toys, this.clock);
         if (e.player >= 0) { b.pace = 0.8; }
         else {
           // Rubber band: chase when behind the best human, ease off when ahead. The front two chase with less help.
@@ -133,9 +139,10 @@ export class Race {
     if (live) this.chaos.step(dt, this.clock, this.time, this.entries);
     this._solids();
     this._boats();
+    this.crashes.check();
     // Nothing is up for grabs before GO, or for boats coasting round after the flag.
-    if (live) this.pickups.step(this.time, this.entries.filter((e) => e.finishTime === null).map((e) => e.boat), (b) => this._respawnTime(b));
-    for (const e of this.entries) this._progress(e, dt);
+    if (live) this.pickups.step(this.time, this.entries.filter((e) => e.finishTime === null && !e.wreck).map((e) => e.boat), (b) => this._respawnTime(b));
+    for (const e of this.entries) if (!e.wreck) this._progress(e, dt);
     if (this.trial && this.humans[0]?.finishTime === null) this.trial.recorder.step(this.clock, this.humans[0].boat);
     this.rings?.step(this.time, this.entries);
     this._rank();
@@ -225,6 +232,7 @@ export class Race {
 
   _solids() {
     for (const e of this.entries) {
+      if (e.wreck) continue;
       const b = e.boat;
       const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
       this.track.solids.forEach((o) => {
@@ -247,7 +255,7 @@ export class Race {
             b.x -= nx * gap; b.z -= nz * gap;
             if (vn < 0) {
               b.vx -= nx * vn * 1.45; b.vz -= nz * vn * 1.45;
-              if (vn < -3) b.hit(-vn);
+              if (vn < -3) b.hit(-vn, true);
             }
           }
         }
@@ -259,6 +267,7 @@ export class Race {
     const n = this.entries.length;
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const A = this.entries[i], B = this.entries[j], a = A.boat, b = B.boat;
+      if (A.wreck || B.wreck || A.shield > 0 || B.shield > 0) continue;           // not there, or not quite yet
       if (Math.abs(a.x - b.x) > 13 || Math.abs(a.z - b.z) > 13) continue;
       let best = Infinity, nx = 0, nz = 0;
       for (const p of [-1, 1]) for (const q of [-1, 1]) {
@@ -274,10 +283,11 @@ export class Race {
         b.x += nx * gap * wb; b.z += nz * gap * wb;
         const vn = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
         if (vn < 0) {
-          const J = -vn * 1.4;
+          // Whoever drove into the other pays for it. Head on, both do.
+          const J = -vn * 1.4, mine = -(a.vx * nx + a.vz * nz) / -vn, yours = (b.vx * nx + b.vz * nz) / -vn;
           a.vx += nx * J * wa; a.vz += nz * J * wa;
           b.vx -= nx * J * wb; b.vz -= nz * J * wb;
-          if (vn < -3) { a.hit(-vn); b.hit(-vn); }
+          if (vn < -3) { a.hit(-vn, mine > 0.45 && b); b.hit(-vn, yours > 0.45 && a); }
         }
       }
     }

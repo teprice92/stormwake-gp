@@ -1,0 +1,228 @@
+// What a course runs through at sea level: a coast of its own with coves left open, what stands on that coast, and the gateways of its
+// hidden paths. terrain.js builds the ground from `Shore`; the rest is drawn in instances through World._scatter, so on a sprint only
+// what is near costs anything. Colours of the ground still come from the biome, the content's scenery and a sprint's legs.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { paint } from './stages.js';
+import { MIST, SPARK_GOLD, SPRAY } from './particles.js';
+import { clamp, hashString, lerp, rng, smooth } from './util.js';
+
+/** How a coast is cut. `base`: height of its top in metres, `amp` and `pow`: hills on it. `cliff`: metres from the waterline to the full
+ *  height. `bay`: how far it falls back from the course in places. `cover`: how much of the course has one. `flat`: built, not grown. */
+const COAST = {
+  beach: { base: 1.1, amp: 4.6, pow: 2, cliff: 5, bay: 9, cover: 0.76 },
+  jungle: { base: 1.6, amp: 8.5, pow: 1.4, cliff: 3.4, bay: 7, cover: 0.8 },
+  ice: { base: 2.6, amp: 9, pow: 1.3, cliff: 0.8, bay: 8, cover: 0.78 },
+  quay: { base: 1.9, amp: 0, pow: 1, cliff: 0.35, bay: 12, cover: 0.84, flat: true },
+  reef: { base: 1.2, amp: 12, pow: 1.5, cliff: 2, bay: 10, cover: 0.68 },
+  mesa: { base: 2.4, amp: 11, pow: 1, cliff: 1.4, bay: 8, cover: 0.82 },
+  lava: { base: 1.8, amp: 7.5, pow: 1.2, cliff: 1.6, bay: 8, cover: 0.78 },
+};
+/** Each course: its coast, what stands on it ([piece, metres between, chance, scale from, to]), and the gateway of its
+ *  hidden path. `wild`: share of the biome's own trees that grow on its banks, 1 unless given. */
+export const THEMES = {
+  'mango-bay': { coast: 'beach', gate: 'falls', kit: [['hut', 74, 0.7, 1.47, 1.86], ['parasol', 27, 0.62, 1.57, 2.19], ['dinghy', 58, 0.6, 1.35, 1.72], ['stack', 88, 0.6, 2.6, 5]] },
+  'blue-rift': { coast: 'ice', gate: 'ice', kit: [['serac', 24, 0.72, 1.2, 2.85], ['mast', 190, 0.8, 1.35, 1.62], ['hump', 41, 0.6, 2, 4.4]] },
+  'ion-quay': { coast: 'quay', gate: 'dock', kit: [['boxes', 31, 0.74, 1.03, 1.15], ['crane', 210, 0.85, 0.89, 1.1], ['pylon', 26, 0.92, 1.45, 1.45], ['shed', 96, 0.7, 1.03, 1.26]] },
+  'squall-line': { coast: 'reef', gate: 'wreck', kit: [['stack', 34, 0.66, 2.6, 6.5], ['tetra', 21, 0.6, 1.5, 2.55], ['snag', 47, 0.5, 1.6, 2.4], ['hulk', 420, 1, 1.15, 1.32]] },
+  'copper-cut': { coast: 'mesa', gate: 'mine', wild: 0.3, kit: [['hoodoo', 32, 0.66, 1.36, 3.06], ['cactus', 23, 0.6, 1.36, 2.38], ['rig', 230, 0.9, 1.45, 1.74]] },
+  'tokyo-daybreak': { coast: 'quay', gate: 'torii', wild: 0, kit: [['cherry', 19, 0.78, 1.44, 2.16], ['house', 43, 0.72, 1.33, 1.61], ['lantern', 15, 0.8, 1.6, 1.6]] },
+  'ember-falls': { coast: 'lava', gate: 'basalt', kit: [['snag', 39, 0.55, 1.44, 2.4], ['shard', 27, 0.6, 1.6, 3.36], ['fern', 13, 0.62, 1.35, 2.55]] },
+  'polar-relay': { coast: 'ice', gate: 'ice', kit: [['serac', 29, 0.6, 1.2, 2.55], ['mast', 118, 0.75, 1.35, 1.82], ['crates', 72, 0.6, 1.5, 1.8]] },
+  'pearl-lagoon': { coast: 'jungle', gate: 'falls', kit: [['clam', 118, 0.75, 1.8, 3.06], ['fern', 15, 0.7, 1.5, 2.85], ['stack', 64, 0.55, 2.4, 5], ['dinghy', 105, 0.6, 1.35, 1.8]] },
+  'neon-strait': { coast: 'quay', gate: 'dock', kit: [['boxes', 37, 0.72, 1.03, 1.15], ['crane', 270, 0.8, 0.95, 1.21], ['pylon', 30, 0.92, 1.45, 1.45], ['shed', 112, 0.65, 1.03, 1.38]] },
+  'ember-traverse': { coast: 'lava', gate: 'basalt', kit: [['snag', 45, 0.55, 1.44, 2.56], ['shard', 31, 0.55, 1.6, 3.52], ['fern', 18, 0.55, 1.35, 2.4]] },
+  'polar-passage': { coast: 'ice', gate: 'wreck', kit: [['serac', 36, 0.6, 1.2, 3], ['hulk', 760, 0.9, 1.15, 1.49], ['crates', 96, 0.6, 1.5, 1.95], ['mast', 210, 0.75, 1.35, 1.89]] },
+};
+/** Courses nobody has drawn up: random ones and those from the editor. */
+export const BIOME_THEMES = {
+  tropical: { coast: 'beach', gate: 'falls', kit: [['hut', 96, 0.6, 1.47, 1.86], ['parasol', 40, 0.5, 1.57, 2.1], ['stack', 62, 0.55, 2.4, 5]] },
+  arctic: { coast: 'ice', gate: 'ice', kit: [['serac', 29, 0.65, 1.2, 2.7], ['crates', 130, 0.6, 1.5, 1.8]] },
+  neon: { coast: 'quay', gate: 'dock', kit: [['boxes', 38, 0.7, 1.03, 1.15], ['pylon', 28, 0.9, 1.45, 1.45], ['crane', 330, 0.8, 0.95, 1.1]] },
+  storm: { coast: 'reef', gate: 'wreck', kit: [['stack', 42, 0.6, 2.6, 6], ['tetra', 30, 0.5, 1.5, 2.4], ['snag', 58, 0.5, 1.6, 2.24]] },
+};
+export const themeOf = (id, biome) => (Object.hasOwn(THEMES, id) ? THEMES[id] : BIOME_THEMES[biome] || BIOME_THEMES.tropical);
+export const PIECES = ['hut', 'parasol', 'dinghy', 'stack', 'serac', 'mast', 'hump', 'boxes', 'crane', 'pylon', 'shed', 'tetra', 'snag', 'hulk', 'hoodoo', 'cactus', 'rig', 'cherry', 'house', 'lantern', 'shard', 'fern', 'crates', 'clam'];
+export const GATES = ['falls', 'ice', 'dock', 'wreck', 'mine', 'torii', 'basalt'];
+
+const wave = (s, a, b, c) => 0.5 + 0.25 * Math.sin(s * 0.0171 + a) + 0.17 * Math.sin(s * 0.0393 + b) + 0.12 * Math.sin(s * 0.0077 + c);
+
+/** The line of the coast along one course: where there is one, how far back it stands and what shape it has. No Three.js needed. */
+export class Shore {
+  /** `setAt(s)`: the landmark set of a sprint's leg there, or undefined. */
+  constructor(track, biome, setAt = null) {
+    this.track = track; this.theme = themeOf(track.def.id, biome); this.coast = COAST[this.theme.coast]; this.setAt = setAt;
+    const r = rng(hashString(`shore-${track.def.id}`)); this.phase = { '-1': [r() * 6, r() * 6, r() * 6], 1: [r() * 6, r() * 6, r() * 6] };
+  }
+  /** Closing the loop of a circuit: the pattern has to meet itself at the line. */
+  _wave(s, side) { const { track: T } = this, w = wave(s, ...this.phase[side]); return T.open ? w : lerp(w, wave(s - T.length, ...this.phase[side]), smooth(T.length - 160, T.length, s)); }
+  /** 0 to 1: open sea, or land. */
+  cover(s, side) { const c = 1 - this.coast.cover; return smooth(c - 0.02, c + 0.09, this._wave(s, side)); }
+  /** Metres the waterline stands back from where it usually would. Never closer. */
+  back(s, side) {
+    const { track: T, coast } = this, q = 0.5 + 0.5 * Math.sin(s * 0.023 + this.phase[side][1] * 2) * Math.sin(s * 0.0091 + this.phase[side][0]); let d = coast.bay * (coast.flat ? Math.round(q * 2) / 2 : q);
+    if (T.open) {                         // room for the stands at both ends, and for whatever a leg has standing in the water
+      const set = this.setAt?.(s); if (set === 'delta') d += 9; else if (set === 'station') d = Math.max(d, 24); else if (set === 'beacons') d += 4;
+      d = Math.max(d, 24 * Math.max(1 - smooth(70, 130, s), smooth(T.length - 130, T.length - 90, s)));
+    }
+    return d;
+  }
+}
+
+// ---- pieces ----
+const box = (w, h, d, x = 0, y = 0, z = 0, ry = 0) => new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y, z);
+const cyl = (a, b, h, n, x = 0, y = 0, z = 0) => new THREE.CylinderGeometry(a, b, h, n).translate(x, y, z);
+const cone = (r, h, n, x = 0, y = 0, z = 0) => new THREE.ConeGeometry(r, h, n).translate(x, y, z);
+const ball = (r, x = 0, y = 0, z = 0, k = 1) => new THREE.IcosahedronGeometry(r, 0).scale(1, k, 1).translate(x, y, z);
+const UP = new THREE.Vector3(0, 1, 0);
+const bar = (a, b, r, n = 5, r2 = r) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); return new THREE.CylinderGeometry(r2, r, l, n).translate(0, l / 2, 0).applyMatrix4(new THREE.Matrix4().compose(A, new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()), new THREE.Vector3(1, 1, 1))); };
+const join = (list) => { const g = mergeGeometries(list); list.forEach((q) => q.dispose()); return g; };
+const lit = (c, k) => new THREE.Color(c).multiplyScalar(k);
+
+/** `solid`: painted shapes; `glow`: lamps, unlit; `rock`: a boulder in the ground's own stone. `tones`: one is picked per instance.
+ *  +z faces the water. `sink`: metres it is set into the ground, `out`: where between the edge (0) and the back (1) of the bank. */
+const PIECE = {
+  hut: () => ({ out: [0.3, 0.9], tones: ['#ffffff', '#ffe2b8', '#d8f0ea'], solid: [...[-2, 2].flatMap((x) => [-1.6, 1.6].map((z) => paint(cyl(0.12, 0.14, 4.4, 6, x, 1.6, z), '#7b5a3a'))), paint(box(5, 0.24, 4.2, 0, 0.7, 0), '#a87a4a'), paint(box(4.2, 1.1, 0.3, 0, 1.4, 1.7), '#d9883f'), paint(box(4.5, 0.12, 0.8, 0, 2, 1.8), '#6d4a2c'), paint(box(4, 2.4, 0.16, 0, 2, -1.6), '#c79a62'), paint(cone(4, 2.2, 9, 0, 4.7, 0), '#c9a557', (y) => 0.55 + 0.09 * y), paint(cone(1.7, 1.2, 9, 0, 6, 0), '#a8853f')], glow: [paint(ball(0.2, -1.6, 3.3, 1.7), '#ffb84d'), paint(ball(0.2, 0, 3.3, 1.9), '#ffb84d'), paint(ball(0.2, 1.6, 3.3, 1.7), '#ffb84d')] }),
+  parasol: () => ({ out: [0, 0.35], tones: ['#ff5a4a', '#ffc53a', '#2fb7c9', '#ffffff', '#ff7fb0'], solid: [paint(cyl(0.06, 0.07, 3, 5, 0, 1.5, 0), '#ffffff'), paint(cone(1.9, 0.8, 8, 0, 3, 0), '#ffffff', (y) => 0.2 + 0.26 * y), paint(box(0.75, 0.16, 2, -1.3, 0.45, 0.3), '#ffffff'), paint(box(0.75, 0.16, 0.9, -1.3, 0.75, -0.95).rotateX(0.02), '#ffffff'), paint(box(0.75, 0.16, 2, 1.3, 0.45, 0.3), '#ffffff')] }),
+  dinghy: () => ({ out: [0, 0.12], tones: ['#e8563a', '#2f8fc4', '#f4efe0', '#3aa27a', '#f0b63a'], solid: [paint(new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(0.9, 0.85, 2.7).rotateZ(0.16).translate(0, 0.75, 0), '#ffffff'), paint(box(1.5, 0.1, 0.4, 0, 0.72, -0.6), '#8a6238'), paint(box(1.5, 0.1, 0.4, 0, 0.72, 0.9), '#8a6238'), paint(bar([-0.4, 0.8, -2], [0.9, 1.1, 1.9], 0.05), '#d8b98a')], double: true }),
+  stack: () => ({ out: [0, 0.8], rock: 5, tall: [1, 1.7], sink: 1.5 }),
+  hump: () => ({ out: [0.2, 1], rock: 9, tall: [0.35, 0.6], sink: 0.6, tint: '#eef7ff' }),
+  serac: () => ({ out: [0, 0.7], ice: true, sink: 1.2, tones: ['#c5e8fa', '#9fd6f2', '#e6f6ff'], solid: [[0, 0, 2.2, 7.4, 0.08], [2, 0.9, 1.6, 5, -0.2], [-1.9, 0.6, 1.8, 4.3, 0.26], [0.7, -1.9, 1.5, 5.8, -0.1], [-1, 2.1, 1.1, 2.5, 0.3]].map(([x, z, r, h, tilt], i) => paint(cyl(r * 0.5, r, h, 5).rotateY(i * 1.7).rotateZ(tilt).translate(x, h / 2, z), '#ffffff', (y) => 0.5 + 0.075 * y)) }),
+  mast: () => ({ out: [0.4, 1], solid: [paint(cyl(0.1, 0.24, 13, 6, 0, 6.5, 0), '#c8d3de'), ...[3, 6, 9].map((y) => paint(cyl(0.25, 0.28, 1.4, 6, 0, y, 0), '#e4552c')), paint(box(2.6, 1.7, 2.1, 1.9, 0.85, 0), '#e4552c'), paint(box(2.8, 0.2, 2.3, 1.9, 1.75, 0), '#eef4fa'), paint(box(3.2, 0.12, 0.12, 0, 11.4, 0), '#8796a8'), paint(new THREE.SphereGeometry(0.9, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(1.2).translate(0, 8, 0.5), '#eef4fa')], glow: [paint(ball(0.3, 0, 13.3, 0), '#ff3b30'), paint(box(0.9, 0.6, 0.06, 1.9, 1, 1.08), '#ffd08a')], double: true }),
+  boxes: () => ({ out: [0.25, 0.9], along: true, tones: ['#ffffff', '#ffd9c2', '#c2e4ff'], solid: [[0, 1.3, 0, 0], [0, 3.9, 0, 1], [0, 1.3, 2.7, 2], [0, 3.9, 2.7, 3], [0.8, 6.5, 0, 4], [12.6, 1.3, 0.4, 5], [12.6, 1.3, 3.1, 1], [12.2, 3.9, 0.6, 3]].flatMap(([x, y, z, k]) => [paint(box(12, 2.5, 2.4, x - 6, y, z - 1.4), ['#c8472f', '#2c6fae', '#d99a2b', '#2f8a66', '#7a4aa0', '#4a5568'][k]), ...[-5.4, 5.4].map((e) => paint(box(0.3, 2.62, 2.52, x - 6 + e, y, z - 1.4), '#1d2230'))]), glow: [paint(box(0.12, 5, 0.12, -12.1, 2.6, 2.6), '#22d8ff'), paint(box(0.12, 5, 0.12, 12.7, 2.6, 2.9), '#ff2fa8')] }),
+  crane: () => ({ out: [0.5, 0.7], solid: [...[-6, 6].flatMap((x) => [-5, 5].map((z) => paint(box(1, 27, 1, x, 13.5, z), '#d8602c'))), ...[-6, 6].flatMap((x) => [paint(box(0.8, 0.9, 10, x, 8, 0), '#d8602c'), paint(box(1.2, 1.4, 11, x, 26, 0), '#b84c20')]), paint(box(3, 1.8, 52, 0, 28, 7), '#e9763c'), paint(box(4.5, 3.4, 8, 0, 30, -13), '#39465c'), paint(bar([0, 41, 0], [0, 29, 31], 0.25), '#39465c'), paint(bar([0, 41, 0], [0, 29, -17], 0.25), '#39465c'), paint(box(1.2, 13, 1.2, 0, 35, 0), '#d8602c'), paint(box(2.2, 2.4, 2.6, 0, 26, 19), '#eef2f6'), paint(cyl(0.07, 0.07, 9, 4, 0, 21, 25), '#141a24'), paint(box(9, 2.5, 2.4, 0, 15.6, 25), '#2c6fae')], glow: [paint(ball(0.55, 0, 42, 0), '#ff3b30'), paint(ball(0.5, 0, 29.4, 33), '#ff3b30'), paint(box(0.2, 0.3, 44, 1.65, 27.4, 8), '#ffd27a'), paint(box(0.2, 0.3, 44, -1.65, 27.4, 8), '#ffd27a')] }),
+  pylon: () => ({ out: [0.02, 0.06], solid: [paint(box(0.34, 5.4, 0.34, 0, 2.7, 0), '#222a3c'), paint(box(0.26, 0.26, 2.2, 0, 5.4, 1), '#222a3c'), paint(cyl(0.45, 0.55, 0.8, 8, 0, 0.4, 0), '#3a4258')], glow: [paint(box(0.34, 0.14, 1.5, 0, 5.22, 1.2), '#ffffff'), paint(box(0.1, 3.4, 0.1, 0, 2.7, 0.2), '#ffffff')], lamps: ['#ff4fb4', '#36e0ff', '#ffc04a'] }),
+  shed: () => ({ out: [0.75, 1], along: true, tones: ['#ffffff', '#cfd8ff', '#ffd6ea'], solid: [paint(box(19, 7, 9, 0, 3.5, -4), '#3a4560'), paint(new THREE.CylinderGeometry(4.6, 4.6, 19.6, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 0.5, 1).translate(0, 7, -4), '#28314a'), ...[-6, 0, 6].map((x) => paint(box(4, 4.8, 0.2, x, 2.4, 0.55), '#566487'))], glow: [paint(box(17, 0.28, 0.2, 0, 6.3, 0.6), '#ff4fb4'), ...[-6, 0, 6].map((x) => paint(box(1.4, 0.4, 0.2, x, 5.4, 0.7), '#ffe0a0'))] }),
+  tetra: () => ({ out: [-0.3, -0.12], sink: 0.4, tones: ['#9aa3a8', '#7f888e', '#b0b4b2'], solid: [[0, 0, 0, 0], [2.4, -0.2, 0.9, 1.3], [-2, -0.1, 1.3, 2.6]].flatMap(([x, y, z, r]) => [[0, 1.5, 0], [1.3, -0.6, 0.1], [-0.7, -0.6, 1.1], [-0.7, -0.6, -1.1]].map(([a, b, c]) => paint(bar([x, y + 0.7, z], [x + a * Math.cos(r) - c * Math.sin(r), y + 0.7 + b, z + a * Math.sin(r) + c * Math.cos(r)], 0.52, 6, 0.36), '#ffffff'))) }),
+  snag: () => ({ out: [0.2, 1], sink: 0.5, tones: ['#ffffff', '#c9b6a4'], solid: [paint(bar([0, 0, 0], [0.7, 4.6, 0.2], 0.34, 6, 0.2), '#5a4a3f'), paint(bar([0.7, 4.6, 0.2], [0.2, 7.6, 0.6], 0.2, 5, 0.05), '#6b5a4c'), paint(bar([0.5, 3.4, 0.1], [2.7, 5.7, -0.5], 0.14, 5, 0.04), '#6b5a4c'), paint(bar([0.35, 2.6, 0.1], [-1.7, 4.5, 0.7], 0.14, 5, 0.04), '#5a4a3f'), paint(bar([0.6, 5.1, 0.3], [-0.9, 6.9, -0.7], 0.1, 4, 0.03), '#6b5a4c')] }),
+  hulk: () => ({ out: [-0.1, 0.1], along: true, sink: 1.8, tilt: 0.2, solid: hull().concat([paint(box(5, 4.5, 6, -9, 9.5, 0), '#b9b2a4'), paint(box(5.2, 1, 6.2, -9, 10.4, 0), '#242c34'), paint(cyl(0.9, 1.1, 4, 8, -10, 13.4, 0), '#8c3a24'), paint(bar([3, 6, 0], [2.2, 17, 0], 0.25), '#7a6a58'), paint(bar([2.4, 14, 0], [10, 9, 0], 0.12), '#7a6a58')]) }),
+  hoodoo: () => ({ out: [0, 0.8], sink: 0.8, tones: ['#ffffff', '#ffe3c8', '#f0c2a0'], solid: [[1.9, 0, 1.5, '#9a5138'], [1.5, 1.5, 1.3, '#b86d49'], [1.75, 2.8, 0.8, '#8c4028'], [1.2, 3.6, 1.7, '#c98558'], [0.95, 5.3, 1.3, '#b65a36'], [1.25, 6.6, 0.6, '#8c4028'], [1.85, 7.2, 1.3, '#d3a070']].map(([r, y, h, c], i) => paint(cyl(r * 0.93, r, h, 8).rotateY(i * 0.6).translate(Math.sin(i * 2) * 0.16, y + h / 2, Math.cos(i * 2) * 0.16), c)) }),
+  cactus: () => ({ out: [0.1, 1], sink: 0.3, tones: ['#ffffff', '#d8e8b0'], solid: [paint(cyl(0.36, 0.42, 4.6, 8, 0, 2.3, 0), '#3f7a45'), paint(ball(0.37, 0, 4.6, 0), '#4c8a50'), paint(bar([0, 1.9, 0], [1.2, 2.1, 0], 0.25, 7), '#3f7a45'), paint(cyl(0.24, 0.26, 1.7, 7, 1.2, 2.9, 0), '#4c8a50'), paint(bar([0, 2.6, 0], [-1, 2.7, 0], 0.22, 7), '#3f7a45'), paint(cyl(0.2, 0.22, 1.2, 7, -1, 3.2, 0), '#4c8a50'), paint(ball(0.16, 0, 5, 0), '#ff6f8a')] }),
+  rig: () => ({ out: [0.5, 0.8], solid: [...[[-3, -3], [3, -3], [-3, 3], [3, 3]].flatMap(([x, z]) => [paint(bar([x, 0, z], [x * 0.35, 14, z * 0.35], 0.24), '#6d4a30'), paint(bar([x, 1, z], [-x * 0.72, 7, z * 0.72], 0.13), '#8a6240')]), paint(box(3.4, 1.7, 3.4, 0, 14.6, 0), '#8a6240'), paint(new THREE.TorusGeometry(1.5, 0.18, 6, 18).translate(0, 16.4, 0), '#3b2c22'), paint(box(6, 3.4, 5, -7, 1.7, 0), '#93603a'), paint(cone(4.8, 1.9, 4).rotateY(Math.PI / 4).translate(-7, 4.3, 0), '#5a3a28'), paint(bar([0, 15, 1], [9, 0.6, 1], 0.2), '#6d4a30')], glow: [paint(ball(0.32, 0, 13, 1.9), '#ffb54a'), paint(box(1.1, 1, 0.1, -7, 1.9, 2.55), '#ffc870')] }),
+  cherry: () => ({ out: [0.05, 0.75], sink: 0.2, tones: ['#ffffff', '#ffe0ea', '#ffc9da'], solid: [paint(bar([0, 0, 0], [0.3, 2.4, 0], 0.3, 6, 0.2), '#4f3a36'), paint(bar([0.3, 2.4, 0], [1.6, 4, 0.5], 0.17, 5, 0.08), '#4f3a36'), paint(bar([0.3, 2.4, 0], [-1.2, 4.1, -0.5], 0.17, 5, 0.08), '#4f3a36'), ...[[0.2, 5, 0, 1.9], [1.9, 4.5, 0.6, 1.4], [-1.5, 4.5, -0.6, 1.5], [0.4, 4.4, 1.5, 1.3], [0.2, 4.5, -1.6, 1.3]].map(([x, y, z, r]) => paint(new THREE.IcosahedronGeometry(r, 1).scale(1, 0.76, 1).translate(x, y, z), '#ff9dbd', (q) => 0.45 + 0.11 * q))] }),
+  house: () => ({ out: [0.55, 1], along: true, tones: ['#ffffff', '#f4e4d2', '#dfe6ee'], solid: [paint(box(8, 3.2, 6, 0, 1.6, 0), '#e9dcc8'), paint(box(8.1, 0.3, 6.1, 0, 3, 0), '#5d4335'), paint(box(6, 2.6, 4.6, 0, 5, -0.4), '#f2e9da'), ...[[3.3, 10, 7.8], [6.4, 8, 6.2]].map(([y, w, d]) => paint(new THREE.CylinderGeometry(0.72, 1, 1, 4, 1).rotateY(Math.PI / 4).scale(w * 0.707, 1.1, d * 0.707).translate(0, y + 0.5, y > 5 ? -0.4 : 0), '#33506a')), ...[-3, -1, 1, 3].map((x) => paint(box(0.16, 2.8, 0.1, x, 1.6, 3.05), '#5d4335'))], glow: [paint(box(1.7, 1.6, 0.06, -2, 1.6, 3.03), '#ffcf8f'), paint(box(1.7, 1.6, 0.06, 2, 1.6, 3.03), '#ffcf8f'), paint(box(2.6, 1.1, 0.06, 0, 5, 1.94), '#ffdca8')] }),
+  lantern: () => ({ out: [0.01, 0.03], solid: [paint(cyl(0.09, 0.11, 3.4, 6, 0, 1.7, 0), '#8d2f24'), paint(box(0.1, 0.1, 1.2, 0, 3.3, 0.5), '#8d2f24')], glow: [paint(new THREE.SphereGeometry(0.42, 8, 6).scale(1, 1.2, 1).translate(0, 2.7, 1), '#ffffff')], lamps: ['#ff7a4a', '#ffb45a', '#ff8f70'] }),
+  shard: () => ({ out: [-0.05, 0.6], sink: 0.8, tones: ['#ffffff', '#c9a99a', '#a8a0a8'], solid: [[0, 0, 0.9, 5.6, 0.2], [1.3, 0.4, 0.7, 3.8, -0.34], [-1.1, 0.7, 0.75, 3.2, 0.5], [0.3, -1.1, 0.6, 4.3, -0.1]].map(([x, z, r, h, t], i) => paint(cone(r, h, 5).rotateY(i).rotateZ(-t).translate(x, h / 2, z), '#4a3e44', (y) => 0.55 + 0.13 * y)), glow: [paint(ball(0.9, 0.1, 0.35, 0.3, 0.25), '#ff5a18')] }),
+  fern: () => ({ out: [0, 1], sink: 0.15, double: true, quiet: true, tones: ['#6fae48', '#4f9444', '#8cbf4f'], solid: Array.from({ length: 8 }, (_, i) => { const g = new THREE.PlaneGeometry(0.7, 2.3, 1, 3).rotateX(-Math.PI / 2).translate(0, 0, 1.15), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const z = p.getZ(k); p.setX(k, p.getX(k) * (1.1 - z * 0.44)); p.setY(k, 1.05 * z - 0.4 * z * z); } g.computeVertexNormals(); return paint(g.rotateY(i * 0.785 + (i % 2) * 0.2), '#ffffff', (y) => 0.5 + 0.6 * y); }) }),
+  crates: () => ({ out: [0.15, 0.9], along: true, tones: ['#ffffff', '#ffe2c4'], solid: [paint(box(6, 2.4, 2.6, 0, 1.3, 0), '#e4552c'), paint(box(6.1, 0.3, 2.7, 0, 2.4, 0), '#eef4fa'), paint(box(1.6, 1.4, 1.6, 4.8, 0.8, 0.5, 0.3), '#c98f3a'), paint(box(1.3, 1.1, 1.3, 4.6, 2, 0.4, 0.7), '#3f7f9a'), ...[0, 1.2, 0.6].map((x, i) => paint(cyl(0.5, 0.5, 1.4, 9, -4.5 + x, i === 2 ? 2 : 0.7, i === 2 ? 0 : 0.2), i % 2 ? '#2f6f9e' : '#d9a62e'))], glow: [paint(box(1, 0.8, 0.06, -1, 1.5, 1.34), '#ffd08a'), paint(box(1, 0.8, 0.06, 1.4, 1.5, 1.34), '#ffd08a')] }),
+  clam: () => ({ out: [0, 0.3], sink: 0.2, double: true, tones: ['#ffffff', '#ffe0ea', '#e4e0ff'], solid: [0, 1].map((up) => { const g = new THREE.SphereGeometry(2.4, 18, 5, 0, Math.PI, 0, Math.PI), p = g.attributes.position; g.rotateX(-Math.PI / 2); for (let k = 0; k < p.count; k++) { const a = Math.atan2(p.getX(k), p.getZ(k)); p.setY(k, p.getY(k) * (0.42 + 0.06 * Math.cos(a * 12))); } g.translate(0, 0, up ? 1.9 : 0).rotateX(up ? -0.95 : 0.06).rotateX(up ? 0 : Math.PI).translate(0, up ? 0.7 : 0.95, 0); g.computeVertexNormals(); return paint(g, up ? '#f3c6cf' : '#e9b2c4'); }), glow: [paint(new THREE.SphereGeometry(0.62, 12, 9).translate(0, 1.25, 0.9), '#dff2ff')] }),
+};
+/** Half a rusted ship, bow at +x. */
+function hull(tone = '#7d4a34') {
+  const S = [[-13, 3.2], [-8, 3.8], [-1, 3.9], [6, 3], [11, 1.2], [14, 0.1]], pos = []; const P = ([x, w], side, up) => [x + (up ? (x > 5 ? 1.8 : 0) : 0), up ? 6.6 + (x > 5 ? (x - 5) * 0.16 : 0) : 0, side * w * (up ? 1 : 0.62)];
+  const quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...b, ...d, ...c);
+  for (let i = 0; i + 1 < S.length; i++) { for (const s of [-1, 1]) quad(P(S[i], s, 0), P(S[i + 1], s, 0), P(S[i], s, 1), P(S[i + 1], s, 1)); quad(P(S[i], -1, 1), P(S[i + 1], -1, 1), P(S[i], 1, 1), P(S[i + 1], 1, 1)); }
+  quad(P(S[0], -1, 0), P(S[0], 1, 0), P(S[0], -1, 1), P(S[0], 1, 1));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  return [paint(g, tone, (y) => (y < 2.6 ? 0.55 : 1))];
+}
+
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), Z = new THREE.Vector3();
+const at = (x, y, z, ry, k, ky = k, rz = 0) => M.compose(V.set(x, y, z), Q.setFromEuler(E.set(0, ry, rz, 'YXZ')), Z.set(k, ky, k)).clone();
+
+/** Puts a course's kit on its coast, builds the gateways of its hidden paths, and keeps what moves about them moving. */
+export class Dressing {
+  constructor(world, shore) {
+    this.world = world; this.track = world.track; this.shore = shore; this.feet = []; this.gates = []; this.sheets = []; this.carry = 0; this.count = 0;
+    this.rand = rng(world.theme.seed + 2300); this.mats = {};
+    for (const row of shore.theme.kit) this._row(...row);
+    for (const c of this.track.shortcuts) this._gate(c);
+  }
+  _std(double, ice) {
+    return (this.mats[`${double}${ice}`] ||= new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: ice ? 0.22 : 0.78, side: double ? THREE.DoubleSide : THREE.FrontSide, ...(ice ? { emissive: '#2b86c8', emissiveIntensity: 0.2 } : {}) }));
+  }
+  get _bright() { const { night, biome } = this.world.theme; return night ? 1.9 : biome === 'arctic' ? 1.5 : 1.15; }
+  _lamp() { return (this.mats.glow ||= new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); }
+
+  /** One kind of piece all along the coast, on both sides. */
+  _row(kind, every, chance, small, big) {
+    const { track: T, rand, world } = this, def = PIECE[kind](), list = [], lamps = [], span = T.last - T.first, ground = world.banks?.ground; if (!ground) return;
+    for (const side of [-1, 1]) for (let d = every * (0.3 + 0.4 * rand()); d < span - 10; d += every * (0.8 + 0.4 * rand())) {
+      const roll = rand(), u = lerp(...def.out, rand()), k = lerp(small, big, rand()), jig = rand() - 0.5, tone = rand(), s = T.first + d; if (roll > chance) continue;
+      const p = ground(s, side, u); if (!p) continue;
+      const near = T.at(s, 0, {}), face = def.along ? near.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2) : Math.atan2(near.x - p.x, near.z - p.z) + (def.rock || def.ice ? jig * 6 : jig * 0.5);
+      const tall = def.tall ? k * lerp(...def.tall, tone) : k, m = at(p.x, p.y - (def.sink || 0) * (def.rock ? 0.6 * k : k), p.z, face, k, tall, (def.tilt || 0) * (jig < 0 ? -1 : 1));
+      const c = new THREE.Color(def.rock ? def.tint || this._stone(s) : def.tones ? def.tones[Math.floor(tone * def.tones.length)] : '#ffffff').multiplyScalar(def.rock ? 0.75 + 0.5 * roll / chance : 1);
+      list.push({ m, c }); if (def.glow) lamps.push({ m, c: lit(def.lamps ? def.lamps[Math.floor(d / 90) % def.lamps.length] : '#ffffff', this._bright) });
+    }
+    this.count += list.length;
+    if (def.rock) { const g = world._rockGeo(def.rock, 0.26, 1); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); g.deleteAttribute('uv'); world._scatter(g, world.stone(), list, {}); return; }
+    world._scatter(join(def.solid), this._std(!!def.double, !!def.ice), list, { quiet: !!def.quiet });
+    if (def.glow) world._scatter(join(def.glow), this._lamp(), lamps, { quiet: true });
+  }
+  /** The ground's own rock at s. */
+  _stone(s) { const own = this.world.stages?.look(s)?.rock; return own ? own.clone().multiplyScalar(1.2) : this.world.tones.rock; }
+
+  // ---- hidden paths ----
+  /** The gateway at the mouth, just past the boards, and a lesser one where the path comes out. All of it is in one mesh per finish. */
+  _gate(c) {
+    const { track: T, world } = this, kind = this.shore.theme.gate, solid = [], ice = [], glow = [], root = new THREE.Group(), p = {}, q = {};
+    const frame = (s, last) => {
+      T.at(s, c.side * c.centre(s), p); T.at(s + 3, c.side * c.centre(s + 3), q); const yaw = Math.atan2(q.x - p.x, q.z - p.z), y = T.heightAt(s), w = c.hw + 1.4, o = { solid: [], ice: [], glow: [] };
+      this[`_${kind}`](o, w, last); const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(p.x, y, p.z);
+      for (const g of o.solid) solid.push(g.applyMatrix4(m)); for (const g of o.ice) ice.push(g.applyMatrix4(m)); for (const g of o.glow) glow.push(g.applyMatrix4(m));
+      return { x: p.x, y, z: p.z, yaw, w, s };
+    };
+    const { deep, gap } = { falls: { deep: 1 }, ice: { deep: 4, gap: 6.5 }, dock: { deep: 4, gap: 8 }, wreck: { deep: 5, gap: 5.5 }, mine: { deep: 5, gap: 6 }, torii: { deep: 5, gap: 7 }, basalt: { deep: 2, gap: 6 } }[kind];
+    const from = c.mouth + 11, room = c.exit - from - 24, step = Math.min(gap || 1, room / deep), mouth = frame(from, false); for (let i = 1; i < deep; i++) if (step > 2.5) frame(from + i * step, false);
+    frame(Math.max(from + 12, c.exit - 7), true);
+    // Two floating lamps on the way there, close together: the only pair on the water that nobody explains.
+    for (const [d, r] of [[46, 0.5], [22, 0.62]]) { const s = c.s0 - d, a = T.at(s, c.side * (T.bank(s, c.side) + 1.2), {}); solid.push(paint(cyl(0.7, 0.85, 0.6, 10, a.x, a.y + 0.15, a.z), '#3a4048'), paint(cyl(0.08, 0.1, 1.6, 6, a.x, a.y + 1, a.z), '#3a4048')); glow.push(paint(new THREE.SphereGeometry(r, 10, 7).translate(a.x, a.y + 2, a.z), kind === 'ice' || kind === 'dock' ? '#7af0ff' : '#ffc46a')); }
+    const put = (list, mat, shade) => { if (!list.length) return; const m = new THREE.Mesh(join(list), mat); m.userData.quiet = !shade; root.add(m); };
+    put(solid, this._std(true, false), true); put(ice, this._std(true, true), true); put(glow, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, color: lit('#ffffff', this._bright) }), false);
+    if (kind === 'falls') this._curtain(root, mouth, '#dff7ff', 0.62);
+    world.scene.add(root); world.stages?.keep(root, { center: mouth, radius: c.len }); this.gates.push({ c, mouth, kind });
+  }
+  /** A natural arch, stone by stone: radius w, open below. */
+  _arch(w, tones, { rise = 1.05, thick = 3.2, rows = 2, n = 15, sides = 6 } = {}) {
+    const { rand } = this, out = [];
+    for (let r = 0; r < rows; r++) for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI, R = w + thick * 0.45, x = Math.cos(a) * R, y = Math.max(-1, Math.sin(a) ** 0.8 * (R * rise + 1.5) - 0.4), k = thick * (0.72 + 0.3 * rand() + 0.25 * Math.abs(Math.cos(a))); out.push(paint(new THREE.DodecahedronGeometry(k * 0.86, 0).rotateY(rand() * 6).scale(1, 0.95, 1.1).translate(x, y + k * 0.1, (r - (rows - 1) / 2) * thick * 1.05), tones[Math.floor(rand() * tones.length)], () => 1)); }
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) out.push(paint(cyl(thick * 0.6, thick * 0.95, 7, sides).rotateY(rand() * 3).translate(s * (w + thick * (0.55 + i * 0.4)), -1, (i - 1) * thick * 0.9), tones[i % tones.length]));
+    return out;
+  }
+  _tones() { const s = new THREE.Color(this._stone(this.track.shortcuts[0]?.s0 || 0)); return [1.1, 0.88, 1.28].map((k) => s.clone().multiplyScalar(k)); }
+  _falls(o, w) { o.solid.push(...this._arch(w, this._tones(), { thick: 3.6, rise: 1.0 })); const { rand } = this; for (let i = 0; i < 9; i++) { const a = 0.35 + (i / 8) * 2.44; o.solid.push(paint(ball(1.2 + rand(), Math.cos(a) * (w + 2), Math.sin(a) * (w + 4.4) + 0.6, (rand() - 0.5) * 3, 0.6), ['#3f8a35', '#5b9c3a', '#2f6f3a'][i % 3])); } }
+  _ice(o, w, last) {
+    for (let i = 0; i <= 12; i++) { const a = (i / 12) * Math.PI, k = 2.2 + this.rand() * 0.9, y = Math.sin(a) * (w + 2.6); o.ice.push(paint(cyl(k * 0.7, k, 5.2, 5).rotateZ(a - Math.PI / 2 + (this.rand() - 0.5) * 0.3).translate(Math.cos(a) * (w + 2.2), Math.max(-0.5, y), (this.rand() - 0.5) * 2), ['#bfe6fb', '#8accf0', '#e2f5ff'][i % 3])); if (i > 2 && i < 10) o.ice.push(paint(cone(0.42, 2.2 + this.rand() * 1.4, 5).rotateX(Math.PI).translate(Math.cos(a) * (w - 0.3), Math.max(5.6, Math.sin(a) * (w + 0.4)), 0), '#d8f2ff')); }
+    if (!last) for (const s of [-1, 1]) o.glow.push(paint(ball(0.5, s * (w - 0.1), 1.8, 1, 1.6), '#4fd2ff'));
+  }
+  _dock(o, w, last) {
+    for (const s of [-1, 1]) { o.solid.push(paint(box(1.3, 14, 1.3, s * (w + 0.6), 3, 0), '#2a3348')); o.glow.push(paint(box(0.18, 8.4, 0.3, s * (w - 0.12), 4.4, 0), last ? '#36f2a0' : '#ff3fae')); }
+    o.solid.push(paint(box(w * 2 + 3, 2.5, 2.4, 0, 10.6, 0), last ? '#2f8a66' : '#c8472f'), paint(box(w * 2 + 5, 0.4, 3.4, 0, 9.2, 0), '#1c2333')); o.glow.push(paint(box(w * 2 - 1, 0.16, 0.3, 0, 8.9, 0), '#22d8ff'));
+  }
+  _wreck(o, w, last) {
+    const rust = ['#7d4a34', '#5f3a2b', '#8f5a3c'], N = 9; for (const s of [-1, 1]) for (let i = 0; i < N; i++) { const a = [w * (1.02 - 0.42 * (i / N) ** 2.2), -2 + (i / N) * 12.4], i1 = i + 1, b = [w * (1.02 - 0.42 * (i1 / N) ** 2.2), -2 + (i1 / N) * 12.4]; o.solid.push(paint(bar([s * a[0], a[1], 0], [s * b[0], b[1], 0], 0.42, 4), rust[i % 3])); if (!last && i !== 4 && this.rand() < 0.62) o.solid.push(paint(box(0.16, 1.32, 5, s * (a[0] + b[0]) * 0.5, (a[1] + b[1]) / 2, 2.6), rust[(i + 1) % 3])); }
+    o.solid.push(paint(box(w * 1.3, 0.7, 0.7, 0, 10.2, 0), rust[1])); o.glow.push(paint(ball(0.34, 0, 9.5, 0), last ? '#7dffb0' : '#ffb54a'));
+  }
+  _mine(o, w, last) {
+    for (const s of [-1, 1]) { o.solid.push(paint(bar([s * (w + 1.6), -4, 0], [s * (w + 0.1), 10, 0], 0.5, 6), '#7a5233'), paint(bar([s * (w + 0.4), 6.6, 0], [s * (w - 3), 9.8, 0], 0.26), '#5f3f28')); o.glow.push(paint(ball(0.36, s * (w - 1.4), 8.4, 0), '#ffb54a')); }
+    o.solid.push(paint(box(w * 2 + 5, 0.95, 0.95, 0, 10.2, 0), '#8a6240'), paint(box(w * 2 + 3, 0.3, 6, 0, 11, 3), '#6d4a30')); if (!last) o.solid.push(paint(box(0.24, 0.3, 6.2, -1.1, 11.4, 3), '#4a4f58'), paint(box(0.24, 0.3, 6.2, 1.1, 11.4, 3), '#4a4f58'));
+  }
+  _torii(o, w) {
+    for (const s of [-1, 1]) o.solid.push(paint(bar([s * (w + 0.9), -4, 0], [s * (w + 0.2), 9.6, 0], 0.62, 10), '#d8412b'), paint(cyl(0.85, 0.95, 1.6, 10, s * (w + 0.8), 0.4, 0), '#1f1c22'));
+    o.solid.push(paint(box(w * 2 + 3.4, 0.75, 0.7, 0, 8, 0), '#d8412b'), paint(box(w * 2 + 5.6, 0.8, 1, 0, 9.9, 0), '#d8412b'), paint(box(w * 2 + 6.8, 0.42, 1.4, 0, 10.5, 0), '#1f1c22'), paint(box(1.6, 1.4, 0.3, 0, 8.95, 0), '#1f1c22')); for (const s of [-1, 1]) o.glow.push(paint(new THREE.SphereGeometry(0.55, 10, 7).scale(1, 1.25, 1).translate(s * (w - 1.4), 6.9, 0), '#ff9a58'));
+  }
+  _basalt(o, w, last) {
+    const tone = this._tones(), { rand } = this; for (let r = 0; r < 2; r++) for (let i = 0; i <= 18; i++) { const u = (i / 18) * 2 - 1, x = u * (w + 3), up = (w + 2.4) * Math.sqrt(Math.max(0, 1 - Math.abs(u) ** 3.6)), end = Math.abs(u) > 0.86, h = end ? up + 9 : 3.6 + 3 * Math.abs(u) ** 3 + rand() * 1.6; o.solid.push(paint(cyl(1.05, 1.05, h, 6, x, end ? h / 2 - 5 : up + h / 2 - 0.6, (r - 0.5) * 1.9 + (i % 2) * 0.8), tone[Math.floor(rand() * 3)])); }
+    if (!last) for (const s of [-1, 1]) o.glow.push(paint(box(0.7, 9, 0.5, s * (w + 1.1), 3.4, -2.2), '#ff6a1c'), paint(box(0.3, 9.2, 0.55, s * (w + 1), 3.4, -2.25), '#ffd04a'));
+  }
+  /** Water pouring off an arch, with a gap in the middle wide enough to see the way through. */
+  _curtain(root, p, color, opacity) {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 128, 128); for (let i = 0; i < 150; i++) { x.fillStyle = `rgba(255,255,255,${0.05 + this.rand() * 0.28})`; const a = this.rand() * 128, y = this.rand() * 128, h = 20 + this.rand() * 80, w = 1 + this.rand() * 4; x.fillRect(a, y, w, h); x.fillRect(a, y - 128, w, h); }
+    const map = new THREE.CanvasTexture(c); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(1.4, 1); this.sheets.push(map);
+    const bits = []; for (const s of [-1, 1]) { const g = new THREE.PlaneGeometry(p.w * 0.72, 11, 6, 6).translate(s * p.w * 0.62, 5, -1.9), q = g.attributes.position; for (let i = 0; i < q.count; i++) { const e = clamp((Math.abs(q.getX(i)) - p.w * 0.26) / (p.w * 0.74), 0, 1), top = Math.cos(e * 1.25) * (p.w + 0.6); q.setY(i, Math.min(q.getY(i), top)); } bits.push(g); }
+    const m = new THREE.Mesh(join(bits), new THREE.MeshBasicMaterial({ alphaMap: map, color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide })); m.position.set(p.x, p.y, p.z); m.rotation.y = p.yaw; m.renderOrder = 4; root.add(m);
+  }
+
+  /** Mist and embers at the mouths, when a player is near enough to wonder about them. */
+  update(time, dt, boats, particles) {
+    for (const m of this.sheets) m.offset.y = (time * 0.75) % 1;
+    if (dt <= 0) return; const R = Math.random;
+    for (const { mouth: p, kind } of this.gates) {
+      if (!boats.some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 190)) continue; const cx = Math.cos(p.yaw), cz = -Math.sin(p.yaw);
+      const wet = kind === 'falls', hot = kind === 'basalt'; for (this.carry += dt * (wet ? 26 : 7); this.carry > 1; this.carry--) {
+        const s = (R() < 0.5 ? -1 : 1) * p.w * (wet ? 0.3 + R() * 0.65 : 0.8 + R() * 0.3); particles.emit(time, p.x + cx * s, p.y + 0.4, p.z + cz * s, (R() - 0.5) * 3, 1.5 + R() * 3, (R() - 0.5) * 3, 1 + R(), hot ? 0.3 + R() * 0.2 : 1.6 + R() * 2.2, hot ? SPARK_GOLD : wet && R() < 0.4 ? SPRAY : MIST);
+      }
+    }
+  }
+}

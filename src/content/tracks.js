@@ -15,6 +15,12 @@ const entrance = (shortcut, t, side) => [
   { type: 'barrier', shortcut, t, offset: side * .84, scale: 1 }
 ]
 
+// On a long course 3.5% is too far ahead: the gate would shut again. `lead` is the distance as t.
+const byway = (shortcut, t, side, lead) => [
+  { type: 'activator', shortcut, t: t - lead, offset: side * .52, scale: 1 },
+  { type: 'barrier', shortcut, t, offset: side * .84, scale: 1 }
+]
+
 const police = (name, firstSec, intervalSec, speed) =>
   ({ type: 'police', name, firstSec, intervalSec, speed, behavior: 'pursue' })
 const tour = (name, firstSec, intervalSec, speed) =>
@@ -183,11 +189,11 @@ export const SPRINTS = [
       [1280,80],[1420,240],[1600,320],[1820,320],[2030,240],[2210,100],[2390,70],[2580,70]],
     checkpoints: [.09,.19,.37,.48,.62,.74,.86,.95],
     elevation: profile([[0,0],[.1,0],[.45,62],[.51,62],[.55,0],[1,0]]),
-    shortcuts: [{ id: 'cinder', start: .24, end: .34, offset: 2.6 }],
+    shortcuts: [{ id: 'cinder', start: .24, end: .34, offset: -1.8 }],
     chaos: [creature('Caldera Ray', 33, 90, .85)],
     props: [
       boost(.035,0), rock(.115,-.94,1), rock(.14,.96,1.4), rock(.165,-.97,1.8),
-      ...entrance('cinder',.24,1), rock(.28,-.95,1.9), boost(.39,-.22),
+      ...entrance('cinder',.24,-1), rock(.28,.95,1.9), boost(.39,-.22),
       arch(.46), arch(.505), rock(.525,-.98,2), rock(.525,.98,2),
       red(.59,.48), ramp(.65,.28), boost(.79,-.38), ramp(.89,0,1.2)
     ],
@@ -204,15 +210,17 @@ export const SPRINTS = [
       [-240,-1930],[-50,-2040],[60,-2210],[60,-2410],[0,-2600],[0,-2800]],
     checkpoints: [.08,.17,.28,.39,.53,.64,.78,.88,.96],
     chaos: [tour('Last Ice Ferry', 19, 100, .52)],
+    shortcuts: [{ id: 'vault', start: .195, end: .295, offset: 1.65 }],
     props: [
+      ...byway('vault', .195, 1, .035),
       boost(.03,0), ...gate(.055), ...gate(.11), ramp(.135,-.24),
-      rock(.21,.96,1.5), red(.24,-.6), arch(.32), arch(.35), arch(.375),
+      rock(.155,.96,1.5), red(.24,-.6), arch(.32), arch(.35), arch(.375),
       boost(.405,.18), ramp(.442,.18,1.2), arch(.5),
       rock(.56,-.96,1.8), rock(.59,.97,1.6), boost(.62,-.32),
       rock(.67,.96,2), rock(.755,-.96,1.4), red(.81,.54), ramp(.905,-.18)
     ],
     collectables: [edge(.06,.66), air(.147,-.24), edge(.24,-.6), edge(.33,.7),
-      air(.454,.18), edge(.51,-.58), edge(.61,-.64), edge(.71,-.48), edge(.84,.7), air(.917,-.18)]
+      air(.454,.18), edge(.51,-.58), edge(.61,-.64), edge(.71,-.48), edge(.84,.7), air(.917,-.18), hidden(.249,'vault')]
   }),
   sprint({
     id: 'pearl-lagoon', name: 'Pearl Lagoon',
@@ -230,14 +238,16 @@ export const SPRINTS = [
       leg(1,'delta',true,'#fff1b2','#69c455','#227152','#917a62')
     ],
     chaos: [tour('Pearl Diver', 28, 80, .52)],
+    shortcuts: [{ id: 'grotto', start: .503, end: .572, offset: -1.7 }],
     props: [
+      ...byway('grotto', .503, -1, .022),
       boost(.025,0), ...gate(.095), ramp(.117,.24), boost(.18,-.24),
       rock(.255,-.95,1.8), rock(.272,.95,1.6), red(.32,.46), rock(.39,-.96,2),
       boost(.425,-.2), arch(.47), arch(.49), boost(.575,0), ...gate(.64), ramp(.705,-.2),
       boost(.77,-.2), rock(.81,.96,1.3), boost(.89,.22), ramp(.94,.22)
     ],
     collectables: [edge(.045,.6), air(.124,.24), edge(.2,-.52), edge(.32,.46), edge(.43,.6),
-      edge(.54,-.6), edge(.65,.44), air(.712,-.2), edge(.85,-.65), air(.947,.22)]
+      edge(.54,-.6), edge(.65,.44), air(.712,-.2), edge(.85,-.65), air(.947,.22), hidden(.538,'grotto')]
   }),
   sprint({
     id: 'neon-strait', name: 'Neon Strait',
@@ -257,14 +267,16 @@ export const SPRINTS = [
       leg(1,'beacons',false,'#4283ac','#355699','#292c63','#20234b')
     ],
     chaos: [police('Port Patrol', 46, 100, .9)],
+    shortcuts: [{ id: 'drydock', start: .4, end: .445, offset: -1.7 }],
     props: [
+      ...byway('drydock', .4, -1, .018),
       boost(.02,0), arch(.075), arch(.09), boost(.14,.2), ...gate(.21), red(.265,-.44),
       ramp(.335,0), boost(.395,0), rock(.45,.97,2), rock(.47,-.97,2),
       boost(.515,.28), ramp(.59,.28,1.2), arch(.65), boost(.705,-.24),
       arch(.77), arch(.78), arch(.79), red(.835,.42), ...gate(.89), boost(.945,0)
     ],
     collectables: [edge(.065,-.6), edge(.16,.52), edge(.265,-.44), air(.341,0), edge(.415,.63),
-      edge(.53,-.62), air(.596,.28), edge(.72,-.55), edge(.835,.42), edge(.96,.55)]
+      edge(.53,-.62), air(.596,.28), edge(.72,-.55), edge(.835,.42), edge(.96,.55), hidden(.422,'drydock')]
   }),
   sprint({
     id: 'ember-traverse', name: 'Ember Traverse',
@@ -287,7 +299,9 @@ export const SPRINTS = [
       leg(1,'delta',true,'#fbd786','#79b93e','#368250','#735844')
     ],
     chaos: [creature('Ashwing', 37, 79, .86)],
+    shortcuts: [{ id: 'vent', start: .497, end: .538, offset: 1.65 }],
     props: [
+      ...byway('vent', .497, 1, .016),
       boost(.018,0), ramp(.065,.2), boost(.12,.2), rock(.18,-.96,2), rock(.21,.96,2),
       red(.235,-.46), arch(.29), boost(.34,.16), arch(.39), arch(.415),
       boost(.49,0), ...gate(.545), ramp(.59,-.3), boost(.64,-.3),
@@ -295,7 +309,7 @@ export const SPRINTS = [
       boost(.855,-.23), ramp(.9,0), boost(.95,0)
     ],
     collectables: [air(.07,.2), edge(.14,-.55), edge(.235,-.46), edge(.32,.62), edge(.4,-.58),
-      edge(.51,.6), air(.595,-.3), edge(.75,.4), edge(.82,-.65), air(.905,0)]
+      edge(.51,.6), air(.595,-.3), edge(.75,.4), edge(.82,-.65), air(.905,0), hidden(.517,'vent')]
   }),
   sprint({
     id: 'polar-passage', name: 'Polar Passage',
@@ -317,7 +331,9 @@ export const SPRINTS = [
       leg(1,'beacons',false,'#778bbf','#a2bbe2','#fffaff','#4d5482')
     ],
     chaos: [tour('Icebreaker', 36, 95, .54)],
+    shortcuts: [{ id: 'hulk', start: .445, end: .482, offset: 1.65 }],
     props: [
+      ...byway('hulk', .445, 1, .013),
       boost(.016,0), arch(.06), ramp(.093,-.22), boost(.14,-.22),
       rock(.175,.96,1.6), rock(.19,-.96,2), red(.22,.42), rock(.27,.95,1.8),
       boost(.305,0), ...gate(.345), ...gate(.38), boost(.415,-.22), ramp(.46,-.22),
@@ -326,7 +342,7 @@ export const SPRINTS = [
       rock(.815,-.95,1.8), boost(.85,.25), ...gate(.9), ramp(.93,.25), boost(.955,0)
     ],
     collectables: [air(.097,-.22), edge(.155,.56), edge(.22,.42), edge(.33,-.6), air(.464,-.22),
-      edge(.51,.59), air(.594,0), edge(.74,-.42), edge(.865,-.52), air(.934,.25)]
+      edge(.51,.59), air(.594,0), edge(.74,-.42), edge(.865,-.52), air(.934,.25), hidden(.463,'hulk')]
   })
 ]
 

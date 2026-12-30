@@ -195,7 +195,7 @@ One voice each, not Unstoppable John: pick stock or designed voices that fit the
 
 ### Music (Suno, optional)
 
-Not part of the ElevenLabs batches. The sprints and random tracks have no music of their own and play the menu track. The slots are `race-ember-falls`, `race-polar-relay`, `race-pearl-lagoon`, `race-neon-strait`, `race-ember-traverse`, `race-polar-passage` and `race-default`, each with an optional `-final`. Directions: `TRACK_SOUND`; how to cut them: ENGINE-NOTES.md, "Audio assets".
+Not part of the ElevenLabs batches. The sprints and random tracks have no recordings. Since v0.23 they play scores written in code (`src/engine/score.js`), one each. A recording in the slot replaces its score. Prompts: `docs/SOUNDTRACK.md`. The slots are `race-ember-falls`, `race-polar-relay`, `race-pearl-lagoon`, `race-neon-strait`, `race-ember-traverse`, `race-polar-passage` and `race-default`, each with an optional `-final`. Directions: `TRACK_SOUND`; how to cut them: ENGINE-NOTES.md, "Audio assets".
 
 ## Not on the list
 

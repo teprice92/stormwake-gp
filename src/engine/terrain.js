@@ -1,5 +1,5 @@
 // Land and water that follow a course's heights: canyon banks along raised and sunken stretches, the rock between the course
-// and its hidden paths, and waterfalls. Flat courses without hidden paths get none of it.
+// and its hidden paths, the coast along the stretches at sea level (its line comes from shores.js), and waterfalls.
 import * as THREE from 'three';
 import { hugMaterial } from './water.js';
 import { MIST, SPRAY } from './particles.js';
@@ -10,10 +10,11 @@ const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
 /** Slow bumps along the bank, 0..1: low sills to look out over, and tall bluffs. */
 const roll = (s, k) => clamp(0.5 + 0.34 * Math.sin(s * 0.031 + k * 9) + 0.26 * Math.sin(s * 0.083 + k * 23) + 0.14 * Math.sin(s * 0.19 + k * 5), 0, 1);
 
-/** Returns {mesh, spots, feet}: the banks, places for plants on them, and points along the waterline. Null if there is nothing to build. */
+/** Returns {mesh, spots, feet, ground}: the banks, places for plants on them, points along the waterline, and what is underfoot. Null if there
+ *  is nothing to build. `look.shore`: the Shore to follow where the water is at sea level. Without one that is left open. */
 export function buildBanks(track, look, night) {
   const L = track.length, rows = Math.round((track.last - track.first) / ROW), pos = [], col = [], spots = [], feet = [], glow = [];
-  const p = {}, loc = {}, lim = {}, t = new THREE.Color(), a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
+  const p = {}, loc = {}, lim = {}, kept = { '-1': [], 1: [] }, { shore } = look, t = new THREE.Color(), a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
   let { low, mid, high, rock } = look;          // `at(s)`: other colours along the way
   /** Keep land out of the water, this stretch's or any other's. */
   const sink = (v) => {
@@ -46,18 +47,20 @@ export function buildBanks(track, look, night) {
       if (look.at) ({ low, mid, high, rock } = look.at(s));
       // How much bank there is here: all of it beside high, low or hidden water, none beside the open sea.
       let rise = 0; if (track.h) for (let d = -24; d <= 24; d += 6) rise = Math.max(rise, Math.abs(track.heightAt(s + d)));
-      const hid = c ? smooth(c.mouth - 14, c.mouth + 8, w) * (1 - smooth(c.exit - 8, c.exit + 14, w)) : 0, much = Math.max(smooth(0.8, 4, rise), hid);
+      const hid = c ? smooth(c.mouth - 14, c.mouth + 8, w) * (1 - smooth(c.exit - 8, c.exit + 14, w)) : 0, high1 = Math.max(smooth(0.8, 4, rise), hid), coast = shore && high1 < 1 ? shore.cover(s, side) : 0, much = Math.max(high1, coast);
       let row = null;
       if (much > 0.02) {
-        const foot = track.bank(s, side) + lerp(9.6, 1.9, hid), bump = roll(s, side * 3 + 1), top = Math.max(h, 0) + lerp(1.3 + 9.5 * bump ** 1.6, 4.5 + 6 * bump, hid);
+        const low1 = shore ? 1 - hid : 0, form = shore?.coast, foot = track.bank(s, side) + lerp(9.6, 1.9, hid) + (coast ? coast * (1 - high1) * shore.back(s, side) : 0), bump = roll(s, side * 3 + 1);
+        const usual = 1.3 + 9.5 * bump ** 1.6, top = Math.max(h, 0) + lerp(low1 ? lerp(usual, form.base + form.amp * bump ** form.pow, low1) : usual, 4.5 + 6 * bump, hid), rim = low1 ? lerp(4.5, form.cliff, low1) : 4.5, built = low1 && form.flat ? low1 : 0;
         const run = (top + 4) * 0.9, sea = Math.min(h, 0) - 4;
-        const cross = [[-3, h - 5], [0.3, h + 0.7], [1.8, lerp(h, top, 0.55)], [4.5, top], [11, top + 1.6 * hash(i, side) - 0.4], [18, top - 1.6], [18 + run * 0.45, lerp(top, -4, 0.5)], [18 + run, -4]];
+        const cross = [[-3, h - 5], [0.3, h + 0.7], [rim * 0.4, lerp(h, top, 0.55)], [rim, top], [Math.max(11, rim + 5), top + (1.6 * hash(i, side) - 0.4) * (1 - built)], [18, top - 1.6 * (1 - built)], [18 + run * 0.45, lerp(top, -4, 0.5)], [18 + run, -4]];
         row = { base: h, v: cross.map(([d, y], j) => {
-          const jag = j > 1 && j < 7 ? 1 : 0; track.at(s, side * (foot + d + jag * 1.6 * (hash(i, j + side * 9) - 0.5)), p);
+          const jag = j > 1 && j < 7 ? 1 - built : 0; track.at(s, side * (foot + d + jag * 1.6 * (hash(i, j + side * 9) - 0.5)), p);
           return sink([p.x, lerp(sea, y, much) + jag * 1.2 * (hash(j, i + side * 7) - 0.5), p.z, false]);
         }) };
+        kept[side][i] = much > 0.85 ? row.v : null;
         if (much > 0.6) {
-          const f = row.v[1]; if (!f[3]) feet.push({ x: row.v[3][0], z: row.v[3][2], r: 4.4 });
+          const f = row.v[1]; if (!f[3]) feet.push({ x: row.v[3][0], z: row.v[3][2], r: Math.max(2, Math.hypot(row.v[3][0] - f[0], row.v[3][2] - f[2]) + 0.2) });
           const g = row.v[4 + (i % 2)]; if (i % 2 && !g[3] && hash(i, side + 40) < 0.62 && g[1] > 2) spots.push({ x: g[0], y: g[1], z: g[2] });
         }
         if (night && last) { const A = last.v[3], B = row.v[3]; if (!A[3] && !B[3]) glow.push(A[0], A[1] + 0.12, A[2], B[0], B[1] + 0.12, B[2], A[0], A[1] + 0.6, A[2], B[0], B[1] + 0.12, B[2], B[0], B[1] + 0.6, B[2], A[0], A[1] + 0.6, A[2]); }
@@ -87,7 +90,15 @@ export function buildBanks(track, look, night) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(glow, 3));
     strips = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff2fa8').multiplyScalar(1.5), side: THREE.DoubleSide }));
   }
-  return { mesh, strips, spots, feet };
+  /** The top of the bank at s: `u` 0 at its edge over the water, 1 well back. Null where there is no solid ground. */
+  const ground = (s, side, u) => {
+    const i = Math.round((s - track.first) / ((track.last - track.first) / rows)), v = kept[side][track.open ? i : ((i % rows) + rows) % rows]; if (!v) return null;
+    const q = clamp(u, 0, 1) * 2, j = Math.min(1, Math.floor(q)), a = v[3 + j], b = v[4 + j], f = q - j; if (a[3] || b[3] || v[2][3]) return null;
+    if (u < 0) { const e = v[1], k = a[1] - e[1] > 4 ? 1 : Math.min(1, -u * 4);        // on the slope to the water, or at the foot of a cliff
+      return { x: lerp(a[0], e[0], k), y: lerp(a[1], e[1], k), z: lerp(a[2], e[2], k) }; }
+    return { x: lerp(a[0], b[0], f), y: lerp(a[1], b[1], f), z: lerp(a[2], b[2], f) };
+  };
+  return { mesh, strips, spots, feet, ground };
 }
 
 /** White water down every fall. The moving water grid gets too coarse to hold a cliff's edge at a distance, so each fall has its own fixed sheet. */

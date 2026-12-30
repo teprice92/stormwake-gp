@@ -137,3 +137,91 @@ Build anticipation from Three to One, each under a second. Punch Go on the downb
 | Boost ready! | `assets/audio/vo-boost.mp3` |
 | Big air! | `assets/audio/vo-big-air.mp3` |
 | Wrong way! | `assets/audio/vo-wrong-way.mp3` |
+
+## Sprints (v0.23, not generated)
+
+The game plays written scores for these until a recording fills the slot (`race-<id>`, `race-<id>-final`). Tempo and key are those of the scores.
+
+### Ember Falls
+
+```text
+Instrumental only, no vocals or lyrics. Arcade powerboat racing, 136 BPM, A dorian, 4/4. Volcanic river, quick hand drums and interlocking wooden mallets over a climbing synth pulse, low toms like falling water. Launch on beat one, alternate hook and response every eight bars. Seamless 64-bar loop, drive through the turnaround into beat one, no intro or fade.
+```
+
+### Ember Falls · Final Stretch
+
+```text
+Instrumental only, no vocals or lyrics. Arcade powerboat racing, 136 BPM, A dorian, 4/4. Volcanic river, quick hand drums and interlocking wooden mallets over a climbing synth pulse, low toms like falling water. Final lap, keep the hook and chord cycle, add sixteenth-note shakers, octave mallet answers and tom rolls. Seamless 64-bar loop, drive through the turnaround into beat one, no intro or fade.
+```
+
+### Polar Relay
+
+```text
+Instrumental only, no vocals or lyrics. Arcade powerboat racing, 172 BPM, C sharp minor, 4/4. Night-time arctic drum and bass, deep steady sub, sparse radio-like plucks and a lonely signal motif. Launch on beat one, alternate hook and response every eight bars. Seamless 64-bar loop, drive through the turnaround into beat one, no intro or fade.
+```
+
+### Polar Relay · Final Stretch
+
+```text
+Instrumental only, no vocals or lyrics. Arcade powerboat racing, 172 BPM, C sharp minor, 4/4. Night-time arctic drum and bass, deep steady sub, sparse radio-like plucks and a lonely signal motif. Final lap, keep the hook and chord cycle, add chopped double-time breaks, a rising siren synth and plucks an octave up. Seamless 64-bar loop, drive through the turnaround into beat one, no intro or fade.
+```
+
+### Pearl Lagoon
+
+```text
+Instrumental only, no vocals or lyrics. Arcade powerboat racing, 112 BPM, D major, 4/4. Sunlit lagoon groove, syncopated steel pans trading short phrases with muted guitar over a light kick. Launch on beat one, alternate hook and response every eight bars. Seamless 64-bar loop, drive through the turnaround into beat one, no intro or fade.
+```
+
+### Pearl Lagoon · Final Stretch
+
+```text
+Instrumental only, no vocals or lyrics. Arcade powerboat racing, 112 BPM, D major, 4/4. Sunlit lagoon groove, syncopated steel pans trading short phrases with muted guitar over a light kick. Final lap, keep the hook and chord cycle, add shaker sixteenths, pan harmonies in thirds and a busier bass. Seamless 64-bar loop, drive through the turnaround into beat one, no intro or fade.
+```
+
+### Neon Strait
+
+```text
+Instrumental only, no vocals or lyrics. Arcade powerboat racing, 132 BPM, F minor, 4/4. Midnight harbour electro, clipped drums, bright arpeggios riding a rolling square bass, glassy lead. Launch on beat one, alternate hook and response every eight bars. Seamless 64-bar loop, drive through the turnaround into beat one, no intro or fade.
+```
+
+### Neon Strait · Final Stretch
+
+```text
+Instrumental only, no vocals or lyrics. Arcade powerboat racing, 132 BPM, F minor, 4/4. Midnight harbour electro, clipped drums, bright arpeggios riding a rolling square bass, glassy lead. Final lap, keep the hook and chord cycle, add open hats, stacked octave arpeggios and a distorted bass double. Seamless 64-bar loop, drive through the turnaround into beat one, no intro or fade.
+```
+
+### Ember Traverse
+
+```text
+Instrumental only, no vocals or lyrics. Arcade powerboat racing, 124 BPM, G minor, 4/4. Epic volcanic run, layered floor toms, rising brass ostinato and sharp marimba accents. Launch on beat one, alternate hook and response every eight bars. Seamless 64-bar loop, drive through the turnaround into beat one, no intro or fade.
+```
+
+### Ember Traverse · Final Stretch
+
+```text
+Instrumental only, no vocals or lyrics. Arcade powerboat racing, 124 BPM, G minor, 4/4. Epic volcanic run, layered floor toms, rising brass ostinato and sharp marimba accents. Final lap, keep the hook and chord cycle, add double-time toms, high brass answers and cymbal swells. Seamless 64-bar loop, drive through the turnaround into beat one, no intro or fade.
+```
+
+### Polar Passage
+
+```text
+Instrumental only, no vocals or lyrics. Arcade powerboat racing, 140 BPM, E minor, 4/4. Glassy bell patterns over rapid broken beats and sustained bowed bass, wide and cold. Launch on beat one, alternate hook and response every eight bars. Seamless 64-bar loop, drive through the turnaround into beat one, no intro or fade.
+```
+
+### Polar Passage · Final Stretch
+
+```text
+Instrumental only, no vocals or lyrics. Arcade powerboat racing, 140 BPM, E minor, 4/4. Glassy bell patterns over rapid broken beats and sustained bowed bass, wide and cold. Final lap, keep the hook and chord cycle, add sixteenth hats, bell octaves and a pulsing string ostinato. Seamless 64-bar loop, drive through the turnaround into beat one, no intro or fade.
+```
+
+### Random and editor courses (`race-default`)
+
+```text
+Instrumental only, no vocals or lyrics. Arcade powerboat racing, 128 BPM, C minor, 4/4. Steady four-on-the-floor kick with warm synth chords, a rolling bass line and a bold simple lead. Launch on beat one, alternate hook and response every eight bars. Seamless 64-bar loop, drive through the turnaround into beat one, no intro or fade.
+```
+
+### Random and editor courses (`race-default`) · Final Lap
+
+```text
+Instrumental only, no vocals or lyrics. Arcade powerboat racing, 128 BPM, C minor, 4/4. Steady four-on-the-floor kick with warm synth chords, a rolling bass line and a bold simple lead. Final lap, keep the hook and chord cycle, add open hats, claps on every beat and the lead in octaves. Seamless 64-bar loop, drive through the turnaround into beat one, no intro or fade.
+```

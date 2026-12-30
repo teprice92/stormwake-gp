@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { BoatView } from './boatView.js';
-import { createBoatModel, bodyMaterial } from './boatModel.js';
+import { bodyMaterial } from './boatModel.js';
 import { liveryTexture } from './boatLivery.js';
 import { box, sides } from './boatShapes.js';
-import { skin, half, oval, tube, foil, prim, nameBoard, finish, merge, LAMP, SELF } from './boatGeo.js';
+import { skin, half, oval, tube, foil, prim, nameBoard, finish, merge, LAMP, SELF, GRIP } from './boatGeo.js';
 import { hugMaterial } from './water.js';
 import { plainDepth } from './glsl.js';
 import { SWELL } from './chaos.js';
@@ -19,13 +19,46 @@ const LANE = { police: '#3f7bff', tour: '#ffc24a', creature: '#ff5a3c' };
 // ---- models ----
 const still = (o) => ({ lift: 0, trim: 0, deploy: 0, burn: 0, jets: [], cues: [], update() {}, ...o });
 
+let cutter;
+/** A harbour patrol cutter at racing-boat size, so it can wear a livery: deep-V hull with a rubbing collar, raked pilothouse with glass all round,
+ *  radar arch with its dome and aerials, light bar, searchlight, boarding platform and a pair of outboards. */
+function patrolShape() {
+  if (cutter) return cutter;
+  const paint = finish('#ffffff', 0.05, 0.3, 1), under = finish('#0b1d44', 0, 0.45, 0.6), navy = finish('#12357f', 0.1, 0.32, 1), white = finish('#eef2f7', 0, 0.35, 0.8), deck = finish('#5b6672', 0, 0.85, 0, 0, GRIP), rubber = finish('#15181d', 0, 0.75), glass = finish('#07131f', 0.6, 0.06, 1), steel = finish('#c9d3da', 0.9, 0.25), hot = finish('#ff7a1a', 0, 0.45, 0.4), lamp = finish('#000000', 0, 1, 0, LAMP), sign = finish('#ffffff', 0, 0.5, 0, SELF), out = [];
+  // Hull: keel, chine with a spray rail, flared topsides, and a sheer that climbs to the bow.
+  const sec = (z, k, c, cy, w, top) => half(z, [[0, k], [c * 0.55, k + (cy - k) * 0.5], [c, cy], [c + 0.05, cy + 0.05], [w, top], [w - 0.1, top + 0.02], [0, top + 0.04]]);
+  out.push(skin([sec(-3.4, -0.42, 1.12, -0.02, 1.36, 0.58), sec(-1.6, -0.5, 1.14, 0, 1.44, 0.62), sec(0.6, -0.48, 1.02, 0.06, 1.42, 0.7), sec(2.2, -0.32, 0.68, 0.2, 1.1, 0.84), sec(3.3, 0, 0.26, 0.42, 0.52, 0.98), sec(3.95, 0.5, 0.03, 0.74, 0.06, 1.08)], paint, { creases: [2, 3, 4, 5, 7, 8, 9, 10], along: 5, around: 2, under }));
+  out.push(box(2.36, 0.03, 2.1, deck, 0, 0.66, -2.35), box(1.5, 0.03, 1.1, deck, 0, 0.86, 2.0), box(0.62, 0.07, 0.56, white, 0, 0.93, 2.1), box(0.5, 0.02, 0.44, glass, 0, 0.975, 2.1));
+  // Pilothouse: a base, a band of glass that leans in, and a roof with an eyebrow over the windscreen.
+  const house = (y0, y1, w0, w1, zf0, zf1, zb0, zb1, mat) => { const P = (w, y, z) => [w, y, z], g = new THREE.BufferGeometry(), v = [], q = (a, b, c, d) => v.push(...a, ...b, ...c, ...a, ...c, ...d); const A = P(-w0, y0, zf0), B = P(w0, y0, zf0), C = P(w1, y1, zf1), D = P(-w1, y1, zf1), E = P(-w0, y0, zb0), F = P(w0, y0, zb0), G = P(w1, y1, zb1), H = P(-w1, y1, zb1); q(A, B, C, D); q(F, E, H, G); q(B, F, G, C); q(E, A, D, H); q(D, C, G, H); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array((v.length / 3) * 2).fill(0), 2)); g.computeVertexNormals(); return prim(g, mat); };
+  out.push(house(0.62, 1.16, 1.0, 0.98, 1.5, 1.34, -1.3, -1.26, white), house(1.16, 1.7, 0.97, 0.82, 1.32, 0.72, -1.24, -1.12, glass), house(1.7, 1.82, 0.92, 0.88, 0.95, 0.86, -1.32, -1.26, white), house(0.98, 1.1, 1.012, 1.006, 1.42, 1.38, -1.31, -1.3, navy));
+  out.push(prim(new THREE.BoxGeometry(0.05, 0.62, 0.05), white, 0, 1.43, 1.02, -0.84));
+  // Radar arch behind it, with the dome, a bar aerial, two whips and the searchlight on the roof.
+  out.push(tube([[-1.06, 0.66, -1.75], [-0.94, 1.75, -1.62], [-0.72, 2.2, -1.5], [0.72, 2.2, -1.5], [0.94, 1.75, -1.62], [1.06, 0.66, -1.75]], 0.075, navy, 30, 8), box(1.3, 0.05, 0.34, navy, 0, 2.28, -1.5), prim(new THREE.SphereGeometry(0.24, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), white, 0.34, 2.33, -1.5, 0, 0, 0, 1, 0.9, 1), prim(new THREE.CylinderGeometry(0.24, 0.24, 0.07, 14), white, 0.34, 2.31, -1.5), prim(new THREE.CylinderGeometry(0.06, 0.08, 0.16, 8), steel, -0.34, 2.38, -1.5), box(0.62, 0.07, 0.1, white, -0.34, 2.49, -1.5, 0, 0.5), prim(new THREE.CylinderGeometry(0.11, 0.09, 0.2, 12), steel, 0, 1.95, 0.62, Math.PI / 2), prim(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 12), lamp, 0, 1.95, 0.73, Math.PI / 2), box(1.24, 0.07, 0.34, rubber, 0, 1.85, 0.05));
+  // Engines, platform and what a crew needs.
+  out.push(box(2.0, 0.08, 0.5, deck, 0, 0.2, -3.6), nameBoard(1.7, 0.27, 0, 0.42, -3.43, 0, sign), box(0.5, 0.34, 0.7, navy, 0, 0.84, -2.2), prim(new THREE.TorusGeometry(0.2, 0.06, 7, 16), hot, 0, 1.36, -1.335));
+  sides((s) => {
+    out.push(tube([[s * 1.36, 0.56, -3.4], [s * 1.47, 0.59, -1.6], [s * 1.45, 0.67, 0.6], [s * 1.13, 0.81, 2.2], [s * 0.54, 0.95, 3.32], [0, 1.05, 4.0]], 0.085, rubber, 26, 8));
+    const board = nameBoard(1.56, 0.25, 0, 0, 0, 0, sign); board.rotateY((-s * Math.PI) / 2).translate(s * 1.022, 0.8, 0.05); out.push(board);
+    for (const z of [-0.5, 0.18]) out.push(box(0.035, 0.6, 0.05, white, s * 0.915, 1.42, z, 0, 0, s * 0.27));
+    out.push(tube([[s * 1.2, 0.86, 1.5], [s * 1.12, 1.24, 1.7], [s * 0.72, 1.36, 2.8], [s * 0.05, 1.46, 3.75]], 0.022, steel, 16, 5), tube([[s * 0.72, 0.94, 2.8], [s * 0.72, 1.36, 2.8]], 0.02, steel, 1, 5), tube([[s * 1.3, 0.62, -3.2], [s * 1.28, 1.05, -3.1], [s * 1.28, 1.05, -2.0], [s * 1.3, 0.66, -1.9]], 0.024, steel, 12, 5), tube([[s * 0.9, 1.8, -1.2], [s * 1.02, 3.05, -1.7]], 0.012, rubber, 1, 4));
+    out.push(prim(new THREE.CylinderGeometry(0.1, 0.1, 0.42, 9), hot, s * 1.36, 0.36, -2.5), box(0.06, 0.06, 0.12, lamp, s * 0.96, 1.74, 0.5), box(0.2, 0.1, 0.04, lamp, s * 0.98, 0.42, -3.43));
+    out.push(skin([oval(-4.12, 0.26, 0.3, s * 0.48, 0.92, 0.5), oval(-3.95, 0.44, 0.5, s * 0.48, 0.92, 0.5), oval(-3.5, 0.46, 0.54, s * 0.48, 0.92, 0.5), oval(-3.3, 0.32, 0.36, s * 0.48, 0.92, 0.5)], navy, { along: 3, around: 2 }), box(0.22, 1.0, 0.3, rubber, s * 0.48, 0.2, -3.78), box(0.46, 0.05, 0.4, white, s * 0.48, 0.78, -3.7));
+  });
+  return (cutter = merge(out));
+}
+const FLASH = [new THREE.Color('#ff1420'), new THREE.Color('#1450ff')], DIM = new THREE.Color('#ffffff');
 function police(pass, night) {
-  const def = { id: 'chaos-police', name: pass.name, hull: 'mono', colors: { hull: '#f3f6fa', accent: '#123fb8' }, stats: { weight: 0.9, topSpeed: 1 } };
-  const m = createBoatModel(def, { number: 5, label: pass.name.toUpperCase(), night, kit: false }), lamps = ['#ff1420', '#1450ff'].map((c) => ({ c: new THREE.Color(c), m: new THREE.MeshBasicMaterial({ fog: false }) }));
-  m.group.scale.setScalar(1.28);
-  const bar = new THREE.BoxGeometry(0.52, 0.2, 0.3), pod = new THREE.BoxGeometry(0.26, 0.16, 0.05), junk = [bar, pod, ...lamps.map((l) => l.m)];
-  lamps.forEach((l, i) => { const s = i ? -1 : 1; for (const [g, x, y, z] of [[bar, 0.3, 1.82, -0.95], [pod, 0.82, 0.78, -3.13]]) { const q = new THREE.Mesh(g, l.m); q.position.set(s * x, y, z); m.group.add(q); } });
-  return { ...m, blink(t) { lamps.forEach((l, i) => l.m.color.copy(l.c).multiplyScalar((t * 2.4 + i * 0.5) % 1 < 0.5 ? ((t * 14) % 1 < 0.65 ? 5 : 1.2) : 0.12)); }, dispose() { m.dispose(); junk.forEach((o) => o.dispose()); } };
+  const def = { id: 'chaos-police', name: pass.name, colors: { hull: '#f3f6fa', accent: '#123fb8' } }, map = liveryTexture(def, 0, '5', pass.name.toUpperCase()), light = new THREE.Color('#ff4a5a'), mat = bodyMaterial(map, light, night ? 0.8 : 0.3), group = new THREE.Group(), mesh = new THREE.Mesh(patrolShape(), mat);
+  mat.uniforms.uLamp.value.set('#fff0d0').multiplyScalar(night ? 2.6 : 1.4); mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = DEPTH;
+  group.rotation.order = 'YXZ'; group.scale.setScalar(1.5); group.add(mesh);
+  // The light bar: three cells a side under clear covers, and a pair of strobes low on the bow and on the arch.
+  const cell = new THREE.BoxGeometry(0.17, 0.13, 0.26), pod = new THREE.BoxGeometry(0.15, 0.08, 0.05), glow = new THREE.SphereGeometry(1, 10, 8), lamps = [], junk = [cell, pod, glow];
+  sides((s) => { const c = FLASH[s > 0 ? 0 : 1], put = (g, x, y, z, k, o = {}) => { const m = new THREE.MeshBasicMaterial({ fog: false, ...o }), q = new THREE.Mesh(g, m); q.position.set(s * x, y, z); group.add(q); lamps.push({ m, c, k, s, halo: !!o.transparent, q }); junk.push(m); };
+    [0.12, 0.31, 0.5].forEach((x, i) => put(cell, x, 1.94, 0.05, i)); put(pod, 0.44, 0.78, 3.42, 1); put(pod, 0.62, 2.2, -1.68, 0); put(glow, 0.36, 1.98, 0.05, 3, { transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }); });
+  const blink = (t) => { for (const l of lamps) { const mine = (t * 2.4 + (l.s > 0 ? 0 : 0.5)) % 1 < 0.5, beat = (t * 14 + l.k * 0.33) % 1 < 0.6; if (l.halo) { l.m.color.copy(l.c); l.m.opacity = mine ? (night ? 0.42 : 0.24) : 0; l.q.scale.set(0.52, 0.34, 0.5); } else l.m.color.copy(l.c).lerp(DIM, mine && beat ? 0.12 : 0).multiplyScalar(mine ? (beat ? 4.5 : 1.1) : 0.16); } };
+  blink(0);
+  return still({ group, light, blink, dispose() { mat.dispose(); map.dispose(); junk.forEach((o) => o.dispose()); } });
 }
 
 let ferry;
@@ -46,7 +79,14 @@ function ferryShape() {
   for (let i = 0; i < 9; i++) out.push(box(2.36, 0.05, 0.445, i % 2 ? white : trim, 0, 2.44, -3.1 + i * 0.445));
   const shirts = ['#e8413c', '#2f7fd6', '#f5c23a', '#3fae6a', '#e77ab2', '#f0f0ea'].map((c) => finish(c, 0, 0.8)), skinTone = ['#f0c6a0', '#a86d44', '#6d4430'].map((c) => finish(c, 0, 0.8));
   for (let i = 0; i < 16; i++) { const x = (i % 4 - 1.5) * 0.55, z = -2.9 + Math.floor(i / 4) * 0.95 + (i % 3) * 0.1; out.push(box(0.24, 0.34, 0.18, shirts[(i * 5) % 6], x, 1.66, z), prim(new THREE.SphereGeometry(0.11, 7, 6), skinTone[i % 3], x, 1.94, z)); if (i % 5 === 0) out.push(box(0.07, 0.34, 0.07, skinTone[i % 3], x + 0.16, 2.0, z, 0, 0, -0.5)); }
-  out.push(nameBoard(2.0, 0.32, 0, 1.02, -3.13, 0, finish('#ffffff', 0, 0.5, 0, SELF)));
+  const sign = finish('#ffffff', 0, 0.5, 0, SELF), navy = finish('#1d4a6b', 0, 0.4, 0.6);
+  out.push(prim(new THREE.CylinderGeometry(0.17, 0.21, 0.62, 12), trim, 0, 2.72, 0.95, -0.14), prim(new THREE.CylinderGeometry(0.178, 0.182, 0.14, 12), white, 0, 2.82, 0.935, -0.14), prim(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 12), navy, 0, 3.04, 0.905, -0.14), box(1.5, 0.04, 1.3, navy, 0, 0.86, 2.55), prim(new THREE.CylinderGeometry(0.02, 0.03, 1.1, 5), steel, 0, 2.68, 1.62), nameBoard(2.0, 0.32, 0, 1.02, -3.13, 0, sign));
+  sides((s) => {
+    const board = nameBoard(1.7, 0.27, 0, 0, 0, 0, sign); board.rotateY((-s * Math.PI) / 2).translate(s * 1.235, 0.44, -1.4); out.push(board);
+    out.push(tube([[s * 1.16, 0.8, 2.0], [s * 0.98, 1.28, 2.2], [s * 0.6, 1.36, 3.0], [0, 1.44, 3.7]], 0.024, steel, 14, 5), prim(new THREE.CylinderGeometry(0.13, 0.13, 0.42, 10), white, s * 0.92, 1.62, 1.35, Math.PI / 2));
+    for (let i = 0; i < 8; i++) out.push(prim(new THREE.SphereGeometry(0.045, 6, 5), lamp, s * 1.17, 2.38 - 0.05 * (i % 2), -3.05 + i * 0.5));
+    out.push(tube([[0, 3.2, 1.62], [s * 0.6, 2.75, -0.9], [s * 1.1, 2.48, -3.3]], 0.012, steel, 8, 4));
+  });
   return (ferry = merge(out));
 }
 function tour(pass, night) {

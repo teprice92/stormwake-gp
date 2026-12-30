@@ -1,2 +1,2 @@
 /** Release version shown on the title screen. Bump with sw.js VERSION on every release. */
-export const VERSION = '0.22.0';
+export const VERSION = '0.23.0';

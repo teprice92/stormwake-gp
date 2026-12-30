@@ -18,7 +18,7 @@ export class ChaseCamera {
   constructor() {
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.3, 4000);
     this.look = new THREE.Vector3();
-    this.shake = 0; this.kick = 0; this.pull = 0; this.fall = 0; this.ready = false;
+    this.blast = 0; this.shake = 0; this.kick = 0; this.pull = 0; this.fall = 0; this.ready = false;
   }
 
   bump(p) { this.shake = Math.max(this.shake, reduced ? p * 0.15 : p); }
@@ -38,7 +38,9 @@ export class ChaseCamera {
     this.fall = damp(this.fall, boat.plunge ? clamp(0.35 - boat.vy / 32, 0, 1.4) : 0, boat.plunge ? 4 : 2.4, dt);
     this.swing = damp(this.swing, back ? Math.PI : 0, 20, dt);
     const s = clamp(spd / 55, 0, 1.3);
-    const dist = 8.6 + s * 1.3 + this.kick * 1.3 + this.fall * 2, h = 3.3 + s * 0.35 + this.fall * 1.6;
+    // Blown up: it draws back from the fire.
+    this.blast = this.ready ? damp(this.blast, boat.gone ? 1 : 0, 2.2, dt) : 0;
+    const dist = this.blast * 7 + 8.6 + s * 1.3 + this.kick * 1.3 + this.fall * 2, h = this.blast * 2.6 + 3.3 + s * 0.35 + this.fall * 1.6;
     const a = this.dir + this.swing, fx = Math.sin(a), fz = Math.cos(a);
     const x = boat.x - fx * dist, z = boat.z - fz * dist;
     let y = this.y + h;

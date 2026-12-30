@@ -9,6 +9,7 @@ import { Particles } from './particles.js';
 import { buildBanks, Falls } from './terrain.js';
 import { SIGHT, Stages } from './stages.js';
 import { Landmarks } from './landmarks.js';
+import { Dressing, Shore, themeOf } from './shores.js';
 import { landMaterial, soften } from './land.js';
 import { tileFor } from './models.js';
 import { resolveTheme } from './content.js';
@@ -39,6 +40,18 @@ function tint(geo, color, fn) {
   return g;
 }
 
+/** Where channel buoys belong: down the outside of bends, both sides of a hidden mouth's approach, and wherever the sea is open and nothing
+ *  else shows the edge. Nowhere else: the coast does that. */
+export function markSpots(track, shore) {
+  const out = [], last = { '-1': -1e9, 1: -1e9 }, sea = (s, side) => (track.h && Math.abs(track.heightAt(s)) > 2 ? 1 : shore ? shore.cover(s, side) : 0);
+  for (let s = track.first + 6; s < track.last - 6; s += 3) for (const side of [-1, 1]) {
+    const k = track.k[track.index(s)], bend = Math.abs(k) > 0.0055 && Math.sign(k) === -side, open = sea(s, side) < 0.5;
+    if (s - last[side] < (bend ? 34 : open ? 42 : 150)) continue;
+    last[side] = s; out.push({ s, side });
+  }
+  return out;
+}
+
 /** Everything visible for one track except the boats. */
 export class World {
   /** `scenery`: the content's direction for this track, or null. */
@@ -67,6 +80,7 @@ export class World {
     this._markers(th);
     this._props(th);
     this.stages?.build();
+    this.dressing = new Dressing(this, this.shore);
     this._shore(th);
     this._casters();
     this.weather = new WeatherView(this);
@@ -243,7 +257,10 @@ export class World {
       geos.forEach((g) => g.dispose());
     }
     this.islands = islands;
-    this.banks = buildBanks(track, { ...fair, at: this.stages && ((s) => this.stages.look(s) || fair) }, th.night);
+    if (themeOf(track.def.id, th.biome).coast === 'quay') for (const [k, c] of [[low, '#6a6f86'], [mid, '#7d8296'], [high, '#8b90a2'], [rock, '#5c6178']]) k.lerp(C(c), th.night ? 0.42 : 0.62);      // built of concrete
+    this.tones = fair; this.shore = new Shore(track, th.biome, this.stages && ((s) => this.stages.leg(s).set));
+    this.banks = buildBanks(track, { ...fair, shore: this.shore, at: this.stages && ((s) => this.stages.look(s) || fair) }, th.night);
+    const { wild = 1 } = this.shore.theme; if (this.banks && wild < 1) this.banks.spots = this.banks.spots.filter(() => rand() < wild);
     if (this.banks) { const { mesh } = this.banks; mesh.geometry = soften(mesh.geometry); mesh.material.dispose(); mesh.material = landMaterial(this, { strata: 0.9, grain: th.biome === 'neon' ? 0.4 : 1 }); if (this.stages) this.stages.cut(mesh); else this.scene.add(mesh); if (this.banks.strips) this.scene.add(this.banks.strips); }
     this.landmarks = this.direction && !this.stages ? new Landmarks(this, this.direction) : null;
     this._plants(B.plants, islands);
@@ -271,6 +288,9 @@ export class World {
     const cells = new Map(); for (const o of list) { const k = `${Math.floor(o.m.elements[12] / cell)},${Math.floor(o.m.elements[14] / cell)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(o); }
     for (const part of cells.values()) { const m = this._instances(geo, mat, part, plant); m.computeBoundingSphere(); m.frustumCulled = true; m.userData.quiet = quiet; }
   }
+
+  /** The ground's own material, for boulders that lie on it. */
+  stone() { return (this.boulder ||= landMaterial(this)); }
 
   _spots(islands, per, rLo, rHi, max, yMin = 1.6) {
     const out = [], { rand } = this;
@@ -386,22 +406,22 @@ export class World {
     return g;
   }
 
-  // Floating markers down both edges, chevrons on tight bends, checkpoint pylons.
+  // Floating marks where they say something, chevrons on tight bends, checkpoint pylons.
   _markers(th) {
     const { track } = this, tmp = {};
     const clear = (x, z) => track.distance(x, z) > track.half - 2.5;
     const spots = [], cols = [C(th.night ? '#ff2f7d' : '#ff4a1c'), C(th.night ? '#19e3ff' : '#ffffff')];
-    const span = track.last - track.first, n = Math.floor(span / 17);
-    for (let i = 0; i < n; i++) for (const side of [-1, 1]) {
-      const s = track.first + (i / n) * span;
+    for (const { s, side } of markSpots(track, this.shore)) {
+      const i = side > 0 ? 0 : 1;
       track.at(s, side * track.half, tmp);
       if (track.fallAt(s, 4, 0) || track.bank(s, side) > track.half + 4) continue;      // none down a fall, or across the mouth of a hidden path
-      if (clear(tmp.x, tmp.z)) spots.push({ x: tmp.x, z: tmp.z, m: M.identity().clone(), c: (i % 2 ? cols[1] : cols[0]).clone().multiplyScalar(th.night ? 1.6 : 1) });
+      if (clear(tmp.x, tmp.z)) spots.push({ s, x: tmp.x, z: tmp.z, m: M.identity().clone(), c: cols[i].clone().multiplyScalar(th.night ? 1.6 : 1) });
     }
-    const g = mergeGeometries([new THREE.SphereGeometry(0.85, 12, 8).toNonIndexed(), new THREE.ConeGeometry(0.5, 1.5, 10).translate(0, 1.2, 0).toNonIndexed()]);
+    // A channel buoy: float, tapered tower, day mark and lamp. One colour to a side, like in any harbour.
+    const g = mergeGeometries([new THREE.CylinderGeometry(0.95, 0.75, 0.7, 12).translate(0, 0.1, 0), new THREE.CylinderGeometry(0.22, 0.62, 1.7, 8).translate(0, 1.25, 0), new THREE.CylinderGeometry(0.46, 0.46, 0.8, 10).translate(0, 2.35, 0), new THREE.SphereGeometry(0.24, 8, 6).translate(0, 3, 0)].map((q) => q.toNonIndexed()));
     const m = shyInstances(1.8, 5)(th.night ? new THREE.MeshBasicMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.4 }));
     // They ride the waves, so they are kept apart from the scenery that never moves, and by stretch on a sprint.
-    const parts = new Map(), each = track.open ? Math.ceil(400 / 17) * 2 : Infinity; spots.forEach((o, i) => { const k = Math.floor(i / each) || 0; if (!parts.has(k)) parts.set(k, []); parts.get(k).push(o); });
+    const parts = new Map(), each = track.open ? 500 : Infinity; spots.forEach((o) => { const k = Math.floor(o.s / each) || 0; if (!parts.has(k)) parts.set(k, []); parts.get(k).push(o); });
     for (const part of parts.values()) {
       const mesh = new THREE.InstancedMesh(g, m, part.length), x = part.reduce((a, o) => a + o.x, 0) / part.length, z = part.reduce((a, o) => a + o.z, 0) / part.length, r = Math.max(...part.map((o) => Math.hypot(o.x - x, o.z - z)));
       part.forEach((o, i) => { mesh.setMatrixAt(i, o.m); mesh.setColorAt(i, o.c); }); mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(mesh);
@@ -521,7 +541,7 @@ export class World {
     [this.eyes, this.seen] = [this.seen, this.eyes]; this.seen.clear();
     this.weather.update(weather, dt, time, boats);          // first: it may set the sea
     this.uniforms.uTime.value = time; this.uniforms.uAmp.value = waveState.amp;
-    this.falls.update(time, dt, this.particles, (p) => this.near(p.x, p.z)); this.stages?.update(time, dt, boats); this.landmarks?.update(time, dt);
+    this.falls.update(time, dt, this.particles, (p) => this.near(p.x, p.z)); this.stages?.update(time, dt, boats); this.landmarks?.update(time, dt); this.dressing.update(time, dt, boats, this.particles);
     const w = {};
     for (const { g, o } of this.bob) {
       if (!this.near(o.x, o.z)) continue;

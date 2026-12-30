@@ -133,6 +133,7 @@ export class BoatView {
       this.ring.scale.setScalar(2.5 + (1 - Math.exp(-age * 2.2)) * (5 + 6 * u.uPower.value));
       if (age > 1.7) this.ring.visible = false;
     }
+    for (const m of [this.shadow, this.skirt]) m.visible = !b.gone;
     // Drawn blank on the first frames, or its shader would compile, and stall the game, on the first landing.
     if ((this.warm = (this.warm || 0) + 1) < 4) this.ring.visible = true;
     this._trail(time);

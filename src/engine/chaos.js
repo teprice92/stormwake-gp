@@ -259,6 +259,7 @@ export class Chaos {
   _bump(v, entries, time) {
     for (const e of entries) {
       const b = e.boat;
+      if (e.wreck || e.shield > 0) continue;
       if (Math.abs(b.x - v.x) > 46 || Math.abs(b.z - v.z) > 46) continue;
       const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
       for (const o of v.circles) {

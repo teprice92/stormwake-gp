@@ -156,6 +156,7 @@ th { text-align: left; color: var(--soft); font-weight: 600; font-size: 16px; } 
 .touch .h-map { bottom: auto; top: calc(13.5 * var(--u) + var(--it)); width: calc(16 * var(--u)); height: calc(16 * var(--u)); }
 .touch .h-speed { right: calc(50% + (var(--ir) - var(--il)) / 2); bottom: calc(1.6 * var(--u) + var(--ib)); transform: translateX(50%); width: calc(28 * var(--u)); text-align: center; } .touch .h-speed b { font-size: calc(7 * var(--u)); } .touch .h-speed .h-bl { margin-top: calc(.5 * var(--u)); }
 .vignette { inset: 0; background: radial-gradient(75% 85% at 50% 50%, transparent 62%, rgba(2, 6, 20, .42)); }
+.h-fade { inset: 0; opacity: 0; background: #04060c; }
 .speedlines { inset: -30%; opacity: 0; background: repeating-conic-gradient(from 0deg at 50% 48%, transparent 0 2.1deg, rgba(255, 255, 255, .5) 2.3deg 2.5deg, transparent 2.7deg 5.3deg, rgba(255, 255, 255, .35) 5.5deg 5.6deg, transparent 5.8deg 7deg);
   -webkit-mask: radial-gradient(closest-side, transparent 46%, #000 80%); mask: radial-gradient(closest-side, transparent 46%, #000 80%); }
 .boosting .speedlines { animation: lines .16s steps(3) infinite; }

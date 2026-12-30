@@ -19,6 +19,7 @@ async function run() {
   const q = new URLSearchParams(location.search);
   if (QUALITY.includes(q.get('quality'))) game.quality = q.get('quality');   // not saved
   if (LEVELS.some((l) => l.id === q.get('ai'))) game.difficulty = q.get('ai');   // nor this
+  if (q.has('crashes')) game.crashes = q.get('crashes') !== 'off';
   if (q.has('race') || (q.has('trial') && game.trials)) {
     const find = (list, id) => Math.max(0, list.findIndex((o) => o.id === id));
     game.trial = !q.has('race');

@@ -1,4 +1,5 @@
 // Recorded sounds: fetched when first wanted, decoded once. Names are in soundSlots.js, making them in docs/AUDIO-ASSETS.md.
+import { compose, scoreOf } from './score.js';
 import { gainOf, isEffect, joinOf, kindOf, seamless, slotOf, takesOf, trimmed } from './soundSlots.js';
 
 const DIR = 'assets/audio/';
@@ -62,8 +63,11 @@ export class AudioAssets {
     list.forEach((d, i) => b.copyToChannel(d, i)); return b;
   }
 
+  /** The recording, or for race music without one its written score (score.js). */
+  async _load(name) { return (await this._file(name)) || (scoreOf(name) ? compose(name, await this.ready) : null); }
+
   // The repository push is text-only, so files ship as base64.
-  async _load(name) {
+  async _file(name) {
     await this.index;
     const clip = this.clips?.[name]; if (isEffect(name) && !this.recorded) return null;
     if (this.clips ? !clip : isEffect(name) || slotOf(name) !== name) return null;

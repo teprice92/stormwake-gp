@@ -1,4 +1,5 @@
-import { clamp, fmtTime, ordinal } from './util.js';
+import { clamp, fmtTime, ordinal, smooth } from './util.js';
+import { CRASH } from './crash.js';
 import { RING_COLOR } from './rings.js';
 import { MEDALS, fmtGap, fmtMs } from './trial.js';
 import { emblem } from './rivalView.js';
@@ -28,7 +29,7 @@ export class Hud {
     el.className = 'hud';
     el.style.setProperty('--p', playerColor(entry.player));
     el.innerHTML = `
-      <div class="speedlines"></div><div class="vignette"></div>
+      <div class="speedlines"></div><div class="vignette"></div><div class="h-fade" data-k="fade"></div>
       ${race.trial ? '<div class="h-gap" data-k="gapbox"><span>GHOST</span><b data-k="gap"></b></div>' : '<div class="h-pos"><b data-k="pos"></b><sup data-k="ord"></sup><i data-k="of"></i></div>'}
       ${solo ? '' : `<div class="h-tag">P${entry.player + 1}</div>`}
       <div class="h-lap${race.trial ? ' h-clock' : ''}"><span>${race.trial ? 'TIME TRIAL' : race.sprint ? (race.sprint.count > 9 ? 'CP' : 'CHECKPOINT') : 'LAP'}</span><b data-k="lap"></b><em data-k="time"></em>${race.trial ? '<small data-k="goal"></small>' : ''}<small data-k="best"></small><small class="h-eyes" data-k="eyes"></small></div>
@@ -175,6 +176,8 @@ export class Hud {
     switch (ev.type) {
       case 'pickup': this._gain(); return this.pop(ev.amount > 0.005 ? `BOOST  +${Math.round(ev.amount * 100)}%` : 'BOOST FULL', ev.tier);
       case 'land': return ev.fall > 12 && this.pop(`${Math.round(ev.fall)} M DROP`);
+      case 'crash': return this.message('WRECKED', '', 1.6);
+      case 'reborn': return this.pop('BACK IN THE RACE', 'green');
       case 'activate': return this.pop('GATE OPEN', 'green');
       case 'traffic': return this.pop(`${ev.name.toUpperCase()}!`, 'red');
       case 'smash': return this.pop('SMASH!', 'red');
@@ -225,6 +228,8 @@ export class Hud {
 
   update() {
     const { e, race, k } = this, b = e.boat, clock = race.clock;
+    // A wreck fades out as the boat is put back, and in again with it.
+    const dark = e.wreck ? smooth(0.35, 0, e.wreck.left) : e.shield > 0 && CRASH.shield - e.shield < 0.5 ? 1 - (CRASH.shield - e.shield) / 0.5 : 0; if (dark !== this.dark) k.fade.style.opacity = this.dark = dark;
     if (race.trial) this._clock();
     else {
       const place = race.rings ? e.place : e.position;           // by points in Ring Master

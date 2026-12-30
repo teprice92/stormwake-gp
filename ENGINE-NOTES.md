@@ -52,6 +52,19 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
 
+## New in v0.23
+
+Taylor's requests of 29 December 2026. Audit, per-course table and tuning: `docs/V023-WORLD.md`.
+
+- **Shores** (`shores.js`): every course has a coast at sea level too, not only on raised water. `Shore` says where (`cover`), how far back (`back`) and in what shape (`COAST`); `buildBanks` builds it and hands back `ground(s, side, u)`, on which `Dressing` stands the course's kit (`THEMES`, `PIECE`). Random and editor courses use `BIOME_THEMES`. No hitboxes: all of it is behind the wall.
+- **Buoys, not cones** (`markSpots` in `world.js`): on the outside of bends, over open water, and otherwise every 150 m.
+- **Hidden paths:** all twelve courses have one, each with a gateway in the course's theme at both ends, two unexplained lamps on the approach, and a storm eye. A test drives every one of them.
+- **Wrecks** (`crash.js` rules, `crashView.js` looks): tuning in `CRASH`. `Boat.hit(power, hard)` notes the hardest thing a boat ran into this step (`boat.blow`), `Crashes.check` decides. Never in time trials. `CRASHES: ON/OFF` on the title and pause screens, `?crashes=off` for one visit. New events: `crash`, `reborn`.
+- **Music** (`score.js`): courses without a recording play a written score, rendered in small slices on the main thread. A recording in the slot always wins. `-final` versions are the same length, so the switch is on the beat.
+- **Patrol cutter** (`patrolShape` in `chaosView.js`) with its own hull, instead of a repainted racer. The ferry has more on it.
+- Particle kinds `FIRE` 8 and `SMOKE` 9. `soften` (`land.js`) uses number keys. Water shaders are untouched.
+- `VERSION` is 0.23.0 in `sw.js` and `version.js`; four new files in the precache list.
+
 ## New in v0.22
 
 - Generated assets, batch 2 of `docs/GRAPHICS-ASSETS.md`: models for the other nine fleet boats, and grain for land (`tile-ground`) and foam (`tile-foam`). The six rivals are still drawn in code.
@@ -704,10 +717,18 @@ Lap count comes from the ruleset. `track.lapsDefault` is only used if a ruleset 
 
 ### Custom track storage
 
-`localStorage` keys: `stormwake.tracks` (saved list), `stormwake.draft` (last valid editor state), `stormwake.quality`, `stormwake.volume`, `stormwake.muted`, `stormwake.touch`, `stormwake.difficulty`, `stormwake.rivals` (see Rivals), `stormwake.eyes` (`{trackId: [indexes into collectables]}`), `stormwake.unlocks` (see Storm-eye unlocks), `stormwake.tt.v1.*` (see Time trials). If storage is blocked, saves last until the tab closes and the editor says so.
+`localStorage` keys: `stormwake.tracks` (saved list), `stormwake.draft` (last valid editor state), `stormwake.quality`, `stormwake.volume`, `stormwake.muted`, `stormwake.touch`, `stormwake.difficulty`, `stormwake.crashes` (`on` or `off`), `stormwake.rivals` (see Rivals), `stormwake.eyes` (`{trackId: [indexes into collectables]}`), `stormwake.unlocks` (see Storm-eye unlocks), `stormwake.tt.v1.*` (see Time trials). If storage is blocked, saves last until the tab closes and the editor says so.
 Editor track ids look like `custom-<biome>-<key>`. The schema has no scenery field, so `resolveTheme` reads the biome from the id.
 
 ## Checked
+
+v0.23, in headless Chromium with software GL, no page errors. Frames were stepped by hand:
+
+- All twelve courses in two places each against v0.22 from the same camera, all twelve gateways, both support boats, and a player's wreck from impact to return. Three random courses build.
+- 2P: only the wrecked player's half fades out, and both race on.
+- The crash setting changes its label and is saved. A sprint, a random course and a circuit each get their own music buffer; the scores were checked by numbers (level, peak, seam), **not by ear**.
+- Without a browser: every hidden path driven end to end and quicker than the course, a boat wrecked every 8 s on every course that always got going again, six AI boats home on all twelve courses, no respawns or missed checkpoints on the sprints.
+- All 189 tests pass (178 before, 11 new in `tests/world.test.mjs`). Pictures: `docs/v023-*.jpg`.
 
 v0.22, in headless Chromium with software GL, no page errors. Frames were stepped by hand and the AI steered for the players:
 
@@ -1012,6 +1033,9 @@ v0.1:
 
 ## Not done, or not checked
 
+- v0.23 needs Taylor: how the seven scores sound, how often wrecks happen with a person at the helm (`CRASH.speed`), and frame rate on a phone and in 4P, with about 31 more draw calls per view.
+- v0.23: sprint records set before it can now be beaten through the new paths (Ember Falls' path moved, the other five are new). They were kept, not reset.
+- v0.23 was not tried with the service worker on.
 - v0.22 needs Taylor, on real devices: loading and memory on a phone (15.5 MB of model text to fetch and ten boats' textures, against 1.9 MB in v0.21), frame rate in 4P, and whether players find their boat now that no stock boat has a PLAYER board. If loading is too slow, fetching only the boats in the race is the next step.
 - v0.22 was not tried with the service worker on.
 - v0.21 needs Taylor, on real devices: frame rate on a real GPU, loading time and smoothness on a phone (1.9 MB more to fetch), and whether you still find your boat in split-screen without the PLAYER board. 3P and 4P were not tried with the model. If the board is missed, a name plate over the model is a small job.

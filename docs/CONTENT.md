@@ -54,6 +54,8 @@ Run `node --test tests/skins.test.mjs` to check the catalog and validation.
 
 Each [x,z] pair is in meters on the water plane. The engine closes the loop and derives checkpoints. Leave a straight near the start and give turns room for a 6 m boat. Width is positive in meters. Use 36–55 for racing. A prop's t follows the spline, with 0 and 1 at the same seam. Offset 0 is centered and ±1 are opposite edges. Scale 1 is normal size. Try paired buoys at ±0.9 and keep rocks near the edges.
 
+> Since v0.23 the gateway at each end of a shortcut, the coast and what stands on it come from the course's entry in `THEMES` (`src/engine/shores.js`). Put a shortcut on the inside of a bend, or it takes longer than the course; `tests/world.test.mjs` checks that it pays.
+
 ## Dramatic maps
 
 Omit any unused layer. Older flat tracks need no changes. All progress values use the main lap distance fraction, including on alternate paths. Positive offsets go right. Keep the main spline and its derived checkpoints continuous.

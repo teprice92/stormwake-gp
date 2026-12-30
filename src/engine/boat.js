@@ -65,6 +65,7 @@ export class Boat {
     this.speed = 0;            // signed forward speed, m/s
     this.throttle = 0;
     this.whirl = null;         // the whirlpool that has it: { pool, t: seconds pulled, free: let go again } (waterToys.js)
+    this.gone = false; this.blow = { into: 0, speed: 0, with: null };       // blown up for the moment; and the hardest thing it ran into this step (crash.js)
     this.surf = 0; this.surfing = false;       // seconds on the face of a machine's wave
   }
 
@@ -168,7 +169,7 @@ export class Boat {
         this.x -= nx * (over - lim.hard); this.z -= nz * (over - lim.hard);
         if (out > 0) {
           this.vx -= nx * out * 1.35; this.vz -= nz * out * 1.35;
-          if (out > 5) this.hit(out);
+          if (out > 5) this.hit(out, true);
         }
       }
     }
@@ -229,7 +230,7 @@ export class Boat {
         else { nx = r.fx; nz = r.fz; push = back; }
         this.x += nx * push; this.z += nz * push;
         const vn = this.vx * nx + this.vz * nz;
-        if (vn < 0) { this.vx -= nx * vn * 1.3; this.vz -= nz * vn * 1.3; if (vn < -5) this.hit(-vn); }
+        if (vn < 0) { this.vx -= nx * vn * 1.3; this.vz -= nz * vn * 1.3; if (vn < -5) this.hit(-vn, true); }
       } else if (gap > -0.05) {
         const along = this.vx * ramp.fx + this.vz * ramp.fz;
         this.y = Math.max(this.y, ramp.h);
@@ -279,7 +280,9 @@ export class Boat {
     this.speed = this.vx * cfx + this.vz * cfz;
   }
 
-  hit(power) {
+  /** A knock, `power` in m/s. `hard`: true for what doesn't give way, or the boat it ran into. Those can wreck it. */
+  hit(power, hard = false) {
+    if (hard && power > this.blow.into) { const b = this.blow, slide = Math.max(0, this.vx ** 2 + this.vz ** 2 - (0.4 * power) ** 2); b.into = power; b.speed = Math.sqrt(power * power + slide); b.with = hard === true ? null : hard; }
     this.events.push({ type: 'hit', power: clamp(power / 25, 0.1, 1) });
   }
 }
