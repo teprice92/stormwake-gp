@@ -204,7 +204,7 @@ Use `validateGhost(value)` from src/content/schema.js before saving or playing. 
 
 Use localStorage keys per course are `stormwake.tt.v1.best.<trackId>` for { timeSec, medal, boatId } and `stormwake.tt.v1.ghost.<trackId>` for the ghost.
 
-For a new course, estimate gold, silver and bronze by dividing engine Track.length in metres by 46, 37 and 29 m/s respectively, adding three seconds for launch and rounding to whole seconds. These are initial estimates. Playtest before adjusting. Compare positive finite elapsed seconds before display rounding. Ties earn the medal. Courses without targets can still record personal bests.
+For a new course, measure the targets instead of estimating them from its length: `node tools/medal-sim.mjs --courses <id> --suggest` prints a line to paste (the rule since v0.25, see `docs/V025-MEDALS-PERF.md`). Gold is what half of the ten boats can do when driven well, silver 10% more, bronze 35% more. Add a run that wins gold to `tests/medals.test.mjs`. Playtest before adjusting. Compare positive finite elapsed seconds before display rounding. Ties earn the medal. Courses without targets can still record personal bests.
 
 Pass parsed JSON to validateGhost and check its { ok, errors } result. Use only the listed fields, nonblank IDs up to 128 UTF-16 code units, positive finite timeSec ≤ 600 and 2–6001 dense eight-number tuples. All values must be finite. Timestamps increase strictly from zero, excluding countdown and pauses. Replace a duplicate finish sample. Interpolate world positions and use shortest-angle interpolation for rotations. Hold the preceding rocket flag until the next sample. Ghosts are visual only and cannot trigger pickups or gates.
 
@@ -294,24 +294,28 @@ Tune driver behavior separately from boat stats. Rivals use the same physics as 
 
 ## v0.19 point-to-point sprints
 
-`SPRINTS` in `src/content/tracks.js` holds ten open courses separate from `TRACKS`. Run each once through the ordered checkpoints to the finish. Race with 1–4 local players. Sprints have no rivals or Ring Master. The two original courses retain their geometry, IDs and unmedalled trial records.
+`SPRINTS` in `src/content/tracks.js` holds fourteen open courses separate from `TRACKS`. Run each once through the ordered checkpoints to the finish. Race with 1–4 local players. Sprints have no rivals or Ring Master. The two original courses retain their geometry, IDs and unmedalled trial records.
 
 | Course | Length (m) | Gates before finish | Gold / silver / bronze (s) | Calm → peak (s) | Race hazards at route fraction |
 | --- | ---: | ---: | --- | --- | --- |
 | Ember Falls (`ember-falls`) | 2,861 | 8 | — | 24 → 14 chop | None |
 | Polar Relay (`polar-relay`) | 3,268 | 9 | — | 14 → 12 squall | Wave .46, whirlpool .71 |
-| Pearl Lagoon (`pearl-lagoon`) | 5,163 | 13 | 120 / 148 / 185 | 30 → 12 chop | None |
-| Neon Strait (`neon-strait`) | 6,419 | 16 | 150 / 184 / 230 | 22 → 16 chop | Wave .345 |
-| Ember Traverse (`ember-traverse`) | 7,786 | 19 | 182 / 223 / 279 | 28 → 16 chop | None |
-| Polar Passage (`polar-passage`) | 10,000 | 24 | 233 / 286 / 358 | 26 → 14 squall | Wave .597, whirlpool .785 |
-| Hoover Run (`hoover-run`) | 6,272 | 14 | 146 / 179 / 224 | 28 → 12 chop | None |
-| Glacier Bay (`glacier-bay`) | 6,880 | 16 | 160 / 197 / 246 | 26 → 14 chop | Whirlpool .69 |
-| Fuji Bay (`fuji-bay`) | 5,709 | 14 | 133 / 163 / 204 | 30 → 12 chop | None |
-| Dragon Wall (`dragon-wall`) | 7,337 | 16 | 171 / 210 / 262 | 26 → 14 chop | Whirlpool .385 |
+| Pearl Lagoon (`pearl-lagoon`) | 5,163 | 13 | 80 / 88 / 108 | 30 → 12 chop | None |
+| Neon Strait (`neon-strait`) | 6,419 | 16 | 95 / 105 / 128 | 22 → 16 chop | Wave .345 |
+| Ember Traverse (`ember-traverse`) | 7,786 | 19 | 114 / 125 / 154 | 28 → 16 chop | None |
+| Polar Passage (`polar-passage`) | 10,000 | 24 | 143 / 157 / 193 | 26 → 14 squall | Wave .597, whirlpool .785 |
+| Hoover Run (`hoover-run`) | 6,272 | 14 | 92 / 101 / 124 | 28 → 12 chop | None |
+| Glacier Bay (`glacier-bay`) | 6,880 | 16 | 95 / 105 / 128 | 26 → 14 chop | Whirlpool .69 |
+| Fuji Bay (`fuji-bay`) | 5,709 | 14 | 86 / 95 / 116 | 30 → 12 chop | None |
+| Dragon Wall (`dragon-wall`) | 7,337 | 16 | 105 / 116 / 142 | 26 → 14 chop | Whirlpool .385 |
+| Seine Royale (`seine-royale`) | 6,045 | 14 | 85 / 94 / 115 | 28 → 12 chop | None |
+| Canal Grande (`canal-grande`) | 5,662 | 14 | 84 / 92 / 113 | 30 → 10 chop | None |
+| Niagara Plunge (`niagara-plunge`) | 6,922 | 16 | 96 / 106 / 130 | 24 → 14 squall | Whirlpool .7 |
+| Grand Canyon (`grand-canyon`) | 7,194 | 16 | 102 / 112 / 138 | 28 → 10 squall | Whirlpool .655 |
 
-Since v0.24 a sprint may name a landmark to end at, `finale` (dam, icefall, fuji, greatwall, paris, rio, volcano), and any course may say what grows on it with `theme.biome` (tropical, arctic, neon, storm). See `docs/V024-LANDMARKS.md`.
+Since v0.24 a sprint may name a landmark to end at, `finale` (dam, icefall, fuji, greatwall, paris, rio, volcano), and any course may say what grows on it with `theme.biome` (tropical, arctic, neon, storm). See `docs/V024-LANDMARKS.md`. v0.25 adds the landmarks trocadero, sanmarco, niagara and skywalk: `docs/V025-LANDMARKS2.md`.
 
-Lengths use the engine's open spline rounded to metres. Set `TIME_TARGETS` in `rules.js` using roughly 43, 35 and 28 m/s over the whole course. Use the same standing start, solo boat and pickup layout on every trial attempt. Pass `'time-trial'` to both `weatherAt` and `hazardsForTrack` for calm water and empty hazard arrays throughout. Races use `SPRINT_WEATHER_PROFILES` and `HAZARD_PROFILES` by ID.
+Lengths use the engine's open spline rounded to metres. Set `TIME_TARGETS` in `rules.js` with `tools/medal-sim.mjs` (see v0.12 time trials above). Use the same standing start, solo boat and pickup layout on every trial attempt. Pass `'time-trial'` to both `weatherAt` and `hazardsForTrack` for calm water and empty hazard arrays throughout. Races use `SPRINT_WEATHER_PROFILES` and `HAZARD_PROFILES` by ID.
 
 ### Authoring a sprint
 
@@ -324,7 +328,7 @@ Call `validateSprint(course)` from `src/content/schema.js` on the assembled cour
 - Give `checkpoints` a nonempty array of finite, strictly increasing course fractions between 0 and 1, excluding both endpoints. The engine counts the finish separately.
 - Include at least one `boost` prop with `0 < t < 1`. Place the first pickup before the first checkpoint and spread the rest along the route. `tests/sprints.test.mjs` checks the early pickup, both arches and buoys on opposite sides of each checkpoint.
 
-- Give new routes entries in `TRACK_SOUND` and `TRACK_SCENERY`. For changing scenery, supply `course.legs` with increasing end fractions `to` through 1. Each leg names a `set` (basalt, caldera, delta, beacons, station, needles, mesas, fjord, glacier, harbour, sakura, karst or rampart), a boolean `plants` and four `land` colors (low, mid, high, rock). Use the local `leg` helper. The original two courses use engine-defined legs.
+- Give new routes entries in `TRACK_SOUND` and `TRACK_SCENERY`. For changing scenery, supply `course.legs` with increasing end fractions `to` through 1. Each leg names a `set` (basalt, caldera, delta, beacons, station, needles, mesas, fjord, glacier, harbour, sakura, karst, rampart, quais, butte, canals, lagoon, maples, locks, gorge or temples), a boolean `plants` and four `land` colors (low, mid, high, rock). Use the local `leg` helper. The original two courses use engine-defined legs.
 - Run `node --test tests/sprint-expansion-content.test.mjs` to check lengths, scenery, pickup spacing, profiles and trial targets.
 
 All boats start at zero boost. Only track pickups fill the meter. Driving never earns boost. Show rocket form whenever the meter is above zero.

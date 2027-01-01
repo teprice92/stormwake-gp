@@ -104,8 +104,9 @@ test('corrupt, foreign or blocked storage never breaks a trial', () => {
   withStore(store, () => {
     const T = new Trials(content)
     for (const bad of ['{broken', '[]', 'null', '"x"', '{"timeSec":-1,"boatId":"a"}', '{"timeSec":"40"}']) { store.kept.set(`${key}best.${id}`, bad); assert.equal(T.best(id), null) }
-    store.kept.set(`${key}best.${id}`, JSON.stringify({ timeSec: 40, medal: 'gold', boatId: boat.id }))
-    assert.equal(T.best(id).medal, 'silver', 'worked out from the time')
+    store.kept.set(`${key}best.${id}`, JSON.stringify({ timeSec: TIME_TARGETS[id].silver, medal: 'gold', boatId: boat.id }))
+    assert.equal(T.best(id).medal, 'silver', 'worked out from the time'); assert.equal(T.best(id).timeSec, TIME_TARGETS[id].silver, 'and the time itself is kept')
+    store.kept.set(`${key}best.${id}`, JSON.stringify({ timeSec: 40, boatId: boat.id }))
     for (const bad of [run(41), run(40, BOATS[1].id), run(40, boat.id, 'elsewhere'), { ...run(40), version: 2 }]) { store.kept.set(`${key}ghost.${id}`, JSON.stringify(bad)); assert.equal(T.ghost(id), null) }
     store.kept.set(`${key}best.${id}`, JSON.stringify({ timeSec: 40, boatId: 'retired' })); store.kept.set(`${key}ghost.${id}`, JSON.stringify(run(40, 'retired')))
     assert.equal(T.ghost(id), null)

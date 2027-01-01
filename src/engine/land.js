@@ -27,6 +27,17 @@ export function soften(geo, sharp = 0.35) {
   return geo;
 }
 
+/** Loose triangles, sorted into squares of the map `size` metres wide, one geometry each, so that what is out of sight can be left out. */
+export function inSquares(geo, size) {
+  const names = Object.keys(geo.attributes), p = geo.attributes.position.array, by = new Map();
+  for (let i = 0; i < p.length; i += 9) { const k = `${Math.floor(p[i] / size)},${Math.floor(p[i + 2] / size)}`; if (!by.has(k)) by.set(k, []); by.get(k).push(i); }
+  return [...by.values()].map((list) => {
+    const part = new THREE.BufferGeometry();
+    for (const n of names) { const from = geo.attributes[n].array, to = new Float32Array(list.length * 9); list.forEach((at, i) => to.set(from.subarray(at, at + 9), i * 9)); part.setAttribute(n, new THREE.BufferAttribute(to, 3)); }
+    part.computeBoundingSphere(); return part;
+  });
+}
+
 /** Rock, sand and grass with grain, strata on the steep parts, a wet band at the waterline and the last light on the heights.
  *  `strata` 0..1: how strongly the rock is banded. */
 export function landMaterial(world, { strata = 0.6, grain = 1, roughness = 0.95 } = {}) {

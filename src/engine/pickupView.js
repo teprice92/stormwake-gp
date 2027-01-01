@@ -12,6 +12,7 @@ const LOOK = {
   red: { body: [1.3, 0.03, 0.03], glow: [2.1, 0.1, 0.06], beam: [2.1, 0.13, 0.1], tall: 24 },
 };
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
+const SEEN = new THREE.Frustum(), BALL = new THREE.Sphere();
 
 let shapes;                          // built once and kept: a race restart only makes new instance buffers
 function geometry() {
@@ -66,7 +67,7 @@ export class PickupView {
     const core = mesh(g.core, { vertexColors: true, fog: false }, near);
     const ring = mesh(g.ring, { color: tint(look.glow), fog: false }, near);
     const beam = mesh(g.beam, { color: tint(look.beam), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }, softNear(4, 16), 5);
-    return { list, core, ring, beam, all: [core, ring, beam] };
+    return { list, core, ring, beam, all: [core, ring, beam], tall: look.tall };
   }
 
   update(time) { for (const s of this.sets) this._update(s, time); }
@@ -85,7 +86,25 @@ export class PickupView {
       set(ring, 0.5 * Math.sin(time * 1.7 + ph), -time * 1.6 + ph, 0.35, size * 1.02, y);
       set(beam, 0, 0, 0, p.active ? size * (2 - pulse) : 0, w);
     });
-    for (const m of all) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+    for (const m of all) { m.count = n; (m.whole ||= new Float32Array(list.length * 16)).set(m.instanceMatrix.array); m.instanceMatrix.needsUpdate = true; }
+    all.near = n;
+  }
+
+  /** Just before drawing from `cam`: only those it can see, out of the ones near the players. */
+  clip(cam) {
+    SEEN.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    for (const { core, beam, all, tall } of this.sets) {
+      const at = beam.whole, c = core.whole; let n = 0;
+      // Round the canister and the whole beam over it. `core` says where the canister is: it may hover well above the water.
+      for (let i = 0; i < all.near; i++) {
+        const o = i * 16, low = Math.min(at[o + 13], c[o + 13]) - 6, high = Math.max(at[o + 13] + tall * at[o + 5], c[o + 13]) + 6;
+        BALL.center.set(at[o + 12], (low + high) / 2, at[o + 14]); BALL.radius = (high - low) / 2 + 5;
+        if (!SEEN.intersectsSphere(BALL)) continue;
+        for (const m of all) m.instanceMatrix.array.set(m.whole.subarray(o, o + 16), n * 16);
+        n++;
+      }
+      for (const m of all) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+    }
   }
 
   dispose() { for (const { all } of this.sets) for (const m of all) { this.world.scene.remove(m); m.material.dispose(); m.dispose(); } }

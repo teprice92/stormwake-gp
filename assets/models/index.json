@@ -11,11 +11,62 @@
    "turn": 90,
    "narrow": 0.831
   },
+  "boat-coda": {
+   "file": "boat-coda.glb.b64.txt",
+   "v": "34764473",
+   "turn": 90,
+   "board": [
+    2.2,
+    2,
+    -3.83
+   ]
+  },
+  "boat-day-ticket": {
+   "file": "boat-day-ticket.glb.b64.txt",
+   "v": "81e7bd67",
+   "turn": 90,
+   "board": [
+    2.1,
+    2.2,
+    -3.16
+   ]
+  },
+  "boat-deep-sample": {
+   "file": "boat-deep-sample.glb.b64.txt",
+   "v": "675dde36",
+   "turn": 90,
+   "narrow": 0.9,
+   "board": [
+    2.1,
+    2.42,
+    -3.84
+   ]
+  },
   "boat-halide": {
    "file": "boat-halide.glb.b64.txt",
    "v": "9e8aba87",
    "turn": 90,
    "narrow": 0.844
+  },
+  "boat-hot-rivet": {
+   "file": "boat-hot-rivet.glb.b64.txt",
+   "v": "7cfffc2d",
+   "turn": 90,
+   "board": [
+    2.3,
+    2.27,
+    -3.36
+   ]
+  },
+  "boat-lampwick": {
+   "file": "boat-lampwick.glb.b64.txt",
+   "v": "c7d9beda",
+   "turn": 90,
+   "board": [
+    2.1,
+    2.12,
+    -3.55
+   ]
   },
   "boat-mayfly": {
    "file": "boat-mayfly.glb.b64.txt",
@@ -36,6 +87,16 @@
    "file": "boat-pocket-comet.glb.b64.txt",
    "v": "a8b5ff8a",
    "turn": 90
+  },
+  "boat-rush-fee": {
+   "file": "boat-rush-fee.glb.b64.txt",
+   "v": "522ffe48",
+   "turn": 90,
+   "board": [
+    1.8,
+    1.95,
+    -3.62
+   ]
   },
   "boat-salt-shaker": {
    "file": "boat-salt-shaker.glb.b64.txt",

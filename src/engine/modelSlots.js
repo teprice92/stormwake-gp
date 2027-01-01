@@ -10,12 +10,14 @@ export function slotKind(name) {
   const m = /^(boat|tile)-([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(String(name)); if (!m) return null;
   return m[1] === 'boat' || Object.hasOwn(TILES, m[2]) ? m[1] : null;
 }
-/** The usable entries of assets/models/index.json: { name: { file, v, turn, size, lift, narrow } }. Anything odd is dropped, never thrown. */
+/** The usable entries of assets/models/index.json: { name: { file, v, turn, size, lift, narrow, board? } }. Anything odd is dropped, never thrown.
+ *  `board`: [width, y, z] in metres on the boat as raced, where the code hangs the racer's name on a model that has no lettering of its own. */
 export function readIndex(json) {
   const out = {}, n = (v, d, a, b) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
   for (const [name, e] of Object.entries(json?.files && typeof json.files === 'object' ? json.files : {})) {
     if (!slotKind(name) || typeof e?.file !== 'string' || !/^[\w-][\w.-]*$/.test(e.file)) continue;
     out[name] = { file: e.file, v: /^\w+$/.test(e.v) ? e.v : '', turn: n(e.turn, 0, -360, 360), size: n(e.size, 1, 0.5, 1.5), lift: n(e.lift, 0, -1, 1), narrow: n(e.narrow, 1, 0.5, 1) };
+    if (Array.isArray(e.board) && e.board.length === 3 && e.board.every(Number.isFinite)) out[name].board = [n(e.board[0], 1, 0.5, 3), n(e.board[1], 2, 0, 4), n(e.board[2], -3, -6, 6)];
   }
   return out;
 }

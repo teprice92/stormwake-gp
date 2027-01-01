@@ -3,7 +3,8 @@ import { boatSlot } from './modelSlots.js';
 import * as THREE from 'three';
 import { liveryTexture } from './boatLivery.js';
 import { FAR, boatShape } from './boatShapes.js';
-import { atDetail } from './boatGeo.js';
+import { atDetail, finish, merge, nameBoard, CARBON, SELF } from './boatGeo.js';
+import { box } from './boatParts.js';
 import { visualOf } from './boatLook.js';
 import { buildKit, pose } from './boatKit.js';
 import { OUTPUT_GLSL, plainDepth } from './glsl.js';
@@ -109,6 +110,12 @@ const BODY_DEPTH = plainDepth(), KIT_DEPTH = plainDepth(THREE.DoubleSide);   // 
 const kits = new WeakMap(), STILL = new THREE.Matrix4();
 const STOW = 0.75;              // folding away takes this share of the time it took to unfold
 
+/** The racer's name for the wing of a generated model: a lettered plate facing astern and its carbon back. Wears the livery, like the one on the hull drawn in code. */
+function namePlate([w, y, z], paint) {
+  const g = merge([nameBoard(w, 0.27, 0, y, z, 0.12, finish('#ffffff', 0, 0.5, 0, SELF)), box(w + 0.04, 0.31, 0.03, finish('#1b2029', 0.35, 0.36, 0.9, 0, CARBON), 0, y, z + 0.022, 0.12)]);
+  return new THREE.Mesh(g, paint);
+}
+
 /** `kit: false` leaves out the transformation, for boats that never race. */
 export function createBoatModel(def, { number = 1, label = def.name, night = false, kit = true } = {}) {
   const shape = boatShape(def), group = new THREE.Group(), light = glowColor(def), own = [];
@@ -121,10 +128,11 @@ export function createBoatModel(def, { number = 1, label = def.name, night = fal
   const idle = new THREE.Color('#ff2010').multiplyScalar(night ? 2.4 : 1.1), dispose = () => { for (const m of own) m.dispose(); map.dispose(); };
   paint.uniforms.uLamp.value.copy(idle);
   /** A boat nobody has won yet: its shape in black, with only its lights on. */
-  const silhouette = () => { if (hero) { hero.visible = false; body.visible = true; } for (const m of own) if (m.uniforms?.uShade) { m.uniforms.uShade.value = 1; m.uniforms.uBoard.value = 0; } };
+  const silhouette = () => { if (hero) { hero.visible = false; body.visible = true; } if (plate) plate.visible = false; for (const m of own) if (m.uniforms?.uShade) { m.uniforms.uShade.value = 1; m.uniforms.uBoard.value = 0; } };
   // A generated model, where there is one, stands in for the hull. The transformation, lights and flames stay ours.
   shape.box ||= new THREE.Box3().setFromBufferAttribute(shape.body.attributes.position); const hero = modelFor(boatSlot(def), shape.box);
   if (hero) { body.visible = false; if (glass) glass.visible = false; group.add(hero); }
+  const plate = hero?.userData.board ? namePlate(hero.userData.board, paint) : null; if (plate) { own.push(plate.geometry); group.add(plate); }
   let K = null, parts = null;
   /** The lighter cut of every mesh for boats that are small on screen. Set before each view. */
   const far = (on) => { body.geometry = on ? shape.far.body : shape.body; if (glass) glass.geometry = on ? shape.far.glass : shape.glass; if (parts) parts.geometry = on ? K.far : K.geo; };

@@ -301,7 +301,8 @@ export function validateSprint(course) {
   for (const error of validateTrack({ ...fields, lapsDefault: 1 }).errors)
     errors.push(error.replace(/^track\./, 'sprint.').replace(' (loop closes automatically)', ''))
 
-  if (finale !== undefined) check(finale, choice('dam', 'icefall', 'fuji', 'greatwall', 'paris', 'rio', 'volcano'), 'sprint.finale', errors)
+  if (finale !== undefined) check(finale, choice('dam', 'icefall', 'fuji', 'greatwall', 'paris', 'rio', 'volcano',
+    'trocadero', 'sanmarco', 'niagara', 'skywalk'), 'sprint.finale', errors)
   if (legs !== undefined) {
     if (!Array.isArray(legs) || legs.at(-1)?.to !== 1)
       errors.push('sprint.legs: expected scenery through the finish')
@@ -312,7 +313,8 @@ export function validateSprint(course) {
         check(leg, {
           to: unit, plants: choice(true, false),
           set: choice('basalt', 'caldera', 'delta', 'beacons', 'station', 'needles',
-            'mesas', 'fjord', 'glacier', 'harbour', 'sakura', 'karst', 'rampart'),
+            'mesas', 'fjord', 'glacier', 'harbour', 'sakura', 'karst', 'rampart',
+            'quais', 'butte', 'canals', 'lagoon', 'maples', 'locks', 'gorge', 'temples'),
           land: { low: color, mid: color, high: color, rock: color }
         }, path, errors)
         if (!Number.isFinite(leg?.to) || leg.to <= previous) errors.push(path + '.to: expected increasing progress')

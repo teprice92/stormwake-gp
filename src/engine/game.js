@@ -633,7 +633,7 @@ export class Game {
         v.model.far?.(away * cam.fov > lod);          // measured by its size on screen, so a zoom counts
       }
       this.rivalTag?.aim(cam, focus); this.chaosView?.clip(cam); if (entry) { this.ringView?.show(entry, this.race.time); this.sprintView?.show(entry); }
-      world.travel(focus);
+      world.travel(focus); world.clip(cam); this.pickupView?.clip(cam);
       world.aim(cam, focus); world.weather.aim(focus);
       this.post.render(world.scene, cam, pw, ph, look);
     }

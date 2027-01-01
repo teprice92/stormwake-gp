@@ -52,6 +52,25 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
 
+## New in v0.25, landmark courses
+
+Tables, medals and what is unchecked: `docs/V025-LANDMARKS2.md`.
+
+- **Four sprints**: `seine-royale`, `canal-grande`, `niagara-plunge`, `grand-canyon`.
+- **`places2.js`** (new, in the precache list): `PLACES2`, `FINALES2`, mixed into `Stages.prototype` after `places.js`. `_portal2` for the gateways half way, `_flow` for what moves. In what `_stand` puts up, +x is to the left of the course.
+- **`score.js`**: mode `harmonic`, five voices, scale steps up to `f`.
+- A route that runs diagonally gets a coarser height map. Lay a long one along an axis: cells must stay under 2 m.
+
+## For v0.25: rival models
+
+- The six rivals have generated models. Cost, sizes, flaws: `docs/V025-RIVALS.md`.
+- New optional field in `index.json`: `board`, `[width, y, z]` in metres on the boat as raced (`readIndex`). `namePlate` in `boatModel.js` hangs a plate with the livery's number and name there, facing astern.
+
+## New in v0.25, medals and performance
+- **Medal times** are measured, not worked out from the length: `tools/medal-sim.mjs`. Old and new times: `docs/V025-MEDALS-PERF.md`.
+- **Culling**: just before each view is drawn, `world.clip(cam)` skips the water tiles and `pickupView.clip(cam)` the pickups that camera can't see. Circuit land is split into map squares (`inSquares` in `land.js`). Anything that raises water more than 25 m above or below the course's own heights must widen `world.depths`, or it can vanish at the edge of the screen.
+- `VERSION` is 0.25.0 in `sw.js` and `version.js` (integration branch `v025-integration`; not shipped until Taylor says so).
+
 ## New in v0.24
 
 Taylor's requests of 29 December 2026. Tuning tables, courses, patrol model and its cost: `docs/V024-LANDMARKS.md`.
@@ -656,7 +675,7 @@ A file that can't be decoded logs a warning and counts as missing. `STORMWAKE.au
 ### Generated models
 
 - `modelSlots.js` has the slot names, limits, fitting and file checks. No Three.js, because `tools/build-models.mjs` and the tests use it too. `models.js` loads what `assets/models/index.json` lists. Nothing waits for it, and a broken or missing file leaves that slot to the code.
-- A boat model hides the hull, glass and livery, and with them the race number and the PLAYER board. The kit, flames, spray and hitbox stay ours. It is made slimmer if its entry says so (`narrow`), then scaled evenly to the hull's box (`fitModel`), and has no lighter cut for the distance.
+- A boat model hides the hull, glass and livery, and with them the race number and the PLAYER board, unless its entry has a `board` (the rivals). The kit, flames, spray and hitbox stay ours. It is made slimmer if its entry says so (`narrow`), then scaled evenly to the hull's box (`fitModel`), and has no lighter cut for the distance.
 - A boat in a skin from the paint shop keeps the hull drawn in code (`boatSlot`), because a model could not show the paint. So does the dark shape of a rival not yet beaten.
 - Tiles are read as brightness around mid grey, so an empty slot, a grey pixel, changes nothing. `tile-foam` replaces the foam texture made in code on the water, not in the spray.
 - `?models=code` ignores every model and tile.
@@ -1069,7 +1088,6 @@ v0.1:
 - Medals on the four new sprints look too easy. The scripted driver, without a rival or a mistake to its name but no expert, beats gold by a third; on circuits it beats gold by 6 to 16%. The same margin would put gold near 88, 111, 135 and 170 s. The numbers are the content half's (`TIME_TARGETS` in `rules.js`).
 - The four new sprints have ambience and music slots but no recordings. They play the default race track.
 - v0.18 needs a person and a real GPU: frame rate, 4P on Polar Relay first (a fifth more triangles than v0.17), and on a real phone, where the new water, land and paint shaders cost more per pixel than the table under Checked shows.
-- The six rival boats of `docs/GRAPHICS-ASSETS.md` have not been generated.
 - On a phone's title screen RIVALS BEATEN touches the BOOST hint (seen at 844 x 390). v0.17 has the same overlap, so it is not new. It comes from `.rivals-total` in `style.css`, under `max-height: 480px`, and is not fixed.
 - `BOAT_VISUALS` and `TRACK_SCENERY` have no section in `docs/CONTENT.md` and no validator in `schema.js`. The engine clamps or ignores bad boat values itself. Both are the content half's to add.
 

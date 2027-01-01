@@ -6,6 +6,8 @@ import { SKY_GLSL, FOAM_GLSL, FOG_GLSL, SHADOW_GLSL, OUTPUT_GLSL } from './glsl.
 // with the camera: where cells are coarse next to the waves the surface pops at every step, and from a high jump
 // that part of the water is in plain view.
 const CORE = 48, OUTER = 96, CELL = 1.1, GROW = 1.04;
+// For leaving out what a camera can't see: bands across the grid, one draw call each, and tiles along a band. Both divide its 288 cells.
+const BANDS = 8, TILES = 24, SEEN = new THREE.Frustum(), VIEW = new THREE.Matrix4(), BOX = new THREE.Box3();
 function gridAxis() {
   const pos = [0];
   for (let i = 1, step = CELL; i <= CORE + OUTER; i++) { if (i > CORE) step *= GROW; pos.push(pos[i - 1] + step); }
@@ -40,14 +42,13 @@ export function createWater(uniforms) {
   const pos = new Float32Array(n * n * 3), idx = new Uint32Array((n - 1) * (n - 1) * 6);
   let q = 0;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { pos[q++] = ax[i]; pos[q++] = 0; pos[q++] = ax[j]; }
+  // Tile by tile, so that the tiles of one band which a camera can see are one run of the index: see WaterGrid.
   q = 0;
-  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+  const bw = (n - 1) / BANDS, tw = (n - 1) / TILES;
+  for (let band = 0; band < BANDS; band++) for (let tile = 0; tile < TILES; tile++) for (let j = band * bw; j < (band + 1) * bw; j++) for (let i = tile * tw; i < (tile + 1) * tw; i++) {
     const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
     idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d;
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setIndex(new THREE.BufferAttribute(idx, 1));
   const mat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: /* glsl */ `
@@ -170,10 +171,30 @@ export function createWater(uniforms) {
       }`,
   });
   mat.defines = { SHORE_REACH: SHORE_REACH.toFixed(1) };
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 0;
-  return mesh;
+  return new WaterGrid(new THREE.BufferAttribute(pos, 3), new THREE.BufferAttribute(idx, 1), mat, ax);
+}
+
+/** The grid as a few bands that share its points. Before each view `clip` leaves out the tiles that camera can't see, which are never rasterised
+ *  but would still go through the wave shader: more than half of the grid lies beside and behind the camera. What is on screen stays the same to the pixel. */
+class WaterGrid extends THREE.Group {
+  constructor(points, index, material, axis) {
+    super(); this.axis = axis; this.cells = index.count / (BANDS * TILES);
+    for (let b = 0; b < BANDS; b++) {
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', points); geo.setIndex(index); geo.setDrawRange(b * TILES * this.cells, TILES * this.cells);
+      const mesh = new THREE.Mesh(geo, material); mesh.frustumCulled = false; mesh.renderOrder = 0; this.add(mesh);
+    }
+  }
+
+  /** `cx`, `cz`: where the middle of the grid is (uCenter). `low`, `high`: nothing of the water is outside these heights. */
+  clip(cam, cx, cz, low, high) {
+    const { axis, cells } = this, bw = (axis.length - 1) / BANDS, tw = (axis.length - 1) / TILES;
+    SEEN.setFromProjectionMatrix(VIEW.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    this.children.forEach((mesh, b) => {
+      let from = TILES, to = -1; BOX.min.y = low; BOX.max.y = high; BOX.min.z = cz + axis[b * bw]; BOX.max.z = cz + axis[(b + 1) * bw];
+      for (let t = 0; t < TILES; t++) { BOX.min.x = cx + axis[t * tw]; BOX.max.x = cx + axis[(t + 1) * tw]; if (SEEN.intersectsBox(BOX)) { from = Math.min(from, t); to = t; } }
+      mesh.visible = to >= 0; if (to >= 0) mesh.geometry.setDrawRange((b * TILES + from) * cells, (to - from + 1) * cells);
+    });
+  }
 }
 
 /** Material for flat geometry that hugs the waves (wakes, shadows, foam rings).

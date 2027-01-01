@@ -92,6 +92,10 @@ The first sentence is the content's own direction (`TRACK_SOUND` in `src/content
 | `ambience-glacier-bay` | 20 s | Ice cracks and booms across still water while gulls circle a cold inlet. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
 | `ambience-fuji-bay` | 20 s | Harbour bells fade into a light breeze through cherry trees and small waves. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
 | `ambience-dragon-wall` | 20 s | River mist drips from stone while bamboo creaks and a distant gong settles. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
+| `ambience-seine-royale` | 20 s | Quay water laps old stone under faint cafe chatter and one far church bell. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
+| `ambience-canal-grande` | 20 s | Ripples slap mooring poles in a narrow canal as pigeons flutter overhead. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
+| `ambience-niagara-plunge` | 20 s | A vast waterfall roars behind dry leaves and the groan of steel lock gates. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
+| `ambience-grand-canyon` | 20 s | Canyon wrens call down tall stone walls above a muffled stretch of rapids. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
 | `ambience-default` | 20 s | Open water lapping in a soft breeze. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
 
 ### Short sounds (ElevenLabs sound effects, loop off)

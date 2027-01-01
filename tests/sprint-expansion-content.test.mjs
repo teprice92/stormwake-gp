@@ -41,11 +41,7 @@ for (const [id, metres, gates, biome] of routes) {
     assert.deepEqual(hazardsForTrack(s, 'race'), HAZARD_PROFILES[id])
     assert.deepEqual(hazardsForTrack(s, 'time-trial'), { waveMachines: [], whirlpools: [] })
     for (const t of [0, 33, 67, 150, 240]) assert.equal(weatherAt(s, t, 'time-trial').phase, 'calm')
-    for (const [medal, pace] of Object.entries({ gold: 43, silver: 35, bronze: 28 })) {
-      const seconds = TIME_TARGETS[id][medal]
-      assert.ok(Math.abs(metres / seconds - pace) < 1)
-      assert.equal(medalForTime(id, seconds), medal)
-    }
+    for (const medal of ['gold', 'silver', 'bronze']) assert.equal(medalForTime(id, TIME_TARGETS[id][medal]), medal)
   })
 }
 

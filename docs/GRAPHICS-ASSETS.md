@@ -101,7 +101,7 @@ In the game (`?race=1&track=mango-bay&boat=skipper`, then the same with `&models
        ffmpeg -i raw/tile-rock.png -vf "scale=1024:1024,format=gray,eq=brightness=0,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-" -frames:v 1 -update 1 -q:v 3 out/tile-rock.jpg
 
    Too dark or bright: set `brightness` to (128 - YAVG) / 255 and run it again. `tile-foam` should average 130 to 150: use a gamma curve instead of `brightness`, so that the holes stay dark (batch 2 took `out = 255 * (in / 255) ^ 0.617`).
-4. Tell the game which way the boat points, in `out/models.json`: `{ "boat-skipper": { "turn": -90 } }`. The bow must end up along +Z. Bow along +X: -90, along -X: 90, along -Z: 180, already along +Z: leave it out. Optional: `size` (0.5 to 1.5) and `lift` in metres (-1 to 1), for a boat that is too small or sits too deep, and `narrow` (0.5 to 1) for one that came out too wide: it multiplies the width only, before the boat is measured.
+4. Tell the game which way the boat points, in `out/models.json`: `{ "boat-skipper": { "turn": -90 } }`. The bow must end up along +Z. Bow along +X: -90, along -X: 90, along -Z: 180, already along +Z: leave it out. Optional: `size` (0.5 to 1.5) and `lift` in metres (-1 to 1), for a boat that is too small or sits too deep, and `narrow` (0.5 to 1) for one that came out too wide: it multiplies the width only, before the boat is measured. `board`, `[width, y, z]` in metres on the boat as raced, hangs the racer's name on the wing.
 5. `node tools/build-models.mjs out --dry` checks everything against the limits. Without `--dry` it writes base64 text and `index.json` into `assets/models/`. If any file is refused, nothing is written.
 6. Reload the game. To go back: `node tools/build-models.mjs --remove boat-skipper`.
 7. On release, bump `VERSION` as always.
@@ -197,3 +197,7 @@ Raw files, repair scripts and job logs are outside the repo, in `stormwake-higgs
 ## Patrol boat as built (v0.24.0)
 
 `boat-patrol`, 933 KB, 18,000 triangles, `turn` 90, no `narrow`. It is traffic, not a boat to race: `chaosView.js` asks for the slot. 33 credits. Gate, flaws and cost: `docs/V024-LANDMARKS.md`.
+
+## Rivals as built (v0.25)
+
+All six, 938 to 1129 KB, 18,000 triangles, `turn` 90, each with a `board`. Only Deep Sample needs `narrow` (0.9). Lampwick's fins were folded up by script. 198 credits. Sizes, flaws and cost: `docs/V025-RIVALS.md`.

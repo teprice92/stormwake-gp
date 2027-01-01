@@ -13,7 +13,7 @@ export function loadModels({ off = false } = {}) { return (started ||= off ? Pro
 export function modelFor(slot, hull) {
   const b = slot && boats.get(slot); if (!b) return null;
   const at = fitModel(b.box, { min: hull.min.toArray(), max: hull.max.toArray() }, b.entry); if (!at) return null;
-  const g = b.root.clone(true); g.scale.multiplyScalar(at.scale); g.position.set(at.x, at.y, at.z);
+  const g = b.root.clone(true); g.scale.multiplyScalar(at.scale); g.position.set(at.x, at.y, at.z); g.userData.board = b.entry.board;
   g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); return g;
 }
 export const tileFor = (name) => tiles.get(name) || null;

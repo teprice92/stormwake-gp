@@ -15,18 +15,18 @@ export const FINALES = ['dam', 'icefall', 'fuji', 'greatwall', 'paris', 'rio', '
 export const CLEAR = { from: -900, to: 1900, wide: 470 };
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), UP = new THREE.Vector3(0, 1, 0);
-const mat = (x, y, z, ry = 0, sx = 1, sy = sx, sz = sx) => M.compose(new THREE.Vector3(x, y, z), Q.setFromEuler(E.set(0, ry, 0)), new THREE.Vector3(sx, sy, sz)).clone();
-const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-const cyl = (a, b, h, n, x = 0, y = 0, z = 0) => new THREE.CylinderGeometry(a, b, h, n).translate(x, y, z);
-const bar = (a, b, r, n = 4, r2 = r) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); return new THREE.CylinderGeometry(r2, r, l, n).translate(0, l / 2, 0).applyMatrix4(new THREE.Matrix4().compose(A, new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()), new THREE.Vector3(1, 1, 1))); };
-const join = (list) => { const g = mergeGeometries(list.map((q) => { const o = q.index ? q.toNonIndexed() : q; for (const k of Object.keys(o.attributes)) if (!['position', 'normal', 'color'].includes(k)) o.deleteAttribute(k); return o; })); list.forEach((q) => q.dispose()); return g; };
-const hash = (a, b) => { const s = Math.sin(a * 91.7 + b * 47.3) * 43758.5453; return s - Math.floor(s); };
-const C = (c, k = 1) => new THREE.Color(c).multiplyScalar(k);
+export const mat = (x, y, z, ry = 0, sx = 1, sy = sx, sz = sx) => M.compose(new THREE.Vector3(x, y, z), Q.setFromEuler(E.set(0, ry, 0)), new THREE.Vector3(sx, sy, sz)).clone();
+export const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+export const cyl = (a, b, h, n, x = 0, y = 0, z = 0) => new THREE.CylinderGeometry(a, b, h, n).translate(x, y, z);
+export const bar = (a, b, r, n = 4, r2 = r) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); return new THREE.CylinderGeometry(r2, r, l, n).translate(0, l / 2, 0).applyMatrix4(new THREE.Matrix4().compose(A, new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()), new THREE.Vector3(1, 1, 1))); };
+export const join = (list) => { const g = mergeGeometries(list.map((q) => { const o = q.index ? q.toNonIndexed() : q; for (const k of Object.keys(o.attributes)) if (!['position', 'normal', 'color'].includes(k)) o.deleteAttribute(k); return o; })); list.forEach((q) => q.dispose()); return g; };
+export const hash = (a, b) => { const s = Math.sin(a * 91.7 + b * 47.3) * 43758.5453; return s - Math.floor(s); };
+export const C = (c, k = 1) => new THREE.Color(c).multiplyScalar(k);
 /** A slanted roof with four sides: w x d at the eaves, h high, curling up a little at the corners like in the east. */
 const roof = (w, d, h, color, y = 0, curl = 0.18) => { const g = new THREE.CylinderGeometry(0.3, 1, 1, 4, 3).rotateY(Math.PI / 4).scale(w * 0.707, h, d * 0.707).translate(0, y + h / 2, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = clamp((p.getY(i) - y) / h, 0, 1), e = Math.min(Math.abs(p.getX(i)) / (w / 2), Math.abs(p.getZ(i)) / (d / 2)); p.setY(i, y + h * u ** 1.5 + (u < 0.05 ? curl * h * e ** 3 : 0)); } g.computeVertexNormals(); return paint(g, color); };
 
 /** Less haze for what has to be seen from far away. `k`: share of the usual, squared distances. */
-function clearer(m, k = 0.2) {
+export function clearer(m, k = 0.2) {
   const was = m.onBeforeCompile, key = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey() : `${was}`;
   m.onBeforeCompile = (s, r) => { was?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth * ${k.toFixed(3)}));\n#endif`); };
   m.customProgramCacheKey = () => `clearer-${k}-${key}`; return m;
@@ -34,21 +34,22 @@ function clearer(m, k = 0.2) {
 
 export const places = {
   // ---- building blocks ----
-  /** A wall of land along the course: cliffs, hills or mountains. `high(s)`: metres, `off`: from the edge of the water, `deep`: to its far foot. */
-  _range(a, b, side, { off = 40, deep = 90, high, step = 15, tones, snow = null, steep = 0.5, rough = 1, strata = 0.8, ice = false, k = 0.45, ridge = null }) {
-    const T = this.track, pos = [], col = [], c = new THREE.Color(), t = tones.map((x) => C(x)), white = snow && C('#f4f9ff'), loc = {}, seed = side * 7 + a * 0.01; let last = null, i = 0;
-    const cross = [[0, 0], [0.1, steep], [0.2, steep + 0.18], [0.42, 1], [0.62, 0.9], [1, 0]];
+  /** A wall of land along the course: cliffs, hills or mountains. `high(s)`: metres, `off`: from the edge of the water, `deep`: to its far foot.
+   *  `cross`: its profile as [share of deep, share of high], `tint(c, u, i)`: colours by height instead of the three `tones`. */
+  _range(a, b, side, { off = 40, deep = 90, high, step = 15, tones, snow = null, steep = 0.5, rough = 1, strata = 0.8, ice = false, k = 0.45, ridge = null, cross = null, tint = null }) {
+    const T = this.track, pos = [], col = [], c = new THREE.Color(), t = (tones || []).map((x) => C(x)), white = snow && C('#f4f9ff'), loc = {}, seed = side * 7 + a * 0.01; let last = null, i = 0;
+    cross ||= [[0, 0], [0.1, steep], [0.2, steep + 0.18], [0.42, 1], [0.62, 0.9], [1, 0]]; const J = cross.length - 1;
     for (let s = a; s <= b + 0.1; s += step, i++) {
       const fade = smooth(a, a + 60, s) * (1 - smooth(b - 60, b, s)), H = Math.max(4, high(s) * (0.35 + 0.65 * fade)), at = s > T.last - 4 || s < T.first + 4 ? null : s, foot = T.bank(s, side) + off, base = Math.max(0, T.heightAt(s));
       const row = cross.map(([f, u], j) => {
-        const lat = side * (foot + f * deep + (j && j < 5 ? rough * 7 * (hash(i, j + seed) - 0.5) : 0)), p = at === null ? this._out(s, lat) : T.at(s, lat, {});
+        const lat = side * (foot + f * deep + (j && j < J ? rough * 7 * (hash(i, j + seed) - 0.5) : 0)), p = at === null ? this._out(s, lat) : T.at(s, lat, {});
         const o = T.locate(p.x, p.z, -1, loc), near = Math.abs(o.lat) < T.bank(o.s, Math.sign(o.lat) || 1) + off * 0.75;
         const y = near ? -7 : u ? base * (1 - f) + H * u * (1 + rough * 0.16 * (hash(i + 3, j + seed) - 0.5)) : -6; return [p.x, y, p.z, near];
       });
       if (ridge) ridge.push(row[3][3] ? null : { x: row[3][0], y: row[3][1], z: row[3][2], s });
-      if (last) for (let j = 0; j < 5; j++) for (const tri of side > 0 ? [[last[j], last[j + 1], row[j]], [last[j + 1], row[j + 1], row[j]]] : [[last[j], row[j], last[j + 1]], [last[j + 1], row[j], row[j + 1]]]) {
+      if (last) for (let j = 0; j < J; j++) for (const tri of side > 0 ? [[last[j], last[j + 1], row[j]], [last[j + 1], row[j + 1], row[j]]] : [[last[j], row[j], last[j + 1]], [last[j + 1], row[j], row[j + 1]]]) {
         if (tri.every((v) => v[1] < -5)) continue; const y = (tri[0][1] + tri[1][1] + tri[2][1]) / 3, u = clamp((y - base) / H, 0, 1);
-        c.copy(t[0]).lerp(t[1], smooth(0, 0.4, u)).lerp(t[2], smooth(0.45, 0.95, u)); if (white) c.lerp(white, smooth(snow - 0.12, snow + 0.1, u + 0.16 * (hash(i, j + 5) - 0.5)));
+        if (tint) tint(c, u, i); else c.copy(t[0]).lerp(t[1], smooth(0, 0.4, u)).lerp(t[2], smooth(0.45, 0.95, u)); if (white) c.lerp(white, smooth(snow - 0.12, snow + 0.1, u + 0.16 * (hash(i, j + 5) - 0.5)));
         c.multiplyScalar(0.88 + 0.24 * hash(i * 3 + j, seed)); for (const v of tri) { pos.push(v[0], v[1], v[2]); col.push(c.r, c.g, c.b); }
       }
       last = row;
@@ -61,9 +62,9 @@ export const places = {
   /** World point `lat` right of the line on which the course goes on for ever, past the water behind the finish. */
   _out(s, lat = 0, y = 0) { const T = this.track, e = T.at(T.length, 0, {}), d = s - T.length; return { x: e.x + e.tx * d - e.tz * lat, y, z: e.z + e.tz * d + e.tx * lat, yaw: e.yaw, tx: e.tx, tz: e.tz, s }; },
   /** Something that stands once, at a point of the kind `_out` gives. `solid`: painted shapes; `glow`: lit ones. */
-  _stand(p, solid, { glow = null, k = 0.25, rough = 0.75, metal = 0.05, flat = true, bright = 1.4, scale = 1, turn = 0 } = {}) {
+  _stand(p, solid, { glow = null, k = 0.25, rough = 0.75, metal = 0.05, flat = true, bright = 1.4, scale = 1, turn = 0, warm = null } = {}) {
     const g = new THREE.Group(), put = (list, m) => { const q = new THREE.Mesh(join(list), clearer(m, k)); q.userData.quiet = true; g.add(q); return q; };
-    if (solid?.length) put(solid, this._std('#ffffff', { vertexColors: true, flatShading: flat, roughness: rough, metalness: metal, side: THREE.DoubleSide }));
+    if (solid?.length) put(solid, this._std('#ffffff', { vertexColors: true, flatShading: flat, roughness: rough, metalness: metal, side: THREE.DoubleSide, ...(warm && { emissive: warm }) }));
     if (glow?.length) put(glow, new THREE.MeshBasicMaterial({ vertexColors: true, color: C('#ffffff', bright), side: THREE.DoubleSide }));
     g.position.set(p.x, p.y || 0, p.z); g.rotation.y = p.yaw + turn; g.scale.setScalar(scale); this.world.scene.add(g); g.updateMatrixWorld(true);
     const r = new THREE.Box3().setFromObject(g).getBoundingSphere(new THREE.Sphere()); this.keep(g, { center: r.center, radius: r.radius + 500 }); return g;

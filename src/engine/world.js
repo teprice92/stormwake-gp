@@ -11,7 +11,7 @@ import { SIGHT, Stages } from './stages.js';
 import { CLEAR } from './places.js';
 import { Landmarks } from './landmarks.js';
 import { Dressing, Shore, themeOf } from './shores.js';
-import { landMaterial, soften } from './land.js';
+import { inSquares, landMaterial, soften } from './land.js';
 import { tileFor } from './models.js';
 import { resolveTheme } from './content.js';
 import { clamp, rng } from './util.js';
@@ -25,6 +25,7 @@ const BIOMES = {
 };
 const DEPTH = plainDepth();
 let noiseTex, foamTex;
+const SQUARE = 600; // a circuit's land is drawn in squares this wide, metres
 const SPAN = 78; // half-width of the area covered by sun shadows, metres
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler();
 const mat4 = (x, y, z, ry = 0, sx = 1, sy = sx, sz = sx, rx = 0, rz = 0) =>
@@ -77,6 +78,9 @@ export class World {
     this.particles = new Particles(this.uniforms);
     this.scene.add(this.sky, this.water, this.particles.mesh);
     this.falls = new Falls(track, this.uniforms, this.scene);
+    let low = 0, high = 0; for (const y of this.levels?.data || []) { if (y < low) low = y; if (y > high) high = y; }
+    /** No water above or below these: the course's heights, with room for storm waves, whirlpools and the grid tucked under a fall. */
+    this.depths = [low - 25, high + 25];
     this._scenery(th);
     this._markers(th);
     this._props(th);
@@ -253,8 +257,9 @@ export class World {
     }
     if (geos.length) {
       const mat = landMaterial(this, { grain: th.biome === 'neon' ? 0.4 : 1 }), parts = new Map();
-      // One mesh for a circuit. A sprint is cut into stretches, so that the far end isn't drawn from the start.
-      geos.forEach((g, i) => { const k = this.stages ? Math.floor(track.locate(islands[i].x, islands[i].z, -1).s / 500) : 0; if (!parts.has(k)) parts.set(k, []); parts.get(k).push(g); });
+      // A sprint is cut into stretches, so that the far end isn't drawn from the start. A circuit goes by squares of the map, so that neither
+      // what is behind a camera nor what is outside the sun's shadow box is drawn. Whole islands either way.
+      geos.forEach((g, i) => { const k = this.stages ? Math.floor(track.locate(islands[i].x, islands[i].z, -1).s / 500) : `${Math.floor(islands[i].x / SQUARE)},${Math.floor(islands[i].z / SQUARE)}`; if (!parts.has(k)) parts.set(k, []); parts.get(k).push(g); });
       for (const part of parts.values()) { const land = new THREE.Mesh(mergeGeometries(part), mat); this.scene.add(land); if (this.stages) { land.geometry.computeBoundingSphere(); this.stages.keep(land, land.geometry.boundingSphere); } }
       geos.forEach((g) => g.dispose());
     }
@@ -263,7 +268,7 @@ export class World {
     this.tones = fair; this.shore = new Shore(track, th.biome, this.stages && ((s) => this.stages.leg(s).set));
     this.banks = buildBanks(track, { ...fair, shore: this.shore, at: this.stages && ((s) => this.stages.look(s) || fair) }, th.night);
     const { wild = 1 } = this.shore.theme; if (this.banks && wild < 1) this.banks.spots = this.banks.spots.filter(() => rand() < wild);
-    if (this.banks) { const { mesh } = this.banks; mesh.geometry = soften(mesh.geometry); mesh.material.dispose(); mesh.material = landMaterial(this, { strata: 0.9, grain: th.biome === 'neon' ? 0.4 : 1 }); if (this.stages) this.stages.cut(mesh); else this.scene.add(mesh); if (this.banks.strips) this.scene.add(this.banks.strips); }
+    if (this.banks) { const { mesh } = this.banks; mesh.geometry = soften(mesh.geometry); mesh.material.dispose(); mesh.material = landMaterial(this, { strata: 0.9, grain: th.biome === 'neon' ? 0.4 : 1 }); if (this.stages) this.stages.cut(mesh); else { for (const part of inSquares(mesh.geometry, SQUARE)) this.scene.add(new THREE.Mesh(part, mesh.material)); mesh.geometry.dispose(); } if (this.banks.strips) this.scene.add(this.banks.strips); }
     this.landmarks = this.direction && !this.stages ? new Landmarks(this, this.direction) : null;
     this._plants(B.plants, islands);
     if (th.biome !== 'neon') this._undergrowth(th, islands);
@@ -351,7 +356,7 @@ export class World {
     const grey = C(BIOMES[th.biome].rock).lerp(C(dir?.shore || '#888888'), 0.25), rocks = [...stones, ...rim].map((s) => { const k = 0.5 + rand() ** 2 * 1.9; return { m: mat4(s.x, s.y + k * 0.1, s.z, rand() * 6, k * 1.2, k * 0.8, k).clone(), c: grey.clone().multiplyScalar(0.75 + rand() * 0.5) }; });
     const leaf = mergeGeometries([[0, 0.45, 0, 0.8], [0.62, 0.3, 0.2, 0.55], [-0.5, 0.32, 0.38, 0.55], [0.05, 0.28, -0.62, 0.55]].map(([x, y, z, r], i) => tint(new THREE.IcosahedronGeometry(r, i ? 0 : 1).scale(1, 0.85, 1).translate(x, y, z), '#ffffff', (c, X, Y) => c.multiplyScalar(0.45 + 0.6 * clamp(Y / 1.1, 0, 1)))));
     const white = this._rockGeo(5, 0.26, 1); white.setAttribute('color', new THREE.BufferAttribute(new Float32Array(white.attributes.position.count * 3).fill(1), 3));
-    this._scatter(leaf, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }), bushes, { quiet: true }); this._scatter(white, landMaterial(this), rocks, { quiet: true });
+    this._scatter(leaf, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }), bushes, { quiet: true, cell: 400 }); this._scatter(white, landMaterial(this), rocks, { quiet: true, cell: 400 });
   }
 
   _city(islands) {
@@ -565,6 +570,9 @@ export class World {
     for (const e of this.eyes) if (Math.hypot(e.x - x, e.z - z) < SIGHT + r + 30) return true;
     return false;
   }
+
+  /** Just before drawing from `cam`, with the water grid in place: the part of it that this camera can see. */
+  clip(cam) { const { x, y } = this.uniforms.uCenter.value; this.water.clip(cam, x, y, ...this.depths); }
 
   /** Before drawing one player's view: only what is near enough to be seen. */
   travel(focus) { this.seen.add(focus); this.stages?.aim(focus); showToys(focus.x, focus.z); }

@@ -455,10 +455,125 @@ export const SPRINTS = [
     ],
     collectables: [edge(.055,-.6), edge(.14,.55), air(.182,.25), edge(.23,-.42), edge(.31,.58), hidden(.481,'moon-gate'),
       air(.586,0), edge(.65,.44), air(.781,-.25), edge(.86,.55), air(.969,0)]
+  }),
+  // v0.25: the second set of landmark courses. Scenery in src/engine/places2.js, notes in docs/V025-LANDMARKS2.md.
+  sprint({
+    id: 'seine-royale', name: 'Seine Royale', finale: 'trocadero',
+    description: 'Cross Paris at golden hour: past Notre-Dame, up to Montmartre, then down the Trocadero cascade and between the feet of the Eiffel Tower.',
+    theme: { sky: '#6f93d2', water: '#2a7183', fog: '#f8cfa6', sun: '#ffd9a0', waveAmp: .44, waveSpeed: 1.06, biome: 'tropical' },
+    width: 50,
+    spline: [[0,0],[0,-300],[0,-600],[-130,-870],[-390,-1020],[-690,-1020],[-990,-970],[-1290,-1020],
+      [-1480,-1250],[-1510,-1550],[-1430,-1840],[-1400,-2140],[-1530,-2410],[-1790,-2560],[-2080,-2640],[-2370,-2720],
+      [-2660,-2800],[-2950,-2880],[-3240,-2960],[-3530,-3040],[-3820,-3120]],
+    checkpoints: [.06,.12,.19,.26,.33,.4,.47,.54,.61,.68,.75,.82,.9,.955],
+    elevation: profile([[0,0],[.36,0],[.68,36],[.862,36],[.878,0],[1,0]]),
+    legs: [
+      leg(.38,'quais',false,'#a99c84','#c9bb9d','#e9dcc0','#8a7e6a'),
+      leg(.64,'butte',false,'#7f8d58','#8fa163','#d9cf9f','#8b8069'),
+      leg(.85,'quais',false,'#a99c84','#c9bb9d','#eadfc6','#8a7e6a'),
+      leg(1,'quais',false,'#a3967e','#c4b698','#ecdfc2','#857963')
+    ],
+    chaos: [tour('Bateau Mireille', 20, 85, .45), police('Brigade Fluviale', 50, 100, .95)],
+    shortcuts: [{ id: 'catacombs', start: .43, end: .48, offset: 1.75 }],
+    props: [
+      ...byway('catacombs', .43, 1, .018),
+      boost(.025,0), ...gate(.085), boost(.14,.25), ramp(.16,.25), arch(.225), red(.25,-.42), rock(.29,.95,1.6),
+      boost(.345,0), rock(.455,-.95,1.7), boost(.505,-.25), ramp(.56,-.25,1.2), ...gate(.58), arch(.635), red(.665,.44),
+      rock(.7,-.95,1.8), boost(.735,.2), ramp(.775,.2), arch(.812), boost(.835,0), red(.915,-.36), ramp(.94,0,1.4)
+    ],
+    collectables: [edge(.05,.6), edge(.115,-.56), air(.167,.25), edge(.25,-.42), edge(.325,.58), hidden(.455,'catacombs'),
+      edge(.53,.6), air(.567,-.25), edge(.665,.44), air(.782,.2), air(.948,0)]
+  }),
+  sprint({
+    id: 'canal-grande', name: 'Canal Grande', finale: 'sanmarco',
+    description: 'Thread the bends of old Venice between palaces and gondolas, skirt the painted houses of the lagoon and drop from the Rialto to San Marco.',
+    theme: { sky: '#5fb0dd', water: '#1f8a86', fog: '#f4dfc2', sun: '#fff0cf', waveAmp: .42, waveSpeed: 1.04, biome: 'tropical' },
+    width: 46,
+    spline: [[0,0],[300,0],[530,130],[610,370],[520,600],[430,830],[520,1060],[740,1170],
+      [980,1110],[1230,1000],[1480,1040],[1630,1240],[1630,1500],[1590,1780],[1670,2050],[1750,2320],
+      [1830,2590],[1910,2860],[1990,3130],[2070,3400],[2150,3670],[2230,3940]],
+    checkpoints: [.055,.12,.185,.25,.315,.38,.45,.52,.59,.66,.73,.8,.9,.955],
+    elevation: profile([[0,0],[.4,0],[.7,32],[.848,32],[.864,0],[1,0]]),
+    legs: [
+      leg(.4,'canals',false,'#b9a78c','#d8c6a6','#efe2c6','#97866f'),
+      leg(.62,'lagoon',false,'#8f9a62','#a8b070','#e6dba8','#8f8468'),
+      leg(.84,'canals',false,'#b9a78c','#d8c6a6','#efe2c6','#97866f'),
+      leg(1,'canals',false,'#c2b294','#dccdb0','#f4ead2','#9c8d76')
+    ],
+    chaos: [tour('Vaporetto Uno', 24, 80, .42), police('Polizia Lagunare', 54, 100, .95)],
+    shortcuts: [{ id: 'sighs', start: .44, end: .495, offset: 1.75 }],
+    props: [
+      ...byway('sighs', .44, 1, .019),
+      boost(.025,0), rock(.08,-.95,1.4), ...gate(.09), boost(.15,0), arch(.2), red(.235,.42), ramp(.285,.2), boost(.335,-.2),
+      ...gate(.355), arch(.395), boost(.41,.3), rock(.467,-.95,1.6), boost(.53,0), ramp(.565,0,1.2), rock(.61,-.95,1.6), red(.635,-.44),
+      arch(.68), boost(.715,.25), ramp(.755,.25), ...gate(.78), boost(.822,0), red(.915,.36), ramp(.935,0,1.35)
+    ],
+    collectables: [edge(.045,-.6), edge(.11,.56), edge(.17,-.55), edge(.235,.42), air(.293,.2), edge(.37,-.58), hidden(.467,'sighs'),
+      air(.573,0), edge(.635,-.44), air(.763,.25), air(.943,0)]
+  }),
+  sprint({
+    id: 'niagara-plunge', name: 'Niagara Plunge', finale: 'niagara',
+    description: 'Ride the ship locks up through blazing autumn maples, run the rapids, go over the brink and charge the thundering horseshoe of Niagara.',
+    theme: { sky: '#4f95cf', water: '#1d7d80', fog: '#d8e6ea', sun: '#fff3d6', waveAmp: .6, waveSpeed: 1.14, biome: 'storm' },
+    width: 54,
+    spline: [[0,0],[-159,254],[-245,543],[-178,832],[26,1054],[264,1238],[449,1471],[460,1773],
+      [301,2028],[80,2231],[-122,2459],[-208,2748],[-113,3031],[115,3232],[353,3416],[513,3670],
+      [503,3970],[439,4260],[376,4551],[312,4841],[249,5131],[185,5422],[121,5712],[58,6003]],
+    checkpoints: [.05,.11,.17,.23,.29,.35,.41,.47,.53,.59,.65,.71,.77,.83,.9,.955],
+    elevation: profile([[0,0],[.2,0],[.56,57],[.872,57],[.888,0],[1,0]]),
+    legs: [
+      leg(.24,'maples',false,'#7c8450','#94954f','#d9a34a','#6f6a5c'),
+      leg(.46,'locks',false,'#82888a','#9da3a2','#d6d9d2','#6b7174'),
+      leg(.72,'maples',false,'#7c7a48','#a58a48','#dd9a44','#6c6658'),
+      leg(1,'maples',false,'#6f7c4c','#8a8f52','#cf9a48','#66645a')
+    ],
+    chaos: [tour('Misty Maiden', 30, 90, .5), creature('Old Sturgeon', 44, 95, .85)],
+    shortcuts: [{ id: 'wind-cave', start: .5, end: .545, offset: -1.75 }],
+    props: [
+      ...byway('wind-cave', .5, -1, .017),
+      boost(.02,0), ...gate(.075), rock(.1,.95,1.8), boost(.14,-.25), ramp(.185,-.25), red(.215,.42), arch(.255), boost(.31,0),
+      ...gate(.33), arch(.43), boost(.455,.25), rock(.52,.95,1.8), boost(.575,0), ramp(.61,0,1.2), arch(.648), red(.675,-.44),
+      rock(.72,.96,2), boost(.735,.2), ramp(.785,.2), ...gate(.81), boost(.845,0), red(.918,.38), ramp(.942,0,1.5)
+    ],
+    collectables: [edge(.06,.6), edge(.125,-.55), air(.191,-.25), edge(.215,.42), edge(.37,.58), hidden(.522,'wind-cave'),
+      air(.616,0), edge(.675,-.44), edge(.75,-.6), air(.791,.2), air(.95,0)]
+  }),
+  sprint({
+    id: 'grand-canyon', name: 'Grand Canyon', finale: 'skywalk',
+    description: 'Follow the Colorado round Horseshoe Bend, between stone temples a mile deep, over Lava Falls and out under the glass Skywalk.',
+    theme: { sky: '#4a86cf', water: '#1f8078', fog: '#f2b98c', sun: '#ffdca6', waveAmp: .52, waveSpeed: 1.12, biome: 'tropical' },
+    width: 52,
+    spline: [[0,0],[-300,0],[-580,100],[-750,350],[-830,640],[-980,900],[-1260,1010],[-1540,890],
+      [-1640,630],[-1550,370],[-1400,110],[-1370,-190],[-1530,-440],[-1820,-530],[-2120,-520],[-2420,-540],
+      [-2670,-700],[-2800,-970],[-2870,-1260],[-3000,-1530],[-3210,-1740],[-3420,-1950],[-3630,-2160],[-3840,-2370],
+      [-4050,-2580]],
+    checkpoints: [.05,.105,.16,.215,.27,.33,.385,.44,.5,.56,.62,.68,.74,.8,.86,.95],
+    elevation: profile([[0,0],[.06,0],[.42,36],[.47,36],[.481,8],[.53,8],[.82,62],[.893,62],[.911,0],[1,0]]),
+    legs: [
+      leg(.3,'gorge',false,'#7b4a3c','#b5603f','#e6b685','#6b3c34'),
+      leg(.47,'temples',false,'#8d5038','#c4703f','#efc793','#74412f'),
+      leg(.64,'basalt',false,'#4c3c3c','#6f4a40','#b87652','#3a3032'),
+      leg(.82,'temples',false,'#94543a','#cc7845','#f2cc98','#78442f'),
+      leg(1,'gorge',false,'#744439','#ad5a3d','#e9ba8a','#65393a')
+    ],
+    chaos: [creature('Old Razorback', 32, 90, .85), tour('River Rat', 22, 95, .5)],
+    shortcuts: [{ id: 'slot', start: .345, end: .392, offset: 1.75 }],
+    props: [
+      ...byway('slot', .345, 1, .017),
+      boost(.02,0), ...gate(.075), rock(.09,-.95,1.8), boost(.125,0), red(.185,.42), arch(.24), boost(.295,-.2), rock(.365,-.95,1.8),
+      boost(.41,0), ramp(.452,0,1.2), boost(.51,-.25), ramp(.545,-.25), red(.59,.44), arch(.605), rock(.645,.95,2), boost(.69,0),
+      arch(.7), ramp(.755,.25), rock(.775,-.95,1.9), boost(.83,0), ...gate(.845), red(.928,-.38), ramp(.957,0,1.4)
+    ],
+    collectables: [edge(.055,-.6), edge(.14,.58), edge(.185,.42), edge(.255,-.58), hidden(.368,'slot'), air(.458,0),
+      air(.551,-.25), edge(.59,.44), edge(.67,-.6), air(.761,.25), air(.964,0)]
   })
 ]
 
 export const SPRINT_WEATHER_PROFILES = {
+  'seine-royale': { peak: 'chop', calmSec: 28, peakSec: 12 },
+  'canal-grande': { peak: 'chop', calmSec: 30, peakSec: 10 },
+  'niagara-plunge': { peak: 'squall', calmSec: 24, peakSec: 14 },
+  'grand-canyon': { peak: 'squall', calmSec: 28, peakSec: 10 },
   'hoover-run': { peak: 'chop', calmSec: 28, peakSec: 12 },
   'glacier-bay': { peak: 'chop', calmSec: 26, peakSec: 14 },
   'fuji-bay': { peak: 'chop', calmSec: 30, peakSec: 12 },
@@ -530,6 +645,16 @@ export function weatherAt(track, elapsedSec, mode) {
 const clearWater = { whirlpools: [], waveMachines: [] }
 
 export const HAZARD_PROFILES = {
+  'seine-royale': clearWater,
+  'canal-grande': clearWater,
+  'niagara-plunge': {
+    waveMachines: [],
+    whirlpools: [{ t: .7, offset: .5, radius: 11, strength: .55, telegraphM: 160, escapeSec: 1 }]
+  },
+  'grand-canyon': {
+    waveMachines: [],
+    whirlpools: [{ t: .655, offset: -.5, radius: 10, strength: .5, telegraphM: 160, escapeSec: 1 }]
+  },
   'hoover-run': clearWater,
   'fuji-bay': clearWater,
   'glacier-bay': {
@@ -591,6 +716,22 @@ export function hazardsForTrack(track, mode) {
 
 // Loop directions and spoken copy for the ElevenLabs session.
 export const TRACK_SOUND = {
+  'seine-royale': {
+    ambience: 'Quay water laps old stone under faint cafe chatter and one far church bell.',
+    music: 'A breathy accordion swings over brushed offbeats and a walking upright bass.'
+  },
+  'canal-grande': {
+    ambience: 'Ripples slap mooring poles in a narrow canal as pigeons flutter overhead.',
+    music: 'Racing harpsichord figures chase bowed strings above a tight dance beat.'
+  },
+  'niagara-plunge': {
+    ambience: 'A vast waterfall roars behind dry leaves and the groan of steel lock gates.',
+    music: 'Bold horn calls charge over double-time snares and a rolling banjo.'
+  },
+  'grand-canyon': {
+    ambience: 'Canyon wrens call down tall stone walls above a muffled stretch of rapids.',
+    music: 'A lone wooden flute soars over deep hand drums and a slow desert bass.'
+  },
   'hoover-run': {
     ambience: 'Hot wind hums along canyon walls over the far thunder of a spillway.',
     music: 'Twanging lead riffs stomp over a swung kick, floor toms and a growling bass.'
@@ -703,6 +844,14 @@ function scenery(landmark, shore, shadow, highlight, waterGlint, direction) {
 export const DEFAULT_SCENERY = scenery('rocks', '#787e81', '#384959', '#dfd6c2', '#dcfaff',
   'Break the horizon with low outcrops and catch sunlight on their upper edges.')
 export const TRACK_SCENERY = {
+  'seine-royale': scenery('viaduct', '#c9bb9d', '#54566c', '#ffc88a', '#ffe9c8',
+    'Line the quays with cream stone and blue zinc roofs, and let the iron tower grow until it straddles the river.'),
+  'canal-grande': scenery('viaduct', '#d8c6a6', '#5c5a5e', '#ffdca8', '#fff4dc',
+    'Stand faded rose and ochre palaces at the edge of green water and close on domes and a brick bell tower.'),
+  'niagara-plunge': scenery('rocks', '#94954f', '#3f5260', '#ffd08a', '#f2ffff',
+    'Burn the maples red and gold beside grey lock walls, then curve a wall of white water across the sky.'),
+  'grand-canyon': scenery('mesas', '#b5603f', '#54303a', '#ffc98c', '#fff0cc',
+    'Step the walls in cream, rust and dark schist, and stack temple after temple into the evening haze.'),
   'hoover-run': scenery('mesas', '#c1693f', '#5b3328', '#ffd29a', '#fff0c4',
     'Wall the river in banded red rock until the lake opens and the pale curve of the dam cuts the sky.'),
   'glacier-bay': scenery('glacier', '#6f8f86', '#2c4a5a', '#ffd9b8', '#fff0dc',

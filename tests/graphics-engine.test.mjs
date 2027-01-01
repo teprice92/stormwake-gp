@@ -45,6 +45,9 @@ test('slot names', () => {
 test('the list of models survives nonsense', () => {
   for (const bad of [null, undefined, 3, {}, { files: 4 }, { files: { 'boat-x': null, 'boat-y': { file: '../../x' }, nope: { file: 'a.glb' } } }]) assert.deepEqual(readIndex(bad), {});
   assert.deepEqual(readIndex({ files: { 'boat-x': { file: 'x.glb.b64.txt', v: 'ab12', turn: 90, size: 99 } } }), { 'boat-x': { file: 'x.glb.b64.txt', v: 'ab12', turn: 90, size: 1.5, lift: 0, narrow: 1 } });
+  const board = (v) => readIndex({ files: { 'boat-x': { file: 'x.glb', board: v } } })['boat-x'];
+  assert.deepEqual(board([2.1, 2.2, -3.16]).board, [2.1, 2.2, -3.16]); assert.deepEqual(board([99, -9, -99]).board, [3, 0, -6]);
+  for (const bad of [undefined, null, 2, [], [1, 2], [1, 2, '3'], [1, NaN, 3], [1, 2, 3, 4]]) assert.ok(!('board' in board(bad)), String(bad));
   for (const [given, kept] of [[0.844, 0.844], [0, 0.5], [3, 1], ['0.8', 1], [NaN, 1]]) assert.equal(readIndex({ files: { 'boat-x': { file: 'x.glb', narrow: given } } })['boat-x'].narrow, kept, String(given));
 });
 test('what ships in assets/models is listed, there and a slot of a real boat', () => {
@@ -61,9 +64,9 @@ const measure = (b, e) => {
   for (const m of g.meshes) for (const p of m.primitives) { const a = g.accessors[p.attributes.POSITION]; for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], a.min[i]); hi[i] = Math.max(hi[i], a.max[i]); } }
   return { l: hi[0] - lo[0], h: hi[1] - lo[1], w: (hi[2] - lo[2]) * e.narrow };
 };
-test('the whole fleet has a model, both land tiles and the foam have a picture, all within the limits and marked with what is in them', async () => {
+test('the whole fleet and every rival have a model, both land tiles and the foam have a picture, all within the limits and marked with what is in them', async () => {
   const { createHash } = await import('node:crypto'), list = readIndex(JSON.parse(read('assets/models/index.json')));
-  for (const b of BOATS) assert.ok(list[`boat-${b.id}`], b.id); for (const t of Object.keys(TILES)) assert.ok(list[`tile-${t}`], t);
+  for (const b of BOATS) assert.ok(list[`boat-${b.id}`], b.id); for (const r of RIVALS) assert.ok(list[`boat-${r.boat.id}`]?.board, `${r.boat.id}: a model with a name board`); for (const t of Object.keys(TILES)) assert.ok(list[`tile-${t}`], t);
   for (const [name, e] of Object.entries(list)) {
     const b = shipped(e); assert.equal(createHash('sha256').update(b).digest('hex').slice(0, 8), e.v, name);
     if (slotKind(name) === 'tile') { const [w, h] = pictureSize(b); assert.ok(w === h && w <= LIMITS.tile && b.length <= LIMITS.tileBytes, name); continue; }
@@ -72,7 +75,8 @@ test('the whole fleet has a model, both land tiles and the foam have a picture, 
 });
 // Length x width in metres of the hulls the code draws, from docs/GRAPHICS-ASSETS.md.
 test('no boat is so wide that it would be drawn shorter than its hull, and needle is slender in the file itself', () => {
-  const hull = { skipper: [7.94, 3.04], needle: [9.02, 2.03], halide: [8.37, 3.98], ballast: [7.99, 2.82], afterglow: [7.98, 2.89], mayfly: [7.36, 3.23], 'salt-shaker': [8.28, 3.32], sidewinder: [8.07, 2.18], 'pocket-comet': [7.2, 3.16], 'tug-life': [7.44, 3.36] };
+  const hull = { skipper: [7.94, 3.04], needle: [9.02, 2.03], halide: [8.37, 3.98], ballast: [7.99, 2.82], afterglow: [7.98, 2.89], mayfly: [7.36, 3.23], 'salt-shaker': [8.28, 3.32], sidewinder: [8.07, 2.18], 'pocket-comet': [7.2, 3.16], 'tug-life': [7.44, 3.36],
+    'day-ticket': [8.62, 3.24], 'deep-sample': [8.13, 3.03], 'rush-fee': [7.75, 4.61], lampwick: [9.75, 3.97], 'hot-rivet': [7.92, 5.35], coda: [9.49, 5.3] };
   const list = readIndex(JSON.parse(read('assets/models/index.json')));
   for (const [id, [l, w]] of Object.entries(hull)) { const e = list[`boat-${id}`], m = measure(shipped(e), e), wide = (l / w) / (m.l / m.w); assert.ok(wide > 0.95 && wide < 1.12, `${id}: ${wide.toFixed(3)} times as wide as the hull`); }
   const e = list['boat-needle'], m = measure(shipped(e), e); assert.equal(e.narrow, 1); assert.ok(Math.abs(m.l / m.w - 4.44) < 0.02, String(m.l / m.w));

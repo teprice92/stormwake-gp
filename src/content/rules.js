@@ -55,23 +55,28 @@ export const TIME_TRIAL = {
   rubberBand: 0, collisions: false, aiCount: 0
 }
 
-// Standing-start seconds, rounded from Track.length / pace + 3.
+// Seconds from a standing start, measured with tools/medal-sim.mjs since v0.25, not worked out from the length: a course's falls, bends and hidden
+// path count for more. Gold: what half of the ten boats can do when driven as well as the script knows how. Silver: 10% more, about a clean
+// run on the main course. Bronze: 35% more, for getting round. Old, new and why: docs/V025-MEDALS-PERF.md.
 export const TIME_TARGETS = {
-  // Standing-start sprints at roughly 43, 35 and 28 m/s.
-  'hoover-run': { gold: 146, silver: 179, bronze: 224 },
-  'glacier-bay': { gold: 160, silver: 197, bronze: 246 },
-  'fuji-bay': { gold: 133, silver: 163, bronze: 204 },
-  'dragon-wall': { gold: 171, silver: 210, bronze: 262 },
-  'pearl-lagoon': { gold: 120, silver: 148, bronze: 185 },
-  'neon-strait': { gold: 150, silver: 184, bronze: 230 },
-  'ember-traverse': { gold: 182, silver: 223, bronze: 279 },
-  'polar-passage': { gold: 233, silver: 286, bronze: 358 },
-  'mango-bay': { gold: 38, silver: 46, bronze: 58 },
-  'blue-rift': { gold: 47, silver: 58, bronze: 73 },
-  'ion-quay': { gold: 47, silver: 57, bronze: 72 },
-  'squall-line': { gold: 59, silver: 73, bronze: 92 },
-  'copper-cut': { gold: 52, silver: 64, bronze: 80 },
-  'tokyo-daybreak': { gold: 52, silver: 64, bronze: 81 }
+  'seine-royale': { gold: 85, silver: 94, bronze: 115 },
+  'canal-grande': { gold: 84, silver: 92, bronze: 113 },
+  'niagara-plunge': { gold: 96, silver: 106, bronze: 130 },
+  'grand-canyon': { gold: 102, silver: 112, bronze: 138 },
+  'hoover-run': { gold: 92, silver: 101, bronze: 124 },
+  'glacier-bay': { gold: 95, silver: 105, bronze: 128 },
+  'fuji-bay': { gold: 86, silver: 95, bronze: 116 },
+  'dragon-wall': { gold: 105, silver: 116, bronze: 142 },
+  'pearl-lagoon': { gold: 80, silver: 88, bronze: 108 },
+  'neon-strait': { gold: 95, silver: 105, bronze: 128 },
+  'ember-traverse': { gold: 114, silver: 125, bronze: 154 },
+  'polar-passage': { gold: 143, silver: 157, bronze: 193 },
+  'mango-bay': { gold: 33, silver: 36, bronze: 45 },
+  'blue-rift': { gold: 44, silver: 48, bronze: 59 },
+  'ion-quay': { gold: 41, silver: 45, bronze: 55 },
+  'squall-line': { gold: 49, silver: 54, bronze: 66 },
+  'copper-cut': { gold: 43, silver: 47, bronze: 58 },
+  'tokyo-daybreak': { gold: 45, silver: 50, bronze: 61 }
 }
 
 export function medalForTime(trackId, timeSec) {

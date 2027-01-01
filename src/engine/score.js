@@ -2,16 +2,40 @@
 // few small instruments and mixed into one loop. Plain arithmetic: no Web Audio, so it runs in tests too. A recording in assets/audio always
 // goes first (audioAssets.js).
 //
-// Hooks: sixteenths, sixteen to a bar. A digit is a step of the scale (1 the key note, 8 an octave up, a = 10, b = 11, c = 12), '-' holds, '.' rests.
+// Hooks: sixteenths, sixteen to a bar. A digit is a step of the scale (1 the key note, 8 an octave up, a = 10, b = 11 and so on to f = 15), '-' holds, '.' rests.
 // Drums: 'x' a hit, 'o' a soft one. Everything that rings past the end of the loop rings on at its beginning, so there is no seam.
 import { rng } from './util.js';
 
 export const RATE = 32000;
 const PART = 24000;                       // samples worked on before a breather
 const BARS = 16, LEVEL = 0.137;             // LEVEL: loudness the mix is brought to (RMS), that of the recorded tracks
-const MODES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10] };
+const MODES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], harmonic: [0, 2, 3, 5, 7, 8, 11] };
 
 export const SCORES = {
+  'seine-royale': {
+    bpm: 120, key: 56, mode: 'harmonic', chords: [1, 1, 4, 5, 1, 6, 4, 5], swing: 0.3,
+    hook: ['5.-.8.9.a.-.9.8.', '7.8.9.-.5...-...', 'a.b.a.8.6.-.8.a.', '9.8.7.9.5.......'], reply: ['c.-.b.a.9.8.a...', 'd.-.c.a.8.-.....', 'b.a.8.6.4.6.8.b.', '9.-.7.-.8.......'],
+    lead: 'musette', second: 'twang', comp: { voice: 'mute', at: '....x.......x.x.' }, bass: { voice: 'round', at: 'x...x...x...x...', steps: '1...5...3...5...' }, pad: 0.22,
+    drums: { kick: 'x.......x.......', rim: '....x.......x...', shaker: 'x..ox..ox..ox..o', hat: '....x..x....x..x' },
+  },
+  'canal-grande': {
+    bpm: 138, key: 63, mode: 'harmonic', chords: [1, 4, 5, 1, 6, 4, 5, 5],
+    hook: ['8.9.a.8.9.7.5...', 'b.a.9.8.9.a.8...', '9.a.b.9.a.8.7...', '8.7.6.5.7.8.-...'], reply: ['f---e---d---c---', 'b---a---9---8---', 'c---b---a---9---', '9-------7-------'],
+    lead: 'harpsi', second: 'strings', arp: { voice: 'harpsi', steps: '1.3.5.8.5.3.5.3.' }, bass: { voice: 'bow', at: 'x...x...x...x...', steps: '1---5---8---5---' }, pad: 0.4,
+    drums: { kick: 'x...x...x...x...', clap: '....x.......x...', shaker: 'xoxoxoxoxoxoxoxo', tomHigh: '..............xx' },
+  },
+  'niagara-plunge': {
+    bpm: 152, key: 58, mode: 'major', chords: [1, 1, 4, 4, 6, 4, 1, 5],
+    hook: ['5---8---9-a-----', '9-8-5---6---5---', '6---8---a-b-----', 'a-9-8---9-------'], reply: ['c---a---8---a---', 'b---a---8-------', 'c---d---c---a---', '9-------b-------'],
+    lead: 'brass', second: 'strings', arp: { voice: 'banjo', steps: '1.5.8.a.5.8.a.5.' }, bass: { voice: 'growl', at: 'x.x.x.x.x.x.x.x.', steps: '1.1.1.5.1.1.5.7.' }, pad: 0.34,
+    drums: { kick: 'x.....x.x.x.....', snare: '....x..o....x.oo', tomLow: '..........x....x', hat: 'x.x.x.x.x.x.x.x.', crash: 'x...............' },
+  },
+  'grand-canyon': {
+    bpm: 108, key: 54, mode: 'minor', chords: [1, 1, 6, 7, 1, 3, 4, 7],
+    hook: ['8-----7-5-------', '4---5---3-------', '8-----a-b-------', 'a---8---7-------'], reply: ['5-7-8---a---8---', 'b-----a-8-------', '5-4-3---4---5---', '4-------5-------'],
+    lead: 'flute', second: 'flute', comp: { voice: 'twang', at: '......x.......x.' }, bass: { voice: 'sub', at: 'x.....x...x.....', steps: '1-----1---5-----' }, pad: 0.5,
+    drums: { tomLow: 'x..x..x.x..x.xx.', conga: '..x..x....x..x.x', kick: 'x.......x.......', clap: '............x...', shaker: 'x.ox.ox.x.ox.oxo' },
+  },
   'hoover-run': {
     bpm: 118, key: 52, mode: 'dorian', chords: [1, 1, 4, 1, 1, 7, 4, 5], swing: 0.14,
     hook: ['5.8.-.7.8...5...', '5.8.-.a.8.7.5...', '8.a.-.b.a...8...', '7.5.4.5.-.......'], reply: ['1...3.4.5.-.....', '1...3.4.7.-.5...', '4...6.8.a.-.8...', '7.-.5.4.5.-.....'],
@@ -88,6 +112,11 @@ export function scoreOf(name) {
 const TAU = Math.PI * 2, sin = (p) => Math.sin(TAU * p), saw = (p) => 2 * (p - Math.floor(p)) - 1, sq = (p, w = 0.5) => (p - Math.floor(p) < w ? 1 : -1);
 /** f(p: turns of the note's pitch, t: seconds, d: seconds held) → sample. `ring`: seconds it sounds after being let go. `cut`: low-pass in Hz. */
 const VOICES = {
+  musette: { gain: 0.17, ring: 0.07, attack: 0.02, echo: 0.2, cut: 3400, vib: 0.005, f: (p) => 0.5 * sq(p, 0.42) + 0.5 * sq(p * 1.008, 0.42) + 0.4 * saw(p * 0.994) },
+  harpsi: { gain: 0.2, ring: 0.25, echo: 0.3, cut: 6500, f: (p, t) => Math.exp(-t * 7) * (0.7 * sq(p, 0.14) + 0.5 * saw(2 * p) * Math.exp(-t * 5)) },
+  strings: { gain: 0.16, ring: 0.2, attack: 0.05, echo: 0.3, cut: 2600, vib: 0.006, f: (p) => 0.6 * saw(p) + 0.5 * saw(p * 1.007 + 0.4) + 0.4 * saw(p * 0.995 + 0.7) },
+  banjo: { gain: 0.16, ring: 0.1, echo: 0.15, cut: 4200, f: (p, t) => Math.exp(-t * 16) * (saw(p) + 0.6 * sin(3 * p) + 0.3 * sq(2 * p, 0.3)) },
+  flute: { gain: 0.34, ring: 0.3, attack: 0.05, echo: 0.55, vib: 0.008, f: (p, t) => sin(p) + 0.28 * sin(2 * p) + 0.08 * sin(3 * p) + 0.12 * Math.exp(-t * 20) * sq(p * 1.5) },
   twang: { gain: 0.24, ring: 0.35, echo: 0.3, cut: 3000, vib: 0.004, f: (p, t) => Math.exp(-t * 4.5) * (saw(p) * (0.35 + 0.65 * Math.exp(-t * 14)) + 0.55 * sq(p, 0.3)) },
   koto: { gain: 0.3, ring: 0.5, echo: 0.3, cut: 5200, f: (p, t) => Math.exp(-t * 6.5) * (sin(p) + 0.6 * sin(2 * p) * Math.exp(-t * 6) + 0.4 * sin(3.01 * p) * Math.exp(-t * 16) + 0.22 * saw(p) * Math.exp(-t * 30)) },
   pan: { gain: 0.34, ring: 0.5, echo: 0.3, f: (p, t) => Math.exp(-t * 5) * (sin(p) + 0.55 * sin(2 * p) * Math.exp(-t * 3) + 0.32 * sin(3.01 * p) * Math.exp(-t * 9) + 0.14 * sin(4.2 * p) * Math.exp(-t * 20)) },
@@ -124,7 +153,7 @@ const KIT = {
   crash: { len: 1.5, gain: 0.2, pan: 0.15, high: true, f: (t, n) => n * Math.exp(-t * 3) },
 };
 
-const step = (c) => (/[1-9]/.test(c) ? Number(c) : /[a-e]/.test(c) ? c.charCodeAt(0) - 87 : 0);
+const step = (c) => (/[1-9]/.test(c) ? Number(c) : /[a-f]/.test(c) ? c.charCodeAt(0) - 87 : 0);
 
 /** Everything there is to play, in order: { at (seconds), voice, midi, len, vel, pan } and { at, drum, vel }. */
 export function arrange(id, final = false) {
