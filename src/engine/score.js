@@ -9,9 +9,33 @@ import { rng } from './util.js';
 export const RATE = 32000;
 const PART = 24000;                       // samples worked on before a breather
 const BARS = 16, LEVEL = 0.137;             // LEVEL: loudness the mix is brought to (RMS), that of the recorded tracks
-const MODES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], harmonic: [0, 2, 3, 5, 7, 8, 11] };
+const MODES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], harmonic: [0, 2, 3, 5, 7, 8, 11], lydian: [0, 2, 4, 6, 7, 9, 11] };
 
 export const SCORES = {
+  'black-sand': {
+    bpm: 160, key: 51, mode: 'minor', chords: [1, 1, 6, 6, 3, 3, 7, 7],
+    hook: ['8-------a-------', 'c-----b-a-------', 'a-------9---8---', '7-----8-9-------'], reply: ['c-------e-------', 'd-----c-a-------', 'b---a---9---a---', '9-------5-------'],
+    lead: 'choir', second: 'bell', arp: { voice: 'bell', steps: '1.5.8.5.a.8.5.8.' }, bass: { voice: 'bow', at: 'x.......x.......', steps: '1-------5-------' }, pad: 0.5,
+    drums: { kick: 'x.........x.....', tomLow: 'x..x..x...x..x..', tomHigh: '............x.xx', shaker: '..o...o...o...o.', crash: 'x...............' },
+  },
+  'kilauea-coast': {
+    bpm: 116, key: 67, mode: 'major', chords: [1, 1, 4, 1, 5, 4, 1, 5], swing: 0.24,
+    hook: ['5---6-5-3-------', '5---8-6-5-------', '6---8-a-8---6---', '5-----3-2-------'], reply: ['a---b-a-8-------', 'a---c-b-a-------', 'b---a-8-6---8---', '9-----8-7-------'],
+    lead: 'steel', second: 'steel', comp: { voice: 'uke', at: 'x..xx.x.x..xx.x.' }, bass: { voice: 'round', at: 'x.....x.x.....x.', steps: '1-----5-3-----5-' }, pad: 0.26,
+    drums: { kick: 'x.......x.......', conga: '...x..x....x..xx', rim: '....x.......x...', shaker: 'xoxoxoxoxoxoxoxo' },
+  },
+  'sydney-harbour': {
+    bpm: 156, key: 49, mode: 'dorian', chords: [1, 1, 4, 1, 7, 4, 1, 5],
+    hook: ['8.8.8.9.a.9.8.7.', '5.5.7.8.-...5...', 'b.b.b.a.8.a.b.-.', 'a.9.8.7.8.......'], reply: ['c.c.c.b.a.b.c.-.', 'e...c.b.a.-.....', 'd.d.c.b.a.9.8.9.', '9.a.9.7.5.......'],
+    lead: 'twang', second: 'brass', comp: { voice: 'mute', at: '..x...x...x...x.' }, bass: { voice: 'didge', at: 'x...x.x.x...x.x.', steps: '1---1.1.1---5.1.' }, pad: 0.24,
+    drums: { kick: 'x...x...x...x...', snare: '....x..x....x...', tomHigh: '............xx..', tomLow: '..............xx', hat: 'x.x.x.x.x.x.x.x.', crash: 'x...............' },
+  },
+  'geiranger-run': {
+    bpm: 130, key: 48, mode: 'lydian', chords: [1, 1, 2, 1, 1, 5, 2, 1], swing: 0.16,
+    hook: ['8.9.a.b.c.-.a.8.', '9.a.b.9.8.-.5...', 'a.b.c.d.e.-.c.a.', 'b.a.9.7.8.-.....'], reply: ['f.-.e.c.d.-.b...', 'c.-.b.a.9.-.a...', 'c.e.d.c.b.a.9.b.', 'a.9.7.9.8.-.....'],
+    lead: 'fiddle', second: 'fiddle', arp: { voice: 'koto', steps: '1.5.8.5.1.5.9.5.' }, bass: { voice: 'bow', at: 'x.......x.......', steps: '1-------5-------' }, pad: 0.34,
+    drums: { kick: 'x.....x.x.......', clap: '....x.......x.x.', tomLow: 'x.......x.....x.', shaker: 'x.oxx.oxx.oxx.ox' },
+  },
   'seine-royale': {
     bpm: 120, key: 56, mode: 'harmonic', chords: [1, 1, 4, 5, 1, 6, 4, 5], swing: 0.3,
     hook: ['5.-.8.9.a.-.9.8.', '7.8.9.-.5...-...', 'a.b.a.8.6.-.8.a.', '9.8.7.9.5.......'], reply: ['c.-.b.a.9.8.a...', 'd.-.c.a.8.-.....', 'b.a.8.6.4.6.8.b.', '9.-.7.-.8.......'],
@@ -112,6 +136,11 @@ export function scoreOf(name) {
 const TAU = Math.PI * 2, sin = (p) => Math.sin(TAU * p), saw = (p) => 2 * (p - Math.floor(p)) - 1, sq = (p, w = 0.5) => (p - Math.floor(p) < w ? 1 : -1);
 /** f(p: turns of the note's pitch, t: seconds, d: seconds held) → sample. `ring`: seconds it sounds after being let go. `cut`: low-pass in Hz. */
 const VOICES = {
+  choir: { gain: 0.26, ring: 0.5, attack: 0.09, echo: 0.6, cut: 2100, vib: 0.007, f: (p) => 0.5 * saw(p) + 0.45 * saw(p * 1.006 + 0.3) + 0.5 * sin(p) + 0.35 * sin(3 * p + 0.2) },
+  steel: { gain: 0.32, ring: 0.5, attack: 0.03, echo: 0.45, cut: 3800, vib: 0.013, f: (p, t) => Math.exp(-t * 1.6) * (sin(p) + 0.45 * sin(2 * p) + 0.22 * sin(3 * p) + 0.2 * saw(p) * Math.exp(-t * 8)) },
+  uke: { gain: 0.2, ring: 0.12, echo: 0.15, cut: 4600, f: (p, t) => Math.exp(-t * 13) * (sin(p) + 0.7 * sin(2 * p) + 0.35 * sin(3 * p) + 0.3 * saw(p) * Math.exp(-t * 30)) },
+  didge: { gain: 0.3, ring: 0.06, attack: 0.02, cut: 900, f: (p, t) => (0.7 * saw(p) + 0.5 * sq(p, 0.3)) * (0.65 + 0.35 * sin(t * 6.5)) + 0.5 * sin(p) },
+  fiddle: { gain: 0.17, ring: 0.1, attack: 0.025, echo: 0.3, cut: 3600, vib: 0.004, f: (p) => 0.7 * saw(p) + 0.35 * saw(p * 1.004 + 0.3) + 0.22 * saw(1.5 * p) + 0.18 * saw(2 * p) },
   musette: { gain: 0.17, ring: 0.07, attack: 0.02, echo: 0.2, cut: 3400, vib: 0.005, f: (p) => 0.5 * sq(p, 0.42) + 0.5 * sq(p * 1.008, 0.42) + 0.4 * saw(p * 0.994) },
   harpsi: { gain: 0.2, ring: 0.25, echo: 0.3, cut: 6500, f: (p, t) => Math.exp(-t * 7) * (0.7 * sq(p, 0.14) + 0.5 * saw(2 * p) * Math.exp(-t * 5)) },
   strings: { gain: 0.16, ring: 0.2, attack: 0.05, echo: 0.3, cut: 2600, vib: 0.006, f: (p) => 0.6 * saw(p) + 0.5 * saw(p * 1.007 + 0.4) + 0.4 * saw(p * 0.995 + 0.7) },

@@ -566,10 +566,126 @@ export const SPRINTS = [
     ],
     collectables: [edge(.055,-.6), edge(.14,.58), edge(.185,.42), edge(.255,-.58), hidden(.368,'slot'), air(.458,0),
       air(.551,-.25), edge(.59,.44), edge(.67,-.6), air(.761,.25), air(.964,0)]
+  }),
+  // v0.26: the third set of landmark courses. Scenery in src/engine/places3.js, notes in docs/V026-LANDMARKS3.md.
+  sprint({
+    id: 'black-sand', name: 'Black Sand Run', finale: 'kirkjufell',
+    description: 'Race Iceland by northern lights: past sea stacks and black beaches, under the long waterfalls, through the ice lagoon to the arrowhead mountain.',
+    theme: { sky: '#26335f', water: '#15485c', fog: '#7b86ab', sun: '#ffd2b0', waveAmp: .62, waveSpeed: 1.15, biome: 'arctic' },
+    width: 52,
+    spline: [[0,0],[0,300],[0,600],[-140,860],[-410,990],[-710,1020],[-980,1140],[-1100,1410],
+      [-1000,1690],[-780,1900],[-600,2140],[-600,2440],[-810,2660],[-1080,2780],[-1320,2960],[-1440,3230],
+      [-1430,3530],[-1370,3820],[-1360,4120],[-1350,4420],[-1340,4720],[-1330,5020],[-1320,5320],[-1310,5620],
+      [-1300,5920]],
+    checkpoints: [.05,.105,.16,.215,.27,.325,.38,.44,.5,.56,.62,.68,.74,.8,.86,.95],
+    elevation: profile([[0,0],[.14,0],[.44,38],[.478,38],[.489,10],[.53,10],[.8,58],[.884,58],[.9,0],[1,0]]),
+    legs: [
+      leg(.3,'blacksand',false,'#26262a','#33343a','#55683f','#2b2a2e'),
+      leg(.54,'skogar',false,'#3b3d38','#4c5a3a','#6c7f46','#35343a'),
+      leg(.7,'glacier',false,'#4f5c66','#8aa6b6','#e6f2f8','#46525c'),
+      leg(1,'skogar',false,'#34363a','#47543a','#687a48','#323138')
+    ],
+    chaos: [creature('Lagarfljot Worm', 34, 90, .85), tour('Puffin Express', 20, 90, .5)],
+    shortcuts: [{ id: 'whale-ribs', start: .37, end: .413, offset: 1.75 }],
+    props: [
+      ...byway('whale-ribs', .37, 1, .017),
+      boost(.02,0), ...gate(.075), rock(.095,-.95,1.9), boost(.13,.25), ramp(.175,.25), red(.23,-.42), arch(.248), boost(.3,0),
+      rock(.392,-.95,1.8), boost(.425,-.2), ramp(.452,0,1.2), boost(.515,.25), rock(.545,.95,2), arch(.59), red(.605,.44), boost(.655,-.2),
+      ramp(.7,-.2), ...gate(.72), rock(.76,-.95,2), arch(.775), boost(.79,.25), boost(.85,0), red(.925,-.38), ramp(.955,0,1.45)
+    ],
+    collectables: [edge(.055,.6), edge(.14,-.55), air(.181,.25), edge(.23,-.42), edge(.285,.58), hidden(.392,'whale-ribs'),
+      air(.458,0), edge(.605,.44), air(.706,-.2), edge(.83,-.58), air(.962,0)]
+  }),
+  sprint({
+    id: 'kilauea-coast', name: 'Kilauea Coast', finale: 'kilauea',
+    description: 'Leave the surf of Waikiki at sunset, slip along the green cliffs of Na Pali and dive through a lava arch to where the volcano meets the sea.',
+    theme: { sky: '#6a78c4', water: '#0f8f98', fog: '#ffb98c', sun: '#ffe0a8', waveAmp: .6, waveSpeed: 1.1, biome: 'tropical' },
+    width: 52,
+    spline: [[0,0],[300,0],[570,-120],[710,-380],[700,-680],[750,-980],[990,-1160],[1280,-1100],
+      [1500,-890],[1740,-710],[2040,-710],[2250,-930],[2340,-1220],[2480,-1480],[2740,-1620],[3040,-1610],
+      [3340,-1560],[3640,-1570],[3940,-1580],[4240,-1590],[4540,-1600],[4840,-1610],[5140,-1620]],
+    checkpoints: [.055,.11,.17,.23,.29,.35,.41,.47,.53,.59,.65,.71,.77,.83,.895,.95],
+    elevation: profile([[0,0],[.3,0],[.66,50],[.868,50],[.884,0],[1,0]]),
+    legs: [
+      leg(.24,'waikiki',true,'#ecd09a','#6fa04a','#3f8a3c','#6b5444'),
+      leg(.52,'napali',true,'#8a5a3c','#4f8f3f','#2f7436','#6a4632'),
+      leg(.72,'lavafield',false,'#2f2a2c','#3f3534','#6a4a3a','#2a2528'),
+      leg(.85,'napali',true,'#5a4436','#4a8a3c','#2f7036','#4f3a30'),
+      leg(1,'lavafield',false,'#292528','#3a3132','#5c4036','#262226')
+    ],
+    chaos: [tour('Aloha Spirit', 20, 85, .45), creature('Big Honu', 40, 90, .8)],
+    shortcuts: [{ id: 'lava-tube', start: .43, end: .476, offset: -1.75 }],
+    props: [
+      ...byway('lava-tube', .43, -1, .018),
+      boost(.022,0), ...gate(.08), boost(.135,-.25), ramp(.18,-.25,1.1), red(.215,.42), rock(.25,.95,1.7), arch(.265), boost(.315,0),
+      ...gate(.325), boost(.395,-.2), rock(.453,.95,1.8), boost(.51,0), ramp(.545,0,1.2), arch(.605), red(.62,-.44), rock(.64,.95,1.9),
+      boost(.685,.25), ramp(.73,.25), arch(.79), boost(.81,0), ...gate(.85), red(.915,.38), ramp(.945,0,1.45)
+    ],
+    collectables: [edge(.045,.6), edge(.1,-.55), air(.187,-.25), edge(.215,.42), edge(.36,.58), hidden(.453,'lava-tube'),
+      air(.552,0), edge(.62,-.44), edge(.67,.6), air(.737,.25), air(.953,0)]
+  }),
+  sprint({
+    id: 'sydney-harbour', name: 'Sydney Harbour', finale: 'sydney',
+    description: 'Round the sandstone heads, surf past Bondi, shoot through the laughing face of the funfair and under the great arch to the sails of the Opera House.',
+    theme: { sky: '#3f97e0', water: '#14729a', fog: '#d3e9f4', sun: '#fff4d2', waveAmp: .56, waveSpeed: 1.1, biome: 'tropical' },
+    width: 54,
+    spline: [[0,0],[-150,-260],[-400,-370],[-640,-280],[-750,-50],[-750,220],[-750,490],[-900,750],
+      [-1180,860],[-1480,910],[-1720,1090],[-1780,1380],[-1760,1680],[-1860,1960],[-2110,2130],[-2380,2250],
+      [-2600,2450],[-2740,2710],[-2880,2970],[-3020,3230],[-3160,3490],[-3300,3750],[-3440,4010]],
+    checkpoints: [.06,.12,.185,.25,.315,.38,.445,.51,.575,.64,.705,.77,.83,.9,.955],
+    elevation: profile([[0,0],[.36,0],[.7,36],[.862,36],[.876,0],[1,0]]),
+    legs: [
+      leg(.28,'heads',false,'#d9b67c','#9a9a5a','#6f8a48','#c49a62'),
+      leg(.46,'bondi',false,'#f0d8a0','#b9b56c','#7f9a50','#c8a26a'),
+      leg(.64,'heads',false,'#d4b07a','#8f955a','#688548','#bf945e'),
+      leg(1,'harbourside',false,'#c9b48c','#9aa36a','#768f52','#b0946a')
+    ],
+    chaos: [tour('Manly Ferry', 18, 80, .42), police('Harbour Patrol', 48, 95, .95)],
+    shortcuts: [{ id: 'finger-wharf', start: .41, end: .457, offset: -1.75 }],
+    props: [
+      ...byway('finger-wharf', .41, -1, .018),
+      boost(.025,0), ...gate(.09), boost(.145,.25), ramp(.19,.25), arch(.225), red(.265,-.42), rock(.29,.95,1.8), boost(.345,0),
+      rock(.434,.95,1.7), boost(.475,-.25), ramp(.52,-.25,1.2), ...gate(.54), arch(.59), red(.615,.44), rock(.655,-.95,1.8),
+      boost(.69,.2), ramp(.74,.2), arch(.8), boost(.825,0), red(.91,-.36), ramp(.938,0,1.4)
+    ],
+    collectables: [edge(.05,.6), edge(.11,-.56), air(.197,.25), edge(.265,-.42), edge(.335,.58), hidden(.434,'finger-wharf'),
+      air(.527,-.25), edge(.615,.44), edge(.68,-.6), air(.747,.2), air(.946,0)]
+  }),
+  sprint({
+    id: 'geiranger-run', name: 'Geiranger Run', finale: 'sevensisters',
+    description: 'From the painted wharves of Bergen past the red cabins of Lofoten, through a stave church gate and down among the Seven Sisters falls.',
+    theme: { sky: '#4d8fc6', water: '#175f70', fog: '#cfe0e6', sun: '#fff0d0', waveAmp: .54, waveSpeed: 1.1, biome: 'storm' },
+    width: 52,
+    spline: [[0,0],[0,-270],[100,-550],[340,-730],[640,-780],[910,-900],[1040,-1170],[940,-1450],
+      [700,-1630],[430,-1760],[260,-2010],[310,-2310],[540,-2500],[790,-2660],[930,-2920],[880,-3220],
+      [720,-3470],[590,-3740],[590,-4040],[650,-4330],[710,-4620],[770,-4910],[830,-5200],[890,-5490],
+      [950,-5780],[1010,-6070]],
+    checkpoints: [.05,.105,.16,.215,.27,.325,.38,.44,.5,.56,.62,.68,.74,.8,.86,.95],
+    elevation: profile([[0,0],[.3,0],[.74,66],[.886,66],[.904,0],[1,0]]),
+    legs: [
+      leg(.2,'bryggen',false,'#6f7a68','#6d8a52','#86a060','#6a6c6a'),
+      leg(.48,'geiranger',false,'#5b6a5a','#55793f','#7d9a58','#5f6468'),
+      leg(.68,'rorbuer',false,'#6a7068','#6f8a50','#8ca060','#595f66'),
+      leg(1,'geiranger',false,'#56655a','#4f743e','#789656','#5b6066')
+    ],
+    chaos: [creature('Kraken', 36, 90, .9), tour('Hurtig Mail', 20, 95, .45)],
+    shortcuts: [{ id: 'troll-gate', start: .36, end: .402, offset: 1.75 }],
+    props: [
+      ...byway('troll-gate', .36, 1, .016),
+      boost(.02,0), ...gate(.075), boost(.125,.25), ramp(.17,.25), red(.205,-.42), arch(.235), rock(.255,.95,1.8), boost(.3,0),
+      ...gate(.335), rock(.381,-.95,1.9), boost(.43,-.2), ramp(.475,-.2,1.2), arch(.525), boost(.545,0), red(.6,.44), rock(.645,-.95,2),
+      boost(.67,.25), ramp(.715,.25), arch(.765), boost(.785,-.2), ...gate(.825), boost(.855,0), red(.925,.38), ramp(.958,0,1.45)
+    ],
+    collectables: [edge(.055,-.6), edge(.14,.55), air(.176,.25), edge(.205,-.42), edge(.29,.58), hidden(.381,'troll-gate'),
+      air(.481,-.2), edge(.6,.44), edge(.69,-.58), air(.721,.25), air(.965,0)]
   })
 ]
 
 export const SPRINT_WEATHER_PROFILES = {
+  'black-sand': { peak: 'squall', calmSec: 26, peakSec: 12 },
+  'kilauea-coast': { peak: 'chop', calmSec: 28, peakSec: 12 },
+  'sydney-harbour': { peak: 'chop', calmSec: 30, peakSec: 12 },
+  'geiranger-run': { peak: 'squall', calmSec: 28, peakSec: 12 },
   'seine-royale': { peak: 'chop', calmSec: 28, peakSec: 12 },
   'canal-grande': { peak: 'chop', calmSec: 30, peakSec: 10 },
   'niagara-plunge': { peak: 'squall', calmSec: 24, peakSec: 14 },
@@ -645,6 +761,21 @@ export function weatherAt(track, elapsedSec, mode) {
 const clearWater = { whirlpools: [], waveMachines: [] }
 
 export const HAZARD_PROFILES = {
+  'black-sand': {
+    waveMachines: [],
+    whirlpools: [{ t: .625, offset: -.5, radius: 10, strength: .5, telegraphM: 160, escapeSec: 1 }]
+  },
+  // The surf off Waikiki.
+  'kilauea-coast': {
+    waveMachines: [{ t: .15, offset: 0, periodSec: 8, amplitude: 2, telegraphSec: 2, escapeSec: 4 }],
+    whirlpools: []
+  },
+  'sydney-harbour': clearWater,
+  // The maelstrom off Lofoten.
+  'geiranger-run': {
+    waveMachines: [],
+    whirlpools: [{ t: .575, offset: -.5, radius: 11, strength: .55, telegraphM: 160, escapeSec: 1 }]
+  },
   'seine-royale': clearWater,
   'canal-grande': clearWater,
   'niagara-plunge': {
@@ -716,6 +847,22 @@ export function hazardsForTrack(track, mode) {
 
 // Loop directions and spoken copy for the ElevenLabs session.
 export const TRACK_SOUND = {
+  'black-sand': {
+    ambience: 'Cold surf drags over black pebbles below a tall waterfall and a few terns.',
+    music: 'Wordless voices float over rolling toms, glassy arpeggios and a deep bowed bass.'
+  },
+  'kilauea-coast': {
+    ambience: 'Long surf breaks on a beach while palms rustle and lava hisses far along the shore.',
+    music: 'A steel guitar slides over strummed ukulele, gourd drums and a round warm bass.'
+  },
+  'sydney-harbour': {
+    ambience: 'Harbour ripples slap a timber wharf as halyards clink and magpies warble.',
+    music: 'Reverb-soaked surf guitar races over a low droning pipe and driving drums.'
+  },
+  'geiranger-run': {
+    ambience: 'Thin waterfalls hiss down a deep valley behind creaking boats and distant goat bells.',
+    music: 'A droning folk fiddle dances over stamping feet, a low horn and bright plucked strings.'
+  },
   'seine-royale': {
     ambience: 'Quay water laps old stone under faint cafe chatter and one far church bell.',
     music: 'A breathy accordion swings over brushed offbeats and a walking upright bass.'
@@ -844,6 +991,14 @@ function scenery(landmark, shore, shadow, highlight, waterGlint, direction) {
 export const DEFAULT_SCENERY = scenery('rocks', '#787e81', '#384959', '#dfd6c2', '#dcfaff',
   'Break the horizon with low outcrops and catch sunlight on their upper edges.')
 export const TRACK_SCENERY = {
+  'black-sand': scenery('rocks', '#3a3b42', '#27304e', '#c9f5d8', '#d6fff0',
+    'Keep sand and columns black under green crowns, and let white falls and the aurora carry the light.'),
+  'kilauea-coast': scenery('caldera', '#4f8f3f', '#3c2f4a', '#ffc07a', '#fff0cc',
+    'Fold the cliffs deep green against a peach sky, then turn the shore black and let the lava glow.'),
+  'sydney-harbour': scenery('rocks', '#d9b67c', '#4f6078', '#fff0c8', '#f4ffff',
+    'Cut honey sandstone against hard blue water and close on a grey steel arch framing white sails.'),
+  'geiranger-run': scenery('glacier', '#55793f', '#2f4a58', '#fff0cc', '#f0ffff',
+    'Raise green walls until the sky is a strip, string them with white threads and paint every cabin red.'),
   'seine-royale': scenery('viaduct', '#c9bb9d', '#54566c', '#ffc88a', '#ffe9c8',
     'Line the quays with cream stone and blue zinc roofs, and let the iron tower grow until it straddles the river.'),
   'canal-grande': scenery('viaduct', '#d8c6a6', '#5c5a5e', '#ffdca8', '#fff4dc',

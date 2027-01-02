@@ -59,6 +59,10 @@ export const TIME_TRIAL = {
 // path count for more. Gold: what half of the ten boats can do when driven as well as the script knows how. Silver: 10% more, about a clean
 // run on the main course. Bronze: 35% more, for getting round. Old, new and why: docs/V025-MEDALS-PERF.md.
 export const TIME_TARGETS = {
+  'black-sand': { gold: 103, silver: 113, bronze: 139 },
+  'kilauea-coast': { gold: 96, silver: 106, bronze: 130 },
+  'sydney-harbour': { gold: 95, silver: 105, bronze: 128 },
+  'geiranger-run': { gold: 106, silver: 117, bronze: 143 },
   'seine-royale': { gold: 85, silver: 94, bronze: 115 },
   'canal-grande': { gold: 84, silver: 92, bronze: 113 },
   'niagara-plunge': { gold: 96, silver: 106, bronze: 130 },

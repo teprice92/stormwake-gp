@@ -294,7 +294,7 @@ Tune driver behavior separately from boat stats. Rivals use the same physics as 
 
 ## v0.19 point-to-point sprints
 
-`SPRINTS` in `src/content/tracks.js` holds fourteen open courses separate from `TRACKS`. Run each once through the ordered checkpoints to the finish. Race with 1–4 local players. Sprints have no rivals or Ring Master. The two original courses retain their geometry, IDs and unmedalled trial records.
+`SPRINTS` in `src/content/tracks.js` holds eighteen open courses separate from `TRACKS`. Run each once through the ordered checkpoints to the finish. Race with 1–4 local players. Sprints have no rivals or Ring Master. The two original courses retain their geometry, IDs and unmedalled trial records.
 
 | Course | Length (m) | Gates before finish | Gold / silver / bronze (s) | Calm → peak (s) | Race hazards at route fraction |
 | --- | ---: | ---: | --- | --- | --- |
@@ -312,8 +312,12 @@ Tune driver behavior separately from boat stats. Rivals use the same physics as 
 | Canal Grande (`canal-grande`) | 5,662 | 14 | 84 / 92 / 113 | 30 → 10 chop | None |
 | Niagara Plunge (`niagara-plunge`) | 6,922 | 16 | 96 / 106 / 130 | 24 → 14 squall | Whirlpool .7 |
 | Grand Canyon (`grand-canyon`) | 7,194 | 16 | 102 / 112 / 138 | 28 → 10 squall | Whirlpool .655 |
+| Black Sand Run (`black-sand`) | 7,223 | 16 | 103 / 113 / 139 | 26 → 12 squall | Whirlpool .625 |
+| Kilauea Coast (`kilauea-coast`) | 6,646 | 16 | 96 / 106 / 130 | 28 → 12 chop | Wave machine .15 |
+| Sydney Harbour (`sydney-harbour`) | 6,432 | 15 | 95 / 105 / 128 | 30 → 12 chop | None |
+| Geiranger Run (`geiranger-run`) | 7,484 | 16 | 106 / 117 / 143 | 28 → 12 squall | Whirlpool .575 |
 
-Since v0.24 a sprint may name a landmark to end at, `finale` (dam, icefall, fuji, greatwall, paris, rio, volcano), and any course may say what grows on it with `theme.biome` (tropical, arctic, neon, storm). See `docs/V024-LANDMARKS.md`. v0.25 adds the landmarks trocadero, sanmarco, niagara and skywalk: `docs/V025-LANDMARKS2.md`.
+Since v0.24 a sprint may name a landmark to end at, `finale` (dam, icefall, fuji, greatwall, paris, rio, volcano), and any course may say what grows on it with `theme.biome` (tropical, arctic, neon, storm). See `docs/V024-LANDMARKS.md`. v0.25 adds the landmarks trocadero, sanmarco, niagara and skywalk: `docs/V025-LANDMARKS2.md`. v0.26 adds kirkjufell, kilauea, sydney and sevensisters: `docs/V026-LANDMARKS3.md`.
 
 Lengths use the engine's open spline rounded to metres. Set `TIME_TARGETS` in `rules.js` with `tools/medal-sim.mjs` (see v0.12 time trials above). Use the same standing start, solo boat and pickup layout on every trial attempt. Pass `'time-trial'` to both `weatherAt` and `hazardsForTrack` for calm water and empty hazard arrays throughout. Races use `SPRINT_WEATHER_PROFILES` and `HAZARD_PROFILES` by ID.
 
@@ -328,7 +332,7 @@ Call `validateSprint(course)` from `src/content/schema.js` on the assembled cour
 - Give `checkpoints` a nonempty array of finite, strictly increasing course fractions between 0 and 1, excluding both endpoints. The engine counts the finish separately.
 - Include at least one `boost` prop with `0 < t < 1`. Place the first pickup before the first checkpoint and spread the rest along the route. `tests/sprints.test.mjs` checks the early pickup, both arches and buoys on opposite sides of each checkpoint.
 
-- Give new routes entries in `TRACK_SOUND` and `TRACK_SCENERY`. For changing scenery, supply `course.legs` with increasing end fractions `to` through 1. Each leg names a `set` (basalt, caldera, delta, beacons, station, needles, mesas, fjord, glacier, harbour, sakura, karst, rampart, quais, butte, canals, lagoon, maples, locks, gorge or temples), a boolean `plants` and four `land` colors (low, mid, high, rock). Use the local `leg` helper. The original two courses use engine-defined legs.
+- Give new routes entries in `TRACK_SOUND` and `TRACK_SCENERY`. For changing scenery, supply `course.legs` with increasing end fractions `to` through 1. Each leg names a `set` (basalt, caldera, delta, beacons, station, needles, mesas, fjord, glacier, harbour, sakura, karst, rampart, quais, butte, canals, lagoon, maples, locks, gorge, temples, blacksand, skogar, waikiki, napali, lavafield, heads, bondi, harbourside, bryggen, geiranger or rorbuer), a boolean `plants` and four `land` colors (low, mid, high, rock). Use the local `leg` helper. The original two courses use engine-defined legs.
 - Run `node --test tests/sprint-expansion-content.test.mjs` to check lengths, scenery, pickup spacing, profiles and trial targets.
 
 All boats start at zero boost. Only track pickups fill the meter. Driving never earns boost. Show rocket form whenever the meter is above zero.

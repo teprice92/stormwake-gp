@@ -28,7 +28,11 @@ const GOLD = {
   'seine-royale': ['halide', 43],
   'canal-grande': ['pocket-comet', 9],
   'niagara-plunge': ['pocket-comet', 9],
-  'grand-canyon': ['pocket-comet', 99]
+  'grand-canyon': ['pocket-comet', 99],
+  'black-sand': ['pocket-comet', 59],
+  'kilauea-coast': ['ballast', 1054],
+  'sydney-harbour': ['pocket-comet', 1039],
+  'geiranger-run': ['halide', 33]
 }
 test.after(() => configureWaves(1, 1))
 

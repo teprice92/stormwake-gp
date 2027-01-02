@@ -50,7 +50,7 @@ test('both drops of Ember Traverse are waterfalls, and no circuit got a new one'
 })
 
 test('every leg the content sends is one the scenery can build', () => {
-  const src = read('src/engine/stages.js') + read('src/engine/places.js') + read('src/engine/places2.js'), listed = name => [...new RegExp(name + ' = \\[([^\\]]+)\\]').exec(src)[1].matchAll(/'(\w+)'/g)].map(m => m[1]), sets = [...listed('SETS'), ...listed('PLACES'), ...listed('PLACES2')]
+  const src = read('src/engine/stages.js') + read('src/engine/places.js') + read('src/engine/places2.js') + read('src/engine/places3.js'), listed = name => [...new RegExp(name + ' = \\[([^\\]]+)\\]').exec(src)[1].matchAll(/'(\w+)'/g)].map(m => m[1]), sets = [...listed('SETS'), ...listed('PLACES'), ...listed('PLACES2'), ...listed('PLACES3')]
   for (const s of sets) assert.ok(src.includes(`\n  _${s}(a, b`), s)
   for (const def of content.sprints) for (const l of def.legs || []) assert.ok(sets.includes(l.set), `${def.id}: ${l.set}`)
   for (const def of content.sprints) assert.ok(def.legs || src.includes(`'${def.id}': [`), `${def.id} has no legs`)

@@ -9,6 +9,7 @@ import { inSquares } from './land.js';
 import { MIST } from './particles.js';
 import { FINALES, PLACES, places } from './places.js';
 import { FINALES2, PLACES2, places2 } from './places2.js';
+import { FINALES3, PLACES3, places3 } from './places3.js';
 import { rng, smooth } from './util.js';
 
 /** `to`: where the leg ends, as t. `land`: colours, instead of the biome's. `plants`: false for bare rock. `set`: what stands there. */
@@ -42,7 +43,7 @@ const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).tra
 const cyl = (a, b, h, n, x = 0, y = 0, z = 0) => new THREE.CylinderGeometry(a, b, h, n).translate(x, y, z);
 
 /** What a leg can be made of: each has a method of the same name below. */
-export const SETS = ['basalt', 'caldera', 'delta', 'beacons', 'station', 'needles', ...PLACES, ...PLACES2];
+export const SETS = ['basalt', 'caldera', 'delta', 'beacons', 'station', 'needles', ...PLACES, ...PLACES2, ...PLACES3];
 const STRIPES = ['#e8402a', '#1f86c9', '#e0a21c', '#2f9e6a'];     // lighthouses, one colour to a leg
 
 export class Stages {
@@ -64,7 +65,7 @@ export class Stages {
   build() {
     const T = this.track, L = T.length; let from = 0; this.told = {};
     for (const l of this.legs) { this.now = l; if (l.set) { this.told[l.set] = (this.told[l.set] || 0) + 1; this[`_${l.set}`](from * L, Math.min(1, l.to) * L); } from = l.to; }
-    if ([...FINALES, ...FINALES2].includes(this.track.def.finale)) this[`_${this.track.def.finale}`]();
+    if ([...FINALES, ...FINALES2, ...FINALES3].includes(this.track.def.finale)) this[`_${this.track.def.finale}`]();
     this._ends(); this._boards();
     if (this.world.theme.biome === 'arctic' && this.track.def.finale !== 'icefall') this._aurora();      // no northern lights under a midnight sun
   }
@@ -293,6 +294,7 @@ export class Stages {
     }
     if (PLACES.includes(set)) return this._portal(set, w, h, add);
     if (PLACES2.includes(set)) return this._portal2(set, w, h, add);
+    if (PLACES3.includes(set)) return this._portal3(set, w, h, add);
     if (set === 'station') {
       // A relay gate: a heavy half ring with light running round the inside.
       const dark = this._std('#3a4860', { metalness: 0.5, roughness: 0.35 }), white = this._std('#e9f1f8', { roughness: 0.4 }), R = w / 2, k = (h + 1) / R;
@@ -335,10 +337,10 @@ export class Stages {
       rings.forEach((r, i) => { const f = (time * 0.35 + i / 3) % 1; r.position.z = 9 + f * 42; r.scale.setScalar(2 + f * 9); r.material.opacity = smooth(0, 0.12, f) * (1 - f) * 0.8; });
     }
     for (const l of this.lava || []) l.offset.y = (time * 0.055) % 1;
-    this._live(time, dt, boats); this._flow(time, dt, boats);
+    this._live(time, dt, boats); this._flow(time, dt, boats); this._erupt(time, dt, boats);
     if (dt <= 0 || !this.vents.length) return;
     const near = this.vents.filter((v) => boats.some((b) => Math.hypot(b.x - v.x, b.z - v.z) < 420)), R = Math.random; if (!near.length) return;
     for (this.carry += dt * 9 * near.length; this.carry > 1; this.carry--) { const v = near[Math.floor(R() * near.length)]; this.world.particles.emit(time, v.x + (R() - 0.5) * 12, v.y, v.z + (R() - 0.5) * 12, (R() - 0.5) * 2, 3 + R() * 4, (R() - 0.5) * 2, 2 + R() * 1.6, 3.5 + R() * 4, MIST); }
   }
 }
-Object.assign(Stages.prototype, places, places2);
+Object.assign(Stages.prototype, places, places2, places3);

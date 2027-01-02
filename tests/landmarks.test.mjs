@@ -80,6 +80,6 @@ test('the patrol cutter ships a model in a slot of its own, and draws itself wit
   const src = read('src/engine/chaosView.js'); assert.ok(src.includes("modelFor('boat-patrol'") && src.includes('model || new THREE.Mesh(patrolShape(), mat)'))
 })
 
-test('release 0.25: version and files', () => {
-  for (const f of ['src/engine/version.js', 'sw.js']) assert.ok(read(f).includes("VERSION = '0.25")); assert.ok(read('sw.js').includes('\nsrc/engine/places.js\n')); assert.ok(read('sw.js').includes('\nsrc/engine/places2.js\n'))
+test('release 0.26: version and files', () => {
+  for (const f of ['src/engine/version.js', 'sw.js']) assert.ok(read(f).includes("VERSION = '0.26")); assert.ok(read('sw.js').includes('\nsrc/engine/places.js\n')); assert.ok(read('sw.js').includes('\nsrc/engine/places2.js\n')); assert.ok(read('sw.js').includes('\nsrc/engine/places3.js\n'))
 })

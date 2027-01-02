@@ -52,6 +52,17 @@ Add `&ai=easy|normal|hard` to set the difficulty and `&quality=high|medium|low|a
 - Slipstream and boost jump. See their sections.
 - No new files. The precache list is unchanged, `VERSION` is 0.6.0.
 
+## New in v0.26, landmark courses
+
+Tables, medals and what is unchecked: `docs/V026-LANDMARKS3.md`.
+
+- **Four sprints**: `black-sand`, `kilauea-coast`, `sydney-harbour`, `geiranger-run`.
+- **`places3.js`** (new, in the precache list): `PLACES3`, `FINALES3`, mixed into `Stages.prototype` after `places2.js`. `_portal3` for the gateways half way, `_erupt` for geysers and lava fountains.
+- **Falls that lie on the rock**: put a wall up with `_wallOf` (it calls `_range` and remembers the wall), then `_thread(s, side, { wide })` lays water or lava on exactly that surface. It repeats the arithmetic of `_range`: change one and the other has to follow.
+- **`_land(s, side, u)`** gives firm ground on the bank. `_spot` gives sea level, so anything within about 30 m of the water sinks into the bank with it.
+- **`theme.grove`** in `shores.js`: share of the palms on the islands behind a tropical course. Each palm is 372 triangles.
+- **`score.js`**: mode `lydian`, voices choir, steel, uke, didge and fiddle.
+
 ## New in v0.25, landmark courses
 
 Tables, medals and what is unchecked: `docs/V025-LANDMARKS2.md`.

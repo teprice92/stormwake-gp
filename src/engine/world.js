@@ -335,7 +335,7 @@ export class World {
       }
       for (const a of [0.4, 2.5, 4.4]) bits.push(tint(new THREE.IcosahedronGeometry(0.2, 0).translate(1.25 + Math.cos(a) * 0.28, 7.72, Math.sin(a) * 0.28), '#6b4a2a'));
       const geo = mergeGeometries(bits); geo.computeVertexNormals();
-      const list = here([...(this.banks?.spots || []), ...this._spots(islands, 0.6, 0.3, 0.93, track.open ? 1500 * stretch : 460, 0.7)]).map((s) => ({ m: mat4(s.x, s.y - 0.3, s.z, rand() * 6.3, 1.1 + rand() * 0.8).clone() }));
+      const list = here([...(this.banks?.spots || []), ...this._spots(islands, 0.6, 0.3, 0.93, track.open ? 1500 * stretch * (this.shore.theme.grove ?? 1) : 460, 0.7)]).map((s) => ({ m: mat4(s.x, s.y - 0.3, s.z, rand() * 6.3, 1.1 + rand() * 0.8).clone() }));
       for (const q of this.leaning || []) list.push({ m: mat4(q.x, q.y, q.z, q.ry, q.k, q.k, q.k, 0, q.tilt).clone() });
       this._scatter(geo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 }), list, { plant: true });
     } else if (kind === 'pine') {

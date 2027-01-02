@@ -18,19 +18,19 @@ Hydro Thunder Hurricane formula. No install, no build step.
 - **Dynamic weather** — races build from calm to chop, squall or full storm, then clear: bigger waves, gusts that push you, rain, haze and lightning. Every change is announced, an arrow shows where the wind pushes, and time trials stay calm so ghosts compare
 - **Whirlpools and wave machines** — whirlpools drag boats in until they boost or steer out, and machines send trains of waves down a lane that carry you along if you time them. Both are signposted well ahead, never end a race, and stay out of time trials
 - **Dramatic maps** — plunge down 45 to 70 m waterfalls, race through canyons, and look for the hidden path on every track: smash its barrier, or hit the green activator to open the gate
-- **Point-to-point sprints** — fourteen one-way runs from 2.9 to 10 km, eight of them to a famous place such as Hoover Dam, the Eiffel Tower or Niagara Falls, through changing scenery and up to 24 checkpoints, for 1–4 players or against your own ghost
+- **Point-to-point sprints** — eighteen one-way runs from 2.9 to 10 km, twelve of them to a famous place such as Hoover Dam, the Eiffel Tower or the Sydney Opera House, through changing scenery and up to 24 checkpoints, for 1–4 players or against your own ghost
 - **Storm eyes** — ten hidden collectables per track, saved in your browser
 - **Paint shop** — spend storm eyes on two new paint jobs per boat, 20 in all. Open it from the title screen or boat select (R, P2 / , or Y on a gamepad). Looks only: every boat drives the same in any paint, and rivals stay in stock colours
 - **Ring Master** — race for points: through the rings on the course, high ones past the ramps and a hidden one on every secret path. Dead centre and unbroken streaks pay extra, and points beat finishing order
 - **Rivals** — a named boss waits on each of the six tracks, with its own driving style and its own boat. Finish ahead of it and the boat is unlocked for every player on your browser
-- **Time trials** — one boat, one lap, and your own best run as a ghost to chase. Gold, silver and bronze times on every circuit and twelve of the sprints, with records kept in your browser
+- **Time trials** — one boat, one lap, and your own best run as a ghost to chase. Gold, silver and bronze times on every circuit and sixteen of the sprints, with records kept in your browser
 - **AI difficulty** — Easy, Normal or Hard on the track screen, remembered. Hard rivals take the racing line, choose their pickups and rocket off the start
 - AI rivals leave pickups for a human close behind them (less so on Hard)
 - Animated wave water with real buoyancy physics, spray/wake particles, AI fleet, rubber-banding
 - **AI-generatable content**: tracks, boats and rulesets are plain validated JSON/JS —
   see [docs/CONTENT.md](docs/CONTENT.md) for the schema + copy-paste AI prompt pack
 - Seeded procedural track generator (in-game "random track"), deterministic per seed
-- 6 circuits, 14 sprints, 10 boats plus 6 to win from rivals, 6 rulesets, plus an in-game track editor
+- 6 circuits, 18 sprints, 10 boats plus 6 to win from rivals, 6 rulesets, plus an in-game track editor
 - **Fullscreen (F) and installable PWA** — works offline once loaded
 - **Touch controls** — race on a phone or tablet in landscape, no gamepad needed
 

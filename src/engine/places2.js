@@ -58,7 +58,7 @@ export const places2 = {
     this._stand({ ...p, y: p.y || 0 }, b, { glow, k, rough: 0.85, bright: 1.4, warm: '#33200f' });
   },
   /** Falling water on a curved line: `line` is [x, z] in the world from left to right as seen from below, `H` how high. */
-  _sheet(line, H, { foot = -2, bulge = 7, repeat = 22, speed = 0.42, k = 0.16, deepTone = '#58b8b0', radius = 400 } = {}) {
+  _sheet(line, H, { foot = -2, bulge = 7, repeat = 22, speed = 0.42, k = 0.16, deepTone = '#58b8b0', radius = 400, map = null, bright = 1 } = {}) {
     const rows = 9, pos = [], uv = [], col = [], idx = [], n = line.length, c = new THREE.Color(); let run = 0;
     line.forEach(([x, z], i) => {
       const [ax, az] = line[Math.max(0, i - 1)], [bx, bz] = line[Math.min(n - 1, i + 1)], l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l; if (i) run += Math.hypot(x - line[i - 1][0], z - line[i - 1][1]);
@@ -66,7 +66,7 @@ export const places2 = {
       if (i) for (let j = 0; j < rows; j++) { const q = (i - 1) * (rows + 1) + j, w = q + rows + 1; idx.push(q, q + 1, w, w, q + 1, w + 1); }
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, clearer(new THREE.MeshBasicMaterial({ map: this._streaks(speed), vertexColors: true, side: THREE.DoubleSide }), k)), mid = line[n >> 1]; m.userData.quiet = true; this.world.scene.add(m); this.keep(m, { center: { x: mid[0], z: mid[1] }, radius }); return m;
+    const m = new THREE.Mesh(g, clearer(new THREE.MeshBasicMaterial({ map: map || this._streaks(speed), color: C('#ffffff', bright), vertexColors: !map, side: THREE.DoubleSide }), k)), mid = line[n >> 1]; m.userData.quiet = true; this.world.scene.add(m); this.keep(m, { center: { x: mid[0], z: mid[1] }, radius }); return m;
   },
   /** White water in streaks, tileable. One picture for the whole course. */
   _streaks(speed) {

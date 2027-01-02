@@ -96,6 +96,10 @@ The first sentence is the content's own direction (`TRACK_SOUND` in `src/content
 | `ambience-canal-grande` | 20 s | Ripples slap mooring poles in a narrow canal as pigeons flutter overhead. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
 | `ambience-niagara-plunge` | 20 s | A vast waterfall roars behind dry leaves and the groan of steel lock gates. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
 | `ambience-grand-canyon` | 20 s | Canyon wrens call down tall stone walls above a muffled stretch of rapids. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
+| `ambience-black-sand` | 20 s | Cold surf drags over black pebbles below a tall waterfall and a few terns. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
+| `ambience-kilauea-coast` | 20 s | Long surf breaks on a beach while palms rustle and lava hisses far along the shore. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
+| `ambience-sydney-harbour` | 20 s | Harbour ripples slap a timber wharf as halyards clink and magpies warble. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
+| `ambience-geiranger-run` | 20 s | Thin waterfalls hiss down a deep valley behind creaking boats and distant goat bells. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
 | `ambience-default` | 20 s | Open water lapping in a soft breeze. Natural outdoor recording, constant volume, no boats, no engines. No music, no speech. |
 
 ### Short sounds (ElevenLabs sound effects, loop off)
